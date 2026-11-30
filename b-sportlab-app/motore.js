@@ -6,6 +6,7 @@ export { generaCodiceSicuro, calcolaAntropometria, BENCHMARKS, COLORBLIND_PALETT
 export const STORAGE_KEY = '@bsportlab_v10';
 
 export const MEALS = ['Colazione', 'Pranzo', 'Merenda', 'Cena'];
+export const ATHLETE_MEALS = ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
 export const DAYS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 export const WORKOUT_SLOTS = [
   ['none', '🛌 Nessun allenamento'],
@@ -697,9 +698,20 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       postNome = curAthleteDay?.recovery?.nome || 'Recovery Shake';
     }
 
-    const remP = Math.max(0, totP - postP);
-    const remF = Math.max(0, totF - postF);
-    const remC = Math.max(0, totC - intraC - postC);
+    // Pasto Pre-nanna per Atleti (precompilato con 60g mirtilli / frutti di bosco: ~7g C, 0g P, 0g F)
+    const customPN = curAthleteDay?.pasti_custom?.['Pre-nanna'];
+    const hasCustomPN = customPN && (
+      (customPN.p !== undefined && customPN.p !== '') ||
+      (customPN.c !== undefined && customPN.c !== '') ||
+      (customPN.f !== undefined && customPN.f !== '')
+    );
+    const preNannaC = hasCustomPN ? toNum(customPN.c) : 7;
+    const preNannaP = hasCustomPN ? toNum(customPN.p) : 0;
+    const preNannaF = hasCustomPN ? toNum(customPN.f) : 0;
+
+    const remP = Math.max(0, totP - postP - preNannaP);
+    const remF = Math.max(0, totF - postF - preNannaF);
+    const remC = Math.max(0, totC - intraC - postC - preNannaC);
 
     const protectedMeals = new Set();
     if (hasWorkout) {
@@ -752,6 +764,15 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         };
       }
     });
+
+    // Pasto Pre-nanna per Atleta (60g mirtilli o alternative)
+    mealTargets['Pre-nanna'] = {
+      p: preNannaP,
+      f: preNannaF,
+      c: preNannaC,
+      isPeriWorkout: false,
+      isCustom: hasCustomPN,
+    };
 
     const waterBase = peso * 35;
     const waterExtra = Math.round(kjOggi * 0.6);
@@ -1175,9 +1196,116 @@ const MAIN_EXCLUDE_PROTS = new Set([
 
 export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
   const res = {};
-  const meals = MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena'];
+  const isAthlete = daily?.metodo === 'ATLETA' || Boolean(daily?.mealTargets?.['Pre-nanna']);
+  const meals = isAthlete ? ATHLETE_MEALS : (MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena']);
 
   meals.forEach((m) => {
+    if (m === 'Pre-nanna') {
+      let allFruits = [
+        {
+          id: 'mirtilli',
+          nome: 'Mirtilli freschi o surgelati',
+          cat: 'FR',
+          isPrimary: true,
+          isCookable: false,
+          gCrudo: 60,
+          gCotto: 60,
+          cookedRatio: 1.0,
+          cookedLabel: 'freschi',
+          servingUnit: 'porzione standard 60g',
+          kcal: 34,
+          p: 0,
+          c: 7,
+          f: 0,
+        },
+        {
+          id: 'lamponi',
+          nome: 'Lamponi freschi',
+          cat: 'FR',
+          isPrimary: false,
+          isCookable: false,
+          gCrudo: 60,
+          gCotto: 60,
+          cookedRatio: 1.0,
+          cookedLabel: 'freschi',
+          servingUnit: 'porzione 60g',
+          kcal: 31,
+          p: 1,
+          c: 4,
+          f: 0,
+        },
+        {
+          id: 'frutti_bosco_misti',
+          nome: 'Altri frutti di bosco (misti o more)',
+          cat: 'FR',
+          isPrimary: false,
+          isCookable: false,
+          gCrudo: 60,
+          gCotto: 60,
+          cookedRatio: 1.0,
+          cookedLabel: 'freschi',
+          servingUnit: 'porzione 60g',
+          kcal: 29,
+          p: 1,
+          c: 5,
+          f: 0,
+        },
+        {
+          id: 'kiwi',
+          nome: 'Kiwi fresco (verde o gold)',
+          cat: 'FR',
+          isPrimary: false,
+          isCookable: false,
+          gCrudo: 60,
+          gCotto: 60,
+          cookedRatio: 1.0,
+          cookedLabel: 'a fette',
+          servingUnit: 'porzione 60g',
+          kcal: 37,
+          p: 1,
+          c: 8,
+          f: 0,
+        },
+        {
+          id: 'melograno',
+          nome: 'Melograno fresco (chicchi)',
+          cat: 'FR',
+          isPrimary: false,
+          isCookable: false,
+          gCrudo: 60,
+          gCotto: 60,
+          cookedRatio: 1.0,
+          cookedLabel: 'in chicchi',
+          servingUnit: 'porzione 60g',
+          kcal: 50,
+          p: 1,
+          c: 11,
+          f: 1,
+        },
+      ];
+
+      if (bad && bad.length > 0) {
+        allFruits = allFruits.filter((x) => !bad.includes(x.id) && !bad.includes(x.nome));
+      }
+
+      const primaryFruit = allFruits.length > 0 ? [allFruits[0]] : [];
+      const altFruits = allFruits.length > 1 ? allFruits.slice(1) : [];
+
+      res[m] = {
+        target: daily?.mealTargets?.['Pre-nanna'] || { p: 0, c: 7, f: 0, isPeriWorkout: false },
+        isPeriWorkout: false,
+        carbo: { primary: [], alternatives: [] },
+        protein: { primary: [], alternatives: [] },
+        fat: { primary: [], alternatives: [] },
+        veggies: { primary: [], alternatives: [] },
+        fruits: {
+          primary: primaryFruit,
+          alternatives: altFruits,
+        },
+      };
+      return;
+    }
+
     const t = daily?.mealTargets?.[m] || { p: 25, c: 50, f: 12, isPeriWorkout: false };
     const isAthletePeri = Boolean(t.isPeriWorkout);
 
