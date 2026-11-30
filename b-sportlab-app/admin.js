@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Text, View, TextInput, TouchableOpacity, ScrollView, SafeAreaView, ActivityIndicator, Image } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './stile';
 import { getAllPazienti, savePaziente, deletePaziente } from './supabase';
 import AdminForm from './admin_form';
@@ -7,6 +8,7 @@ import { confirmAction } from './confirm';
 import { normalizePaziente, parseDMY } from './motore';
 
 const LIME_DARK = '#4D7C0F';
+const DRAFT_KEY = '@bsportlab_admin_draft_v1';
 
 const getAthleteEndInfo = (p) => {
   if (p.metodo !== 'ATLETA') return null;
@@ -35,6 +37,31 @@ export default function AdminPanel({ onLogout }) {
   const [msg, setMsg] = useState('');
   const [showNewModal, setShowNewModal] = useState(false);
   const [search, setSearch] = useState('');
+  const [draft, setDraft] = useState(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(DRAFT_KEY).then((raw) => {
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.data) setDraft(parsed);
+        } catch (e) {}
+      }
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (cur) {
+      const payload = {
+        savedAt: new Date().toISOString(),
+        codice: cur.codice || '',
+        nome: cur.piano_dati?.anagrafica?.nome || cur.anagrafica?.nome || '',
+        cognome: cur.piano_dati?.anagrafica?.cognome || cur.anagrafica?.cognome || '',
+        data: cur,
+      };
+      AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(payload)).catch(() => {});
+    }
+  }, [cur]);
 
   const loadList = async () => {
     setLoading(true);
@@ -131,10 +158,16 @@ export default function AdminPanel({ onLogout }) {
     setMsg('');
     try {
       await savePaziente(cur);
+      await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
+      setDraft(null);
       await loadList();
       setMsg('✅ Scheda salvata con successo!');
     } catch (e) {
-      setMsg(`❌ Errore salvataggio: ${e?.message || 'Controlla la connessione'}`);
+      if (typeof e?.message === 'string' && (e.message.includes('JWT expired') || e.message.includes('PGRST303') || e.message.includes('Sessione scaduta'))) {
+        setMsg('❌ Sessione scaduta: effettua nuovamente il login per rinnovare la sessione e riprova a salvare.');
+      } else {
+        setMsg(`❌ Errore salvataggio: ${e?.message || 'Controlla la connessione'}`);
+      }
     }
     setLoading(false);
   };
@@ -191,6 +224,37 @@ export default function AdminPanel({ onLogout }) {
       <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 120 }]}>
         {!cur ? (
           <View>
+            {draft && (
+              <View style={{ backgroundColor: '#FEF3C7', borderColor: '#F59E0B', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 14 }}>
+                <Text style={{ fontWeight: 'bold', color: '#92400E', fontSize: 13 }}>
+                  📝 Bozza non salvata trovata: {draft.nome} {draft.cognome} ({draft.codice || 'Nuovo Paziente'})
+                </Text>
+                <Text style={{ fontSize: 11, color: '#B45309', marginVertical: 4 }}>
+                  Ultima modifica rilevata alle ore {new Date(draft.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#D97706', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 }}
+                    onPress={() => {
+                      setCur(draft.data);
+                      setDraft(null);
+                    }}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 12 }}>Ripristina Scheda</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#E5E7EB', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6 }}
+                    onPress={() => {
+                      AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
+                      setDraft(null);
+                    }}
+                  >
+                    <Text style={{ color: '#4B5563', fontSize: 12 }}>Scarta</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
             <View style={s.rowBet}>
               <Text style={s.sec}>Pazienti ({list.length})</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
