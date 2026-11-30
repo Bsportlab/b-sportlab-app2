@@ -520,7 +520,7 @@ export function ShopTab({
       🌾 <Text style={{ fontWeight: 'bold' }}>Carboidrati:</Text> Pasta di semola/riso, pane di segale, fiocchi d'avena, patate.
     </Text>
     <Text style={{ fontSize: 11.5, color: '#1E293B', marginBottom: 4 }}>
-      🥩 <Text style={{ fontWeight: 'bold' }}>Proteine:</Text> Petto di pollo/tacchino, salmone/merluzzo, uova fresche, yogurt greco 0%, tonno al naturale.
+      🥩 <Text style={{ fontWeight: 'bold' }}>Proteine:</Text> Petto di pollo/tacchino, salmone/merluzzo, uova fresche, yogurt greco intero, tonno al naturale.
     </Text>
     <Text style={{ fontSize: 11.5, color: '#1E293B', marginBottom: 4 }}>
       🫒 <Text style={{ fontWeight: 'bold' }}>Grassi & Condimenti:</Text> Olio extravergine d'oliva, mandorle/noci, burro d'arachidi 100%.
@@ -1069,6 +1069,7 @@ mealsList.forEach((m) => {
   if (mData.fat?.primary?.length > 0) {
     const fats = mData.fat.primary.map((it) => `${it.nome} ${it.gCrudo}g${it.servingUnit ? ` (${it.servingUnit})` : ''}`).join(' / ');
     lines.push(`  • Grassi / Condimento: ${fats}`);
+    lines.push(`    (Compensazione automatica: se si sceglie yogurt greco intero, uova o salmone, la porzione di condimento viene scalata o azzerata)`);
   }
   if (mData.veggies?.primary?.length > 0) {
     lines.push(`  • Verdure: ~200g a piacere crude o cotte (zucchine, insalata, finocchi...)`);
@@ -1205,6 +1206,7 @@ mealsListPdf.forEach((m) => {
       .map((it) => `${it.nome}: ${it.gCrudo}g${it.servingUnit ? ` (${it.servingUnit})` : ''}`)
       .join('  |  ');
     addWrappedText(`* Grassi / Condimento: ${fStr}`, 8.5, false, [0.2, 0.2, 0.2], 84);
+    addWrappedText(`  [Nota: con yogurt greco intero, uova o salmone la quota olio/frutta secca si riduce in automatico]`, 7.5, false, [0.35, 0.45, 0.35], 84);
   }
 
   if (mData.veggies?.primary?.length > 0) {
@@ -2732,9 +2734,12 @@ export function ComponiPiattoView({
     'Pre-nanna': '🫐',
   };
 
-  const renderPlateItem = (m, item, isPrimary = true) => {
+  const renderPlateItem = (m, item, isPrimary = true, overrideGrams = null) => {
     const isChecked = Boolean(consumedItems[`${m}_${item.id}`]);
     const shortCooked = item.cookedLabel ? item.cookedLabel.split('/')[0].split('(')[0].trim() : (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto');
+    const displayG = overrideGrams !== null ? overrideGrams : item.gCrudo;
+    const isZeroFatCovered = item.cat === 'F' && overrideGrams === 0;
+
     return (
       <TouchableOpacity
         key={item.id}
@@ -2763,7 +2768,11 @@ export function ComponiPiattoView({
             <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0F172A' }}>
               {item.nome}
             </Text>
-            {item.servingUnit ? (
+            {item.cat === 'P' && (item.f >= 4) ? (
+              <Text style={{ fontSize: 10.5, color: '#B45309', fontWeight: '600', marginTop: 1 }}>
+                💧 Apporta ~{item.f}g grassi buoni (compensa il condimento)
+              </Text>
+            ) : item.servingUnit ? (
               <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
                 {item.servingUnit}
               </Text>
@@ -2772,14 +2781,14 @@ export function ComponiPiattoView({
         </View>
 
         <View style={{ alignItems: 'flex-end', flexShrink: 0, minWidth: 64 }}>
-          <View style={{ backgroundColor: isChecked ? '#BBF7D0' : '#F1F5F9', paddingVertical: 2, paddingHorizontal: 7, borderRadius: 5 }}>
-            <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>
-              {item.gCrudo}g{item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}
+          <View style={{ backgroundColor: isChecked ? '#BBF7D0' : (isZeroFatCovered ? '#E2E8F0' : '#F1F5F9'), paddingVertical: 2, paddingHorizontal: 7, borderRadius: 5 }}>
+            <Text style={{ fontSize: 12.5, fontWeight: '800', color: isZeroFatCovered ? '#64748B' : '#0F172A' }}>
+              {isZeroFatCovered ? '0g (coperto)' : `${displayG}g`}{!isZeroFatCovered && item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}
             </Text>
           </View>
-          {item.isCookable && item.gCotto !== item.gCrudo ? (
+          {!isZeroFatCovered && item.isCookable && item.gCotto !== item.gCrudo ? (
             <Text style={{ fontSize: 11, color: '#0284C7', fontWeight: '600', marginTop: 2 }}>
-              ~{item.gCotto}g {shortCooked}
+              ~{Math.round(displayG * (item.cookedRatio || 1.0))}g {shortCooked}
             </Text>
           ) : null}
         </View>
@@ -2794,6 +2803,21 @@ export function ComponiPiattoView({
         if (!mealData) return null;
         const target = mealData.target || {};
         const isPeri = mealData.isPeriWorkout;
+
+        // ─── STRATEGIA C: COMPENSAZIONE DINAMICA AUTOMATICA DEI GRASSI ───────
+        const allProteins = [...(mealData.protein?.primary || []), ...(mealData.protein?.alternatives || [])];
+        const checkedProtein = allProteins.find((it) => Boolean(consumedItems[`${m}_${it.id}`]));
+        const fatFromProt = checkedProtein ? (checkedProtein.f || 0) : 0;
+        const baseFatTarget = target.f || 12;
+        const remainingFatTarget = Math.max(0, baseFatTarget - fatFromProt);
+        const isFatFullyCovered = Boolean(checkedProtein && fatFromProt >= baseFatTarget);
+        const isFatPartiallyCovered = Boolean(checkedProtein && fatFromProt > 0 && fatFromProt < baseFatTarget);
+
+        const getFatScaledGrams = (fatItem) => {
+          if (!checkedProtein || fatFromProt <= 0) return fatItem.gCrudo;
+          if (isFatFullyCovered) return 0;
+          return Math.max(3, Math.round((fatItem.gCrudo * remainingFatTarget) / Math.max(1, baseFatTarget)));
+        };
 
         return (
           <View
@@ -2900,10 +2924,41 @@ export function ComponiPiattoView({
             {/* 3. GRASSI BUONI / CONDIMENTO */}
             {mealData.fat?.primary?.length > 0 ? (
               <View style={{ marginTop: 10 }}>
-                <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#15803D', marginBottom: 5 }}>
-                  {lang === 'fr' ? '🫒 BONS LIPIDES (assaisonnement / collation) :' : lang === 'en' ? '🫒 HEALTHY FATS (dressing / snack):' : '🫒 GRASSI BUONI (condimento / spuntino):'}
-                </Text>
-                {mealData.fat.primary.map((item) => renderPlateItem(m, item, true))}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#15803D' }}>
+                    {lang === 'fr' ? '🫒 BONS LIPIDES (assaisonnement / collation) :' : lang === 'en' ? '🫒 HEALTHY FATS (dressing / snack):' : '🫒 GRASSI BUONI (condimento / spuntino):'}
+                  </Text>
+                  {checkedProtein && fatFromProt > 0 ? (
+                    <View style={{ backgroundColor: isFatFullyCovered ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: isFatFullyCovered ? '#166534' : '#92400E' }}>
+                        {isFatFullyCovered ? '✅ Coperto da proteina' : `⚖️ Scalato a ~${remainingFatTarget}g`}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* Banner Strategia C: Compensazione Dinamica */}
+                {isFatFullyCovered ? (
+                  <View style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8, marginBottom: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                      ✅ {lang === 'fr' ? 'Quota de lipides déjà couverte !' : lang === 'en' ? 'Fat target already covered!' : 'Quota grassi già coperta dalla fonte proteica!'}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#15803D', marginTop: 1 }}>
+                      {checkedProtein.nome} apporta già ~{fatFromProt}g di grassi buoni (target pasto: {baseFatTarget}g). Non occorre aggiungere olio extravergine o frutta secca extra.
+                    </Text>
+                  </View>
+                ) : isFatPartiallyCovered ? (
+                  <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D', borderRadius: 8, padding: 8, marginBottom: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#92400E' }}>
+                      ⚖️ {checkedProtein.nome} apporta già ~{fatFromProt}g di grassi.
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#B45309', marginTop: 1 }}>
+                      Quota condimento residua ricalcolata in automatico a ~{remainingFatTarget}g per rispettare il target:
+                    </Text>
+                  </View>
+                ) : null}
+
+                {mealData.fat.primary.map((item) => renderPlateItem(m, item, true, getFatScaledGrams(item)))}
 
                 {/* Espansione Altre Alternative */}
                 {mealData.fat.alternatives.length > 0 ? (
@@ -2918,7 +2973,7 @@ export function ComponiPiattoView({
                     </TouchableOpacity>
                     {expandedCats[`${m}_F`] ? (
                       <View style={{ backgroundColor: '#F0FDF4', padding: 6, borderRadius: 8, marginTop: 4 }}>
-                        {mealData.fat.alternatives.map((item) => renderPlateItem(m, item, false))}
+                        {mealData.fat.alternatives.map((item) => renderPlateItem(m, item, false, getFatScaledGrams(item)))}
                       </View>
                     ) : null}
                   </View>
