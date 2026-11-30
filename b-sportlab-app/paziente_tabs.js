@@ -589,6 +589,41 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
   }
 
   const getMomentoLabel = (id) => {
+    if (lang === 'fr') {
+      const frMap = {
+        colazione: '🌅 Matin / Petit-déjeuner',
+        pranzo: '🕛 Déjeuner',
+        merenda: '🍎 Collation',
+        cena: '🌙 Soir / Dîner',
+        notte: '🛌 Avant de dormir (Coucher)',
+        dopo_allenamento: '🥤 Après l’entraînement',
+        post_wo: '🥤 Post-Workout (Récupération immédiate)',
+        post_workout: '🥤 Post-Workout (Récupération immédiate)',
+        pre_wo: '⚡ Pré-Workout (30 min avant)',
+        pre_workout: '⚡ Pré-Workout (30 min avant)',
+        intra_wo: '🚴 Intra-Workout (dans la gourde)',
+        intra_workout: '🚴 Intra-Workout (dans la gourde)',
+        tutti: '🌍 À tout moment de la journée',
+      };
+      if (frMap[id]) return frMap[id];
+    } else if (lang === 'en') {
+      const enMap = {
+        colazione: '🌅 Morning / Breakfast',
+        pranzo: '🕛 Lunch',
+        merenda: '🍎 Snack',
+        cena: '🌙 Evening / Dinner',
+        notte: '🛌 Before bed',
+        dopo_allenamento: '🥤 After workout',
+        post_wo: '🥤 Post-Workout (Immediate recovery)',
+        post_workout: '🥤 Post-Workout (Immediate recovery)',
+        pre_wo: '⚡ Pre-Workout (30 min before)',
+        pre_workout: '⚡ Pre-Workout (30 min before)',
+        intra_wo: '🚴 Intra-Workout (in bottle)',
+        intra_workout: '🚴 Intra-Workout (in bottle)',
+        tutti: '🌍 Anytime',
+      };
+      if (enMap[id]) return enMap[id];
+    }
     const found = M.MOMENTI_INTEGRATORI.find((m) => (Array.isArray(m) ? m[0] === id : m.id === id));
     if (found) return Array.isArray(found) ? found[1] : (found.label || id);
     if (id === 'dopo_allenamento' || id === 'post_wo' || id === 'post_workout') return '🥤 Dopo Allenamento';
@@ -646,10 +681,12 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
       <View style={s.card}>
         <View style={s.rowBet}>
           <Text style={s.bold}>{t.supplementsTitle || '💊 Protocollo Integrazione'}</Text>
-          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#15803D' }}>🌱 Benessere</Text>
+          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#15803D' }}>
+            {lang === 'fr' ? '🌱 Bien-être' : lang === 'en' ? '🌱 Wellness' : '🌱 Benessere'}
+          </Text>
         </View>
         <Text style={[s.hint, { marginBottom: 10 }]}>
-          Integratori da assumere nel corso della giornata secondo le indicazioni:
+          {lang === 'fr' ? 'Compléments à prendre au cours de la journée selon les indications :' : lang === 'en' ? 'Supplements to take throughout the day according to instructions:' : 'Integratori da assumere nel corso della giornata secondo le indicazioni:'}
         </Text>
         {integratori.map(renderItem)}
       </View>
@@ -670,21 +707,21 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
         </View>
 
         <Text style={[s.bold, { color: '#0F172A', marginTop: 8, marginBottom: 6 }]}>
-          📅 1. Tutti i giorni (Base quotidiana):
+          {lang === 'fr' ? '📅 1. Tous les jours (Base quotidienne) :' : lang === 'en' ? '📅 1. Daily routine :' : '📅 1. Tutti i giorni (Base quotidiana):'}
         </Text>
         {quotidiani.length > 0 ? (
           quotidiani.map(renderItem)
         ) : (
-          <Text style={[s.txt, { marginBottom: 8, fontStyle: 'italic' }]}>Nessun integratore quotidiano fisso.</Text>
+          <Text style={[s.txt, { marginBottom: 8, fontStyle: 'italic' }]}>{lang === 'fr' ? 'Aucun complément quotidien fixe.' : lang === 'en' ? 'No daily routine supplements.' : 'Nessun integratore quotidiano fisso.'}</Text>
         )}
 
         <Text style={[s.bold, { color: '#B45309', marginTop: 10, marginBottom: 6 }]}>
-          ⚡ 2. Solo nei giorni di sport (Pre / Intra / Post):
+          {lang === 'fr' ? '⚡ 2. Uniquement les jours de sport (Pré / Intra / Post) :' : lang === 'en' ? '⚡ 2. Workout days only (Pre / Intra / Post):' : '⚡ 2. Solo nei giorni di sport (Pre / Intra / Post):'}
         </Text>
         {sportivi.length > 0 ? (
           sportivi.map(renderItem)
         ) : (
-          <Text style={[s.txt, { fontStyle: 'italic' }]}>Nessun integratore specifico per lo sport.</Text>
+          <Text style={[s.txt, { fontStyle: 'italic' }]}>{lang === 'fr' ? 'Aucun complément spécifique pour le sport.' : lang === 'en' ? 'No workout-specific supplements.' : 'Nessun integratore specifico per lo sport.'}</Text>
         )}
       </View>
     );
@@ -706,22 +743,22 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
     <View style={s.card}>
       <View style={s.rowBet}>
         <Text style={s.bold}>{t.supplementsTitle || '💊 Protocollo Integrazione'}</Text>
-        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#DC2626' }}>🔥 Atleta</Text>
+        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#DC2626' }}>{lang === 'fr' ? '🔥 Athlète' : lang === 'en' ? '🔥 Athlete' : '🔥 Atleta'}</Text>
       </View>
       <Text style={[s.hint, { marginBottom: 10 }]}>
-        Organizzazione oraria sincronizzata con l’allenamento:
+        {lang === 'fr' ? 'Organisation horaire synchronisée avec l’entraînement :' : lang === 'en' ? 'Timing synchronized with workout:' : 'Organizzazione oraria sincronizzata con l’allenamento:'}
       </Text>
 
       {preList.length > 0 ? (
         <View style={{ marginBottom: 8 }}>
-          <Text style={[s.bold, { color: '#D97706', marginBottom: 4 }]}>⏳ Pre-Workout (30-45 min prima):</Text>
+          <Text style={[s.bold, { color: '#D97706', marginBottom: 4 }]}>{lang === 'fr' ? '⏳ Pré-Workout (30-45 min avant) :' : lang === 'en' ? '⏳ Pre-Workout (30-45 min before):' : '⏳ Pre-Workout (30-45 min prima):'}</Text>
           {preList.map(renderItem)}
         </View>
       ) : null}
 
       {intraList.length > 0 ? (
         <View style={{ marginBottom: 8 }}>
-          <Text style={[s.bold, { color: '#2563EB', marginBottom: 4 }]}>🍶 Intra-Workout (durante l’allenamento):</Text>
+          <Text style={[s.bold, { color: '#2563EB', marginBottom: 4 }]}>{lang === 'fr' ? '🍶 Intra-Workout (pendant l’entraînement) :' : lang === 'en' ? '🍶 Intra-Workout (during workout):' : '🍶 Intra-Workout (durante l’allenamento):'}</Text>
           {intraList.map(renderItem)}
         </View>
       ) : null}
@@ -735,7 +772,7 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
 
       {altriList.length > 0 ? (
         <View style={{ marginBottom: 4 }}>
-          <Text style={[s.bold, { color: '#475569', marginBottom: 4 }]}>📅 Altri momenti della giornata (Pasti / Notte):</Text>
+          <Text style={[s.bold, { color: '#475569', marginBottom: 4 }]}>{lang === 'fr' ? '📅 Autres moments de la journée (Repas / Coucher) :' : lang === 'en' ? '📅 Other times of day (Meals / Bedtime):' : '📅 Altri momenti della giornata (Pasti / Notte):'}</Text>
           {altriList.map(renderItem)}
         </View>
       ) : null}
@@ -766,10 +803,10 @@ export function PeriWorkoutCard({ daily, lang = 'it' }) {
       ]}
     >
       <Text style={[s.wTit, { color: '#166534', fontSize: 15 }]}>
-        ⚡ Strategia Peri-Workout
+        {lang === 'fr' ? '⚡ Stratégie Péri-Workout' : lang === 'en' ? '⚡ Peri-Workout Strategy' : '⚡ Strategia Peri-Workout'}
       </Text>
       <Text style={[s.wSub, { color: '#15803D', marginBottom: 8 }]}>
-        Calibrato per sostenere la performance e ottimizzare il recupero muscolare.
+        {lang === 'fr' ? 'Calibré pour soutenir la performance et optimiser la récupération musculaire.' : lang === 'en' ? 'Calibrated to support performance and optimize muscle recovery.' : 'Calibrato per sostenere la performance e ottimizzare il recupero muscolare.'}
       </Text>
 
       {hasIntra ? (
@@ -788,11 +825,11 @@ export function PeriWorkoutCard({ daily, lang = 'it' }) {
               {t.intraTitle || '🍶 Intra-Workout (in borraccia)'}
             </Text>
             <Text style={{ fontWeight: 'bold', color: '#166534', fontSize: 13 }}>
-              {daily.intraC}g Carbo
+              {daily.intraC}g {lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo'}
             </Text>
           </View>
           <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
-            {daily.intraNome || 'Maltodestrine / Gel'} sciolti in borraccia con acqua ({daily.curAthleteDay?.intra?.ore || 2}h @ {daily.curAthleteDay?.intra?.gh_carbo || 60}g/h).
+            {daily.intraNome || 'Maltodestrine / Gel'} {lang === 'fr' ? 'dissous dans la gourde avec de l’eau' : lang === 'en' ? 'dissolved in water bottle' : 'sciolti in borraccia con acqua'} ({daily.curAthleteDay?.intra?.ore || 2}h @ {daily.curAthleteDay?.intra?.gh_carbo || 60}g/h).
           </Text>
         </View>
       ) : null}
@@ -816,13 +853,13 @@ export function PeriWorkoutCard({ daily, lang = 'it' }) {
             </Text>
           </View>
           <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
-            {daily.postNome || 'Recovery Shake'}: assumere entro 30 minuti dal termine dell’allenamento.
+            {daily.postNome || 'Recovery Shake'}: {lang === 'fr' ? 'à consommer dans les 30 minutes suivant l’entraînement.' : lang === 'en' ? 'consume within 30 minutes of finishing workout.' : 'assumere entro 30 minuti dal termine dell’allenamento.'}
           </Text>
         </View>
       ) : null}
 
       <Text style={[s.hint, { color: '#15803D', marginTop: 6 }]}>
-        ℹ️ I pasti pre e post allenamento sono calibrati con l’apporto ottimale di carboidrati per sostenere la performance e il recupero.
+        {lang === 'fr' ? 'ℹ️ Les repas pré et post-entraînement sont calibrés avec l’apport optimal en glucides pour soutenir la performance et la récupération.' : lang === 'en' ? 'ℹ️ Pre and post-workout meals are calibrated with optimal carbohydrate intake to support performance and recovery.' : 'ℹ️ I pasti pre e post allenamento sono calibrati con l’apporto ottimale di carboidrati per sostenere la performance e il recupero.'}
       </Text>
     </View>
   );
@@ -998,9 +1035,19 @@ const targetDaily = (target.isAthlete && target.athleteDay)
   : daily;
 const plateMeals = M.buildComponiPiattoMeals(targetDaily || daily, flt, []);
 
-M.MEALS.forEach((m) => {
+const mealsList = (target.isAthlete || plateMeals['Pre-nanna']) ? (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']) : M.MEALS;
+
+mealsList.forEach((m) => {
   const mData = plateMeals[m];
   if (!mData) return;
+
+  if (m === 'Pre-nanna') {
+    lines.push(`\n🍽️ PRE-NANNA [Spuntino Serale Antiossidante]:`);
+    lines.push(`  • Frutta antiossidante precompilata: 60g di Mirtilli freschi o surgelati`);
+    lines.push(`    Alternative a scelta (porzione 60g): Lamponi freschi, Altri frutti di bosco, Kiwi a fette, Melograno in chicchi.`);
+    return;
+  }
+
   lines.push(`\n🍽️ ${m.toUpperCase()}${mData.isPeriWorkout ? '  [Target Carboidrati Pre/Post ~2.0 g/kg]' : ''}:`);
   
   if (mData.carbo?.primary?.length > 0) {
@@ -1118,9 +1165,17 @@ const targetDaily = (target.isAthlete && target.athleteDay)
   : daily;
 const plateMeals = M.buildComponiPiattoMeals(targetDaily || daily, flt, []);
 
-M.MEALS.forEach((m) => {
+const mealsListPdf = (target.isAthlete || plateMeals['Pre-nanna']) ? (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']) : M.MEALS;
+
+mealsListPdf.forEach((m) => {
   const mData = plateMeals[m];
   if (!mData) return;
+
+  if (m === 'Pre-nanna') {
+    lines.push({ text: 'PRE-NANNA (Spuntino Serale)', size: 10, bold: true, color: [0.1, 0.25, 0.45] });
+    addWrappedText('* Frutta antiossidante precompilata: 60g di Mirtilli freschi (Alternative a scelta: Lamponi 60g, Frutti di bosco misti 60g, Kiwi 60g, Melograno 60g)', 8.5, false, [0.15, 0.15, 0.15], 84);
+    return;
+  }
 
   const periTag = mData.isPeriWorkout ? ' [Target Carbo Pre/Post ~2.0 g/kg]' : '';
   lines.push({ text: `${m.toUpperCase()}${periTag}`, size: 10, bold: true, color: [0.1, 0.25, 0.45] });
@@ -1632,7 +1687,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
     if (!ultima || !res.grasso) return;
     try {
       setDownloading(true);
-      setDownloadMsg("Generazione referto antropometrico PDF in corso...");
+      setDownloadMsg(lang === 'fr' ? "Génération du rapport anthropométrique PDF en cours..." : lang === 'en' ? "Generating anthropometric PDF report..." : "Generazione referto antropometrico PDF in corso...");
       const pdfBytes = buildAntropoPdfData({ norm, visit: ultima, lang });
       const filename = `Referto_Antropometria_${(norm.codice || 'Bsportlab').replace(/[^a-zA-Z0-9_-]/g, '_')}_${(ultima.data || 'visita').replace(/\//g, '-')}.pdf`;
       setPdfFilename(filename);
@@ -1682,7 +1737,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
       } catch (clickErr) {
         console.warn("Download web bloccato:", clickErr);
       }
-      setDownloadMsg("✅ Referto PDF generato con successo!");
+      setDownloadMsg(lang === 'fr' ? "✅ Rapport PDF généré avec succès !" : lang === 'en' ? "✅ PDF report generated successfully!" : "✅ Referto PDF generato con successo!");
       setTimeout(() => setDownloadMsg(""), 12000);
     } catch (err) {
       console.error("Errore creazione PDF antropometria:", err);
@@ -1699,7 +1754,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
           📊 Composizione Corporea
         </Text>
         <Text style={[s.txt, { color: '#64748B' }]}>
-          Nessuna rilevazione antropometrica registrata per il tuo profilo.
+          {lang === 'fr' ? 'Aucune mesure anthropométrique enregistrée pour votre profil.' : lang === 'en' ? 'No anthropometric assessment recorded for your profile.' : 'Nessuna rilevazione antropometrica registrata per il tuo profilo.'}
         </Text>
       </View>
     );
@@ -1716,7 +1771,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
               📊 Composizione Corporea
             </Text>
             <Text style={{ fontSize: 12, color: '#64748B' }}>
-              Analisi rilevata il {ultima.data} • {res.peso} kg • {res.altezza} cm
+              {lang === 'fr' ? 'Analyse effectuée le' : lang === 'en' ? 'Assessment recorded on' : 'Analisi rilevata il'} {ultima.data} • {res.peso} kg • {res.altezza} cm
             </Text>
           </View>
           <View style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
@@ -1729,7 +1784,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
         {/* Barra Grafica a 4 Compartimenti Accessibile per Daltonismo */}
         <View style={{ marginTop: 14 }}>
           <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 6 }}>
-            Ripartizione a 4 Compartimenti (Totale 100%):
+            {lang === 'fr' ? 'Répartition en 4 Compartiments (Total 100%) :' : lang === 'en' ? '4-Compartment Breakdown (Total 100%):' : 'Ripartizione a 4 Compartimenti (Totale 100%):'}
           </Text>
           <View style={{ height: 32, flexDirection: 'row', borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: '#CBD5E1' }}>
             <View style={{ flex: res.muscolo.pct, backgroundColor: p.muscolo.bg, justifyContent: 'center', alignItems: 'center' }}>
@@ -1751,25 +1806,25 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: p.muscolo.light, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
               <Text>{p.muscolo.icon}</Text>
               <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: p.muscolo.darkText }}>
-                {p.muscolo.label}: {res.muscolo.kg} kg ({res.muscolo.pct}%)
+                {(lang === 'fr' ? 'Muscle' : lang === 'en' ? 'Muscle' : p.muscolo.label)}: {res.muscolo.kg} kg ({res.muscolo.pct}%)
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: p.grasso.light, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
               <Text>{p.grasso.icon}</Text>
               <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: p.grasso.darkText }}>
-                {p.grasso.label}: {res.grasso.kg} kg ({res.grasso.pct}%)
+                {(lang === 'fr' ? 'Masse Grasse' : lang === 'en' ? 'Fat Mass' : p.grasso.label)}: {res.grasso.kg} kg ({res.grasso.pct}%)
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: p.ossa.light, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
               <Text>{p.ossa.icon}</Text>
               <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: p.ossa.darkText }}>
-                {p.ossa.label}: {res.ossa.kg} kg ({res.ossa.pct}%)
+                {(lang === 'fr' ? 'Masse Osseuse' : lang === 'en' ? 'Bone Mass' : p.ossa.label)}: {res.ossa.kg} kg ({res.ossa.pct}%)
               </Text>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: p.altro.light, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
               <Text>{p.altro.icon}</Text>
               <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: p.altro.darkText }}>
-                {p.altro.label}: {res.altro.kg} kg ({res.altro.pct}%)
+                {(lang === 'fr' ? 'Masse Résiduelle' : lang === 'en' ? 'Residual Mass' : p.altro.label)}: {res.altro.kg} kg ({res.altro.pct}%)
               </Text>
             </View>
           </View>
@@ -1778,10 +1833,10 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
         {/* Metabolismo Basale & Densità Muscolare */}
         <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 12, marginTop: 14 }}>
           <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A', marginBottom: 4 }}>
-            🔥 Metabolismo Basale FITcompX: {res.metabolismo?.bmrFITcompX} kcal/giorno
+            🔥 {lang === 'fr' ? 'Métabolisme de Base FITcompX :' : lang === 'en' ? 'Basal Metabolic Rate FITcompX:' : 'Metabolismo Basale FITcompX:'} {res.metabolismo?.bmrFITcompX} {lang === 'fr' ? 'kcal/jour' : lang === 'en' ? 'kcal/day' : 'kcal/giorno'}
           </Text>
           <Text style={{ fontSize: 12, color: '#475569', lineHeight: 17 }}>
-            Fabbisogno metabolico a riposo stimato a <Text style={{ fontWeight: 'bold', color: '#166534' }}>{res.metabolismo?.bmrFITcompX} kcal</Text> (rispetto a {Math.round(res.metabolismo?.bmrHarrisBenedict || 0)} kcal standard), valorizzato dalla massa muscolare attiva ({res.muscolo?.suMassaMagraPct}% della massa magra).
+            {lang === 'fr' ? `Besoin métabolique au repos estimé à ` : lang === 'en' ? `Resting metabolic rate estimated at ` : `Fabbisogno metabolico a riposo stimato a `}<Text style={{ fontWeight: 'bold', color: '#166534' }}>{res.metabolismo?.bmrFITcompX} kcal</Text>{lang === 'fr' ? ` (par rapport à ${Math.round(res.metabolismo?.bmrHarrisBenedict || 0)} kcal standard), valorisé par la masse musculaire active (${res.muscolo?.suMassaMagraPct}% de la masse maigre).` : lang === 'en' ? ` (compared to ${Math.round(res.metabolismo?.bmrHarrisBenedict || 0)} kcal standard), enhanced by active muscle mass (${res.muscolo?.suMassaMagraPct}% of lean mass).` : ` (rispetto a ${Math.round(res.metabolismo?.bmrHarrisBenedict || 0)} kcal standard), valorizzato dalla massa muscolare attiva (${res.muscolo?.suMassaMagraPct}% della massa magra).`}
           </Text>
         </View>
 
@@ -1789,7 +1844,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
         {visite.length > 1 ? (
           <View style={{ marginTop: 14 }}>
             <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A', marginBottom: 6 }}>
-              📈 Evoluzione Storica dei Controlli ({visite.length} visite):
+              📈 {lang === 'fr' ? `Évolution Historique des Contrôles (${visite.length} consultations) :` : lang === 'en' ? `Progress Across Visits (${visite.length} visits):` : `Evoluzione Storica dei Controlli (${visite.length} visite):`}
             </Text>
             {visite.slice().reverse().map((v, vIdx) => {
               const vr = v.risultati || {};
@@ -1800,7 +1855,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
                     <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#475569' }}>{vr.peso} kg</Text>
                   </View>
                   <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
-                    Grasso: <Text style={{ fontWeight: 'bold', color: p.grasso.darkText }}>{vr.grasso?.pct}%</Text> ({vr.grasso?.kg}kg) • Muscolo: <Text style={{ fontWeight: 'bold', color: p.muscolo.darkText }}>{vr.muscolo?.pct}%</Text> ({vr.muscolo?.kg}kg) • BMR: {vr.metabolismo?.bmrFITcompX} kcal
+                    {lang === 'fr' ? 'Masse grasse :' : lang === 'en' ? 'Fat:' : 'Grasso:'} <Text style={{ fontWeight: 'bold', color: p.grasso.darkText }}>{vr.grasso?.pct}%</Text> ({vr.grasso?.kg}kg) • {lang === 'fr' ? 'Muscle :' : lang === 'en' ? 'Muscle:' : 'Muscolo:'} <Text style={{ fontWeight: 'bold', color: p.muscolo.darkText }}>{vr.muscolo?.pct}%</Text> ({vr.muscolo?.kg}kg) • {lang === 'fr' ? 'MB :' : 'BMR:'} {vr.metabolismo?.bmrFITcompX} kcal
                   </Text>
                 </View>
               );
@@ -1812,7 +1867,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
         {res.diagnosi ? (
           <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 10, padding: 12, marginTop: 14 }}>
             <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#166534', marginBottom: 4 }}>
-              🩺 Valutazione Clinica del Nutrizionista:
+              🩺 {lang === 'fr' ? 'Évaluation Clinique du Nutritionniste :' : lang === 'en' ? 'Nutritionist Clinical Assessment:' : 'Valutazione Clinica del Nutrizionista:'}
             </Text>
             <Text style={{ fontSize: 12, color: '#14532D', lineHeight: 17 }}>
               {res.diagnosi}
@@ -2026,9 +2081,9 @@ export function ProfileTab({
   };
 
   const profileBadge = {
-    BENESSERE: { lbl: "🌱 Benessere", bg: "#DCFCE7", col: "#166534" },
+    BENESSERE: { lbl: lang === 'fr' ? "🌱 Bien-être" : lang === 'en' ? "🌱 Wellness" : "🌱 Benessere", bg: "#DCFCE7", col: "#166534" },
     FITNESS: { lbl: "⚡ Fitness", bg: "#E0F2FE", col: "#0369A1" },
-    ATLETA: { lbl: "🔥 Atleta", bg: "#FEE2E2", col: "#991B1B" },
+    ATLETA: { lbl: lang === 'fr' ? "🔥 Athlète" : lang === 'en' ? "🔥 Athlete" : "🔥 Atleta", bg: "#FEE2E2", col: "#991B1B" },
   }[norm.metodo] || { lbl: norm.metodo, bg: "#F1F5F9", col: "#334155" };
 
   const mealIcons = { Colazione: "🥞", Pranzo: "🥗", Merenda: "🥪", Cena: "🍽️" };
@@ -2038,7 +2093,7 @@ export function ProfileTab({
       return (
         <View key={m} style={{ marginBottom: 10, paddingBottom: 8, borderBottomWidth: 1, borderColor: "#F1F5F9" }}>
           <Text style={[s.bold, { color: "#0F172A" }]}>{mealIcons[m] || "🍽️"} {m.toUpperCase()}</Text>
-          <Text style={[s.txt, { fontStyle: "italic", color: "#94A3B8" }]}>Da selezionare nel piano pasti.</Text>
+          <Text style={[s.txt, { fontStyle: "italic", color: "#94A3B8" }]}>{lang === 'fr' ? 'À sélectionner dans le plan de repas.' : lang === 'en' ? 'To be selected in the meal plan.' : 'Da selezionare nel piano pasti.'}</Text>
         </View>
       );
     }
@@ -2069,8 +2124,8 @@ export function ProfileTab({
         </View>
 
         <Text style={[s.txt, { marginTop: 4, color: "#0F172A" }]}>
-          <Text style={s.bTxt}>Dosi da pesare (a crudo): </Text>
-          {dosi.length > 0 ? dosi.join(", ") : "Come da indicazioni"}.
+          <Text style={s.bTxt}>{lang === 'fr' ? 'Quantités à peser (crues) : ' : lang === 'en' ? 'Quantities to weigh (raw): ' : 'Dosi da pesare (a crudo): '}</Text>
+          {dosi.length > 0 ? dosi.join(", ") : (lang === 'fr' ? 'Selon indications' : lang === 'en' ? 'As indicated' : 'Come da indicazioni')}.
         </Text>
 
         {trRec.steps ? (
@@ -2469,18 +2524,18 @@ export function ProfileTab({
               })}
               {target.isAthlete && target.athleteDay && Number(target.athleteDay.kj) > 0 ? (
                 <View style={{ marginTop: 6, padding: 8, backgroundColor: "#F0FDF4", borderRadius: 6, borderWidth: 1, borderColor: "#BBF7D0" }}>
-                  <Text style={[s.bold, { color: "#166534", fontSize: 12 }]}>⚡ Peri-Workout della Giornata:</Text>
+                  <Text style={[s.bold, { color: "#166534", fontSize: 12 }]}>{lang === 'fr' ? '⚡ Péri-Workout de la Journée :' : lang === 'en' ? '⚡ Daily Peri-Workout:' : '⚡ Peri-Workout della Giornata:'}</Text>
                   <Text style={[s.txt, { fontSize: 12, color: "#15803D" }]}>
-                    • Borraccia Intra: {Math.round((Number(target.athleteDay.intra?.ore) || 0) * (Number(target.athleteDay.intra?.gh_carbo) || 0))}g Carbo ({target.athleteDay.intra?.nome || "Maltodestrine/Gel"})
+                    {lang === 'fr' ? '• Gourde Intra :' : lang === 'en' ? '• Intra Bottle:' : '• Borraccia Intra:'} {Math.round((Number(target.athleteDay.intra?.ore) || 0) * (Number(target.athleteDay.intra?.gh_carbo) || 0))}g Carbo ({target.athleteDay.intra?.nome || "Maltodestrine/Gel"})
                   </Text>
                   <Text style={[s.txt, { fontSize: 12, color: "#15803D" }]}>
-                    • Shaker Post: {target.athleteDay.recovery?.nome || "Recovery Shake"} entro 30 min.
+                    {lang === 'fr' ? '• Shaker Post :' : lang === 'en' ? '• Post Shaker:' : '• Shaker Post:'} {target.athleteDay.recovery?.nome || "Recovery Shake"} {lang === 'fr' ? 'dans les 30 min.' : lang === 'en' ? 'within 30 min.' : 'entro 30 min.'}
                   </Text>
                 </View>
               ) : null}
               {target.isAthlete && target.athleteDay?.nota_giorno && target.athleteDay.mostra_nota_giorno !== false ? (
                 <View style={{ marginTop: 6, padding: 8, backgroundColor: "#EFF6FF", borderRadius: 6, borderWidth: 1, borderColor: "#BFDBFE" }}>
-                  <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 Nota del Dottore per {target.label}:</Text>
+                  <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 {lang === 'fr' ? 'Note du Docteur pour' : lang === 'en' ? 'Doctor’s Note for' : 'Nota del Dottore per'} {target.label}:</Text>
                   <Text style={[s.txt, { fontSize: 12, color: "#1E40AF", marginTop: 2 }]}>
                     {target.athleteDay.nota_giorno}
                   </Text>
@@ -2491,7 +2546,7 @@ export function ProfileTab({
         ) : (
           <View>
             <Text style={[s.bold, { fontSize: 16, color: "#0F172A", marginBottom: 10, borderBottomWidth: 1, borderColor: "#CBD5E1", paddingBottom: 4 }]}>
-              🍽️ MENÙ DEI PASTI {pdfDay !== "OGGI" ? `(${t.days[pdfDay] || pdfDay})` : ""}
+              {lang === 'fr' ? '🍽️ MENU DES REPAS' : lang === 'en' ? '🍽️ MEAL MENU' : '🍽️ MENÙ DEI PASTI'} {pdfDay !== "OGGI" ? `(${t.days[pdfDay] || pdfDay})` : ""}
             </Text>
             {M.MEALS.map((m) => {
               const it = pdfDay === "OGGI"
@@ -2501,7 +2556,7 @@ export function ProfileTab({
             })}
             {daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
               <View style={{ marginTop: 8, padding: 8, backgroundColor: "#EFF6FF", borderRadius: 6, borderWidth: 1, borderColor: "#BFDBFE" }}>
-                <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 Nota del Dottore per questa giornata:</Text>
+                <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 {lang === 'fr' ? 'Note du Docteur pour cette journée :' : lang === 'en' ? 'Doctor’s Note for this day:' : 'Nota del Dottore per questa giornata:'}</Text>
                 <Text style={[s.txt, { fontSize: 12, color: "#1E40AF", marginTop: 2 }]}>
                   {daily.curAthleteDay.nota_giorno}
                 </Text>
@@ -2514,18 +2569,18 @@ export function ProfileTab({
         {daily?.hasWorkout && (daily.intraC > 0 || daily.postNome) ? (
           <View style={{ marginTop: 8, marginBottom: 12, padding: 10, backgroundColor: "#F0FDF4", borderRadius: 8, borderWidth: 1, borderColor: "#86EFAC" }}>
             <Text style={[s.bold, { color: "#166534", fontSize: 14, marginBottom: 4 }]}>
-              ⚡ STRATEGIA PERI-WORKOUT
+              {lang === 'fr' ? '⚡ STRATÉGIE PÉRI-WORKOUT' : lang === 'en' ? '⚡ PERI-WORKOUT STRATEGY' : '⚡ STRATEGIA PERI-WORKOUT'}
             </Text>
             {daily.intraC > 0 ? (
               <Text style={[s.txt, { color: "#15803D", fontSize: 13, marginBottom: 3 }]}>
-                🍶 <Text style={s.bTxt}>Durante l’allenamento: </Text>
-                {daily.intraC}g carboidrati ({daily.intraNome || "Maltodestrine / Gel"}) sciolti in borraccia con acqua.
+                🍶 <Text style={s.bTxt}>{lang === 'fr' ? 'Pendant l’entraînement : ' : lang === 'en' ? 'During workout: ' : 'Durante l’allenamento: '}</Text>
+                {daily.intraC}g carboidrati ({daily.intraNome || "Maltodestrine / Gel"}) {lang === 'fr' ? 'dissous dans la gourde avec de l’eau.' : lang === 'en' ? 'dissolved in water bottle.' : 'sciolti in borraccia con acqua.'}
               </Text>
             ) : null}
             {daily.postNome ? (
               <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
-                🥤 <Text style={s.bTxt}>Post-Workout Immediato: </Text>
-                {daily.postNome}: assumere entro 30 minuti dal termine dell’attività.
+                🥤 <Text style={s.bTxt}>{lang === 'fr' ? 'Post-Workout Immédiat : ' : lang === 'en' ? 'Immediate Post-Workout: ' : 'Post-Workout Immediato: '}</Text>
+                {daily.postNome}: {lang === 'fr' ? 'à prendre dans les 30 minutes suivant l’activité.' : lang === 'en' ? 'take within 30 minutes of finishing activity.' : 'assumere entro 30 minuti dal termine dell’attività.'}
               </Text>
             ) : null}
           </View>
@@ -2534,7 +2589,7 @@ export function ProfileTab({
         {/* ─── PROTOCOLLO INTEGRATORI ───────────────────────────────────── */}
         <View style={{ marginTop: 6, borderTopWidth: 1, borderColor: "#CBD5E1", paddingTop: 10 }}>
           <Text style={[s.bold, { fontSize: 14, marginBottom: 6 }]}>
-            💊 Protocollo Integrazione:
+            {lang === 'fr' ? '💊 Protocole de Compléments :' : lang === 'en' ? '💊 Supplement Protocol:' : '💊 Protocollo Integrazione:'}
           </Text>
           {norm.integratori && norm.integratori.length > 0 ? (
             norm.integratori.map((it) => {
@@ -2620,8 +2675,7 @@ export function ProfileTab({
       {/* ─── COPYRIGHT & RISERVATEZZA ─── */}
       <View style={{ marginTop: 20, marginBottom: 8, alignItems: "center" }}>
         <Text style={{ fontSize: 11, color: "#94A3B8", textAlign: "center" }}>
-          © 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati.{'\n'}
-          Software e contenuti protetti da copyright.
+          {lang === 'fr' ? '© 2026 B-sportlab par Federico Baldassarre. Tous droits réservés.\nLogiciel et contenus protégés par le droit d’auteur.' : lang === 'en' ? '© 2026 B-sportlab by Federico Baldassarre. All rights reserved.\nSoftware and contents protected by copyright.' : '© 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati.\nSoftware e contenuti protetti da copyright.'}
         </Text>
       </View>
 
@@ -2675,11 +2729,12 @@ export function ComponiPiattoView({
     Pranzo: '☀️',
     Merenda: '🍎',
     Cena: '🌙',
+    'Pre-nanna': '🫐',
   };
 
   const renderPlateItem = (m, item, isPrimary = true) => {
     const isChecked = Boolean(consumedItems[`${m}_${item.id}`]);
-    const shortCooked = item.cookedLabel ? item.cookedLabel.split('/')[0].split('(')[0].trim() : 'cotto';
+    const shortCooked = item.cookedLabel ? item.cookedLabel.split('/')[0].split('(')[0].trim() : (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto');
     return (
       <TouchableOpacity
         key={item.id}
@@ -2719,7 +2774,7 @@ export function ComponiPiattoView({
         <View style={{ alignItems: 'flex-end', flexShrink: 0, minWidth: 64 }}>
           <View style={{ backgroundColor: isChecked ? '#BBF7D0' : '#F1F5F9', paddingVertical: 2, paddingHorizontal: 7, borderRadius: 5 }}>
             <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>
-              {item.gCrudo}g{item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> crudo</Text> : null}
+              {item.gCrudo}g{item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}
             </Text>
           </View>
           {item.isCookable && item.gCotto !== item.gCrudo ? (
@@ -2734,7 +2789,7 @@ export function ComponiPiattoView({
 
   return (
     <View style={{ marginBottom: 20 }}>
-      {M.MEALS.map((m) => {
+      {(Object.keys(plateMeals).length > 0 ? Object.keys(plateMeals) : (daily?.metodo === 'ATLETA' ? (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']) : M.MEALS)).map((m) => {
         const mealData = plateMeals[m];
         if (!mealData) return null;
         const target = mealData.target || {};
@@ -2756,7 +2811,7 @@ export function ComponiPiattoView({
             <View style={s.rowBet}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={{ fontSize: 18 }}>{mealIcons[m] || '🍽️'}</Text>
-                <Text style={[s.sec, { fontSize: 16, marginBottom: 0 }]}>{m.toUpperCase()}</Text>
+                <Text style={[s.sec, { fontSize: 16, marginBottom: 0 }]}>{(t.meals[m] || m).toUpperCase()}</Text>
               </View>
               <View style={{ backgroundColor: '#F1F5F9', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6 }}>
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#334155' }}>
@@ -2779,7 +2834,7 @@ export function ComponiPiattoView({
                 }}
               >
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309', textAlign: 'center' }}>
-                  ⚡ Pasto Peri-Workout (Target carboidrati strategico ~2.0 g/kg)
+                  {lang === 'fr' ? '⚡ Repas Péri-Workout (Objectif glucides stratégique ~2.0 g/kg)' : lang === 'en' ? '⚡ Peri-Workout Meal (Strategic carb target ~2.0 g/kg)' : '⚡ Pasto Peri-Workout (Target carboidrati strategico ~2.0 g/kg)'}
                 </Text>
               </View>
             ) : null}
@@ -2788,7 +2843,7 @@ export function ComponiPiattoView({
             {mealData.carbo?.primary?.length > 0 ? (
               <View style={{ marginTop: 10 }}>
                 <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#B45309', marginBottom: 5 }}>
-                  🌾 CARBOIDRATI (scegli 1 opzione):
+                  {lang === 'fr' ? '🌾 GLUCIDES (choisissez 1 option) :' : lang === 'en' ? '🌾 CARBOHYDRATES (choose 1 option):' : '🌾 CARBOIDRATI (scegli 1 opzione):'}
                 </Text>
                 {mealData.carbo.primary.map((item) => renderPlateItem(m, item, true))}
 
@@ -2817,7 +2872,7 @@ export function ComponiPiattoView({
             {mealData.protein?.primary?.length > 0 ? (
               <View style={{ marginTop: 10 }}>
                 <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E40AF', marginBottom: 5 }}>
-                  🥩 PROTEINE (scegli 1 opzione):
+                  {lang === 'fr' ? '🥩 PROTÉINES (choisissez 1 option) :' : lang === 'en' ? '🥩 PROTEIN (choose 1 option):' : '🥩 PROTEINE (scegli 1 opzione):'}
                 </Text>
                 {mealData.protein.primary.map((item) => renderPlateItem(m, item, true))}
 
@@ -2846,7 +2901,7 @@ export function ComponiPiattoView({
             {mealData.fat?.primary?.length > 0 ? (
               <View style={{ marginTop: 10 }}>
                 <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#15803D', marginBottom: 5 }}>
-                  🫒 GRASSI BUONI (condimento / spuntino):
+                  {lang === 'fr' ? '🫒 BONS LIPIDES (assaisonnement / collation) :' : lang === 'en' ? '🫒 HEALTHY FATS (dressing / snack):' : '🫒 GRASSI BUONI (condimento / spuntino):'}
                 </Text>
                 {mealData.fat.primary.map((item) => renderPlateItem(m, item, true))}
 
@@ -2875,24 +2930,53 @@ export function ComponiPiattoView({
             {mealData.veggies?.primary?.length > 0 ? (
               <View style={{ marginTop: 10, backgroundColor: '#F8FAFC', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
                 <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', marginBottom: 2 }}>
-                  🥗 VERDURE A PIACERE:
+                  {lang === 'fr' ? '🥗 LÉGUMES À VOLONTÉ :' : lang === 'en' ? '🥗 VEGETABLES AS DESIRED:' : '🥗 VERDURE A PIACERE:'}
                 </Text>
                 <Text style={{ fontSize: 11.5, color: '#334155' }}>
-                  ~200g o libera assunzione a crudo o al vapore (zucchine, insalata mista, finocchi, pomodori, spinaci).
+                  {lang === 'fr' ? '~200g ou consommation libre crus ou à la vapeur (courgettes, salade mixte, fenouil, tomates, épinards).' : lang === 'en' ? '~200g or free intake raw or steamed (zucchini, mixed salad, fennel, tomatoes, spinach).' : '~200g o libera assunzione a crudo o al vapore (zucchine, insalata mista, finocchi, pomodori, spinaci).'}
                 </Text>
               </View>
             ) : null}
 
-            {/* 5. FRUTTA FRESCA (Colazione e Merenda) */}
+            {/* 5. FRUTTA PRE-NANNA / FRUTTA FRESCA */}
             {mealData.fruits?.primary?.length > 0 ? (
-              <View style={{ marginTop: 10, backgroundColor: '#FFFDF5', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#FDE68A' }}>
-                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309', marginBottom: 2 }}>
-                  🍎 FRUTTA FRESCA DI STAGIONE:
-                </Text>
-                <Text style={{ fontSize: 11.5, color: '#78350F' }}>
-                  ~150g (1 mela, banana o arancia media, oppure frutti di bosco).
-                </Text>
-              </View>
+              mealData.fruits.primary[0].id ? (
+                /* Frutta Antiossidante Pre-nanna con selezione interattiva e alternative */
+                <View style={{ marginTop: 10 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#9333EA', marginBottom: 5 }}>
+                    {lang === 'fr' ? '🫐 FRUITS ANTIOXYDANTS DU SOIR (portion préremplie 60g) :' : lang === 'en' ? '🫐 EVENING ANTIOXIDANT FRUIT (prefilled 60g portion):' : '🫐 FRUTTA ANTIOSSIDANTE SERALE (porzione precompilata 60g):'}
+                  </Text>
+                  {mealData.fruits.primary.map((item) => renderPlateItem(m, item, true))}
+
+                  {mealData.fruits.alternatives?.length > 0 ? (
+                    <View style={{ marginTop: 3 }}>
+                      <TouchableOpacity
+                        onPress={() => toggleExpand(`${m}_FR`)}
+                        style={{ paddingVertical: 4, paddingHorizontal: 4 }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#7E22CE' }}>
+                          {expandedCats[`${m}_FR`] ? (t.hideAltsBtn || '▲ Nascondi alternative') : `+ ${t.showAltsBtn || 'Altre alternative'} (${mealData.fruits.alternatives.length})`}
+                        </Text>
+                      </TouchableOpacity>
+                      {expandedCats[`${m}_FR`] ? (
+                        <View style={{ backgroundColor: '#FAF5FF', padding: 6, borderRadius: 8, marginTop: 4 }}>
+                          {mealData.fruits.alternatives.map((item) => renderPlateItem(m, item, false))}
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              ) : (
+                /* Frutta Fresca Standard (Colazione/Merenda) */
+                <View style={{ marginTop: 10, backgroundColor: '#FFFDF5', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#FDE68A' }}>
+                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309', marginBottom: 2 }}>
+                    {lang === 'fr' ? '🍎 FRUITS FRAIS DE SAISON :' : lang === 'en' ? '🍎 FRESH SEASONAL FRUIT:' : '🍎 FRUTTA FRESCA DI STAGIONE:'}
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: '#78350F' }}>
+                    {lang === 'fr' ? '~150g (1 pomme, banane ou orange moyenne, ou baies/fruits rouges).' : lang === 'en' ? '~150g (1 medium apple, banana or orange, or berries).' : '~150g (1 mela, banana o arancia media, oppure frutti di bosco).'}
+                  </Text>
+                </View>
+              )
             ) : null}
           </View>
         );
@@ -3033,7 +3117,7 @@ export function DiarioLiberoView({
               {remKcal} <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#CBD5E1' }}>kcal {t.remainingLbl || 'rimanenti'}</Text>
             </Text>
             <Text style={{ fontSize: 11, color: '#64748B' }}>
-              Consumate: {consumedTotals.kcal} / {targetKcal} kcal
+              {lang === 'fr' ? 'Consommées :' : lang === 'en' ? 'Consumed:' : 'Consumate:'} {consumedTotals.kcal} / {targetKcal} kcal
             </Text>
           </View>
         </View>
@@ -3042,29 +3126,29 @@ export function DiarioLiberoView({
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {/* Proteine */}
           <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
-            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#60A5FA', textTransform: 'uppercase' }}>Proteine</Text>
+            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#60A5FA', textTransform: 'uppercase' }}>{lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine'}</Text>
             <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remP}g</Text>
-            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>su {targetP}g</Text>
+            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetP}g</Text>
           </View>
 
           {/* Carboidrati */}
           <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
-            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#FBBF24', textTransform: 'uppercase' }}>Carbo</Text>
+            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#FBBF24', textTransform: 'uppercase' }}>{lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo'}</Text>
             <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remC}g</Text>
-            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>su {targetC}g</Text>
+            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetC}g</Text>
           </View>
 
           {/* Grassi */}
           <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
-            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#4ADE80', textTransform: 'uppercase' }}>Grassi</Text>
+            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#4ADE80', textTransform: 'uppercase' }}>{lang === 'fr' ? 'Lipides' : lang === 'en' ? 'Fat' : 'Grassi'}</Text>
             <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remF}g</Text>
-            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>su {targetF}g</Text>
+            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetF}g</Text>
           </View>
         </View>
       </View>
 
       {/* ─── REGISTRAZIONE PASTI DEL GIORNO ─────────────────────────────────── */}
-      {M.MEALS.map((m) => {
+      {((daily?.metodo === 'ATLETA' || daily?.mealTargets?.['Pre-nanna']) ? (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']) : M.MEALS).map((m) => {
         const mealTarget = daily?.mealTargets?.[m] || { p: 30, c: 50, f: 15, isPeriWorkout: false };
         const mealTargetKcal = Math.round((mealTarget.c * 4) + (mealTarget.p * 4) + (mealTarget.f * 9));
         const isPeri = Boolean(mealTarget.isPeriWorkout);
@@ -3091,9 +3175,9 @@ export function DiarioLiberoView({
           <View key={m} style={[s.card, { marginBottom: 14, borderWidth: isPeri ? 2 : 1, borderColor: isPeri ? '#F59E0B' : '#E2E8F0' }]}>
             <View style={s.rowBet}>
               <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
-                <Text style={[s.bold, { fontSize: 14.5 }]}>{m.toUpperCase()}</Text>
+                <Text style={[s.bold, { fontSize: 14.5 }]}>{(t.meals[m] || m).toUpperCase()}</Text>
                 <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
-                  Budget pasto: {mealTargetKcal} kcal • C {mealTarget.c}g | P {mealTarget.p}g | G {mealTarget.f}g
+                  {lang === 'fr' ? 'Budget repas :' : lang === 'en' ? 'Meal budget:' : 'Budget pasto:'} {mealTargetKcal} kcal • C {mealTarget.c}g | P {mealTarget.p}g | G {mealTarget.f}g
                 </Text>
               </View>
               <TouchableOpacity
@@ -3104,7 +3188,7 @@ export function DiarioLiberoView({
                 }}
                 style={{ backgroundColor: '#0F172A', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6 }}
               >
-                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF' }}>+ Aggiungi cibo</Text>
+                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF' }}>+ {lang === 'fr' ? 'Ajouter aliment' : lang === 'en' ? 'Add food' : 'Aggiungi cibo'}</Text>
               </TouchableOpacity>
             </View>
 
@@ -3112,7 +3196,7 @@ export function DiarioLiberoView({
             {isPeri ? (
               <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 6, padding: 6, marginTop: 8 }}>
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309', textAlign: 'center' }}>
-                  ⚡ Pasto Peri-Workout (Target carboidrati strategico ~2.0 g/kg: {mealTarget.c}g)
+                  {lang === 'fr' ? `⚡ Repas Péri-Workout (Objectif glucides stratégique ~2.0 g/kg: ${mealTarget.c}g)` : lang === 'en' ? `⚡ Peri-Workout Meal (Strategic carb target ~2.0 g/kg: ${mealTarget.c}g)` : `⚡ Pasto Peri-Workout (Target carboidrati strategico ~2.0 g/kg: ${mealTarget.c}g)`}
                 </Text>
               </View>
             ) : null}
@@ -3120,7 +3204,7 @@ export function DiarioLiberoView({
             {/* Riepilogo consumato nel pasto */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8FAFC', paddingVertical: 5, paddingHorizontal: 8, borderRadius: 6, marginTop: 6 }}>
               <Text style={{ fontSize: 11, fontWeight: 'bold', color: (isOverC || isOverKcal) ? '#DC2626' : '#334155' }}>
-                Consumati: {mKcal} / {mealTargetKcal} kcal
+                {lang === 'fr' ? 'Consommés :' : lang === 'en' ? 'Consumed:' : 'Consumati:'} {mKcal} / {mealTargetKcal} kcal
               </Text>
               <Text style={{ fontSize: 11, fontWeight: '600', color: (isOverC || isOverKcal) ? '#DC2626' : '#475569' }}>
                 C: {mC}/{mealTarget.c}g | P: {mP}/{mealTarget.p}g | G: {mF}/{mealTarget.f}g
@@ -3131,7 +3215,7 @@ export function DiarioLiberoView({
             {(isOverC || isOverKcal) ? (
               <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 6, padding: 6, marginTop: 6 }}>
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B91C1C' }}>
-                  ⚠️ Questo pasto supera il budget consigliato (+{mC - mealTarget.c}g carbo). Attenzione a non togliere troppi macro alla cena!
+                  {lang === 'fr' ? `⚠️ Ce repas dépasse le budget conseillé (+${mC - mealTarget.c}g glucides). Attention à ne pas trop réduire le dîner !` : lang === 'en' ? `⚠️ This meal exceeds recommended budget (+${mC - mealTarget.c}g carbs). Be careful not to take too many macros from dinner!` : `⚠️ Questo pasto supera il budget consigliato (+${mC - mealTarget.c}g carbo). Attenzione a non togliere troppi macro alla cena!`}
                 </Text>
               </View>
             ) : null}
@@ -3141,7 +3225,7 @@ export function DiarioLiberoView({
               <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8, marginTop: 8, marginBottom: 4 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', flex: 1 }}>
-                    🥗 {recipeForMeal.nome} <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#15803D' }}>(dal Ricettario B-sportlab)</Text>
+                    🥗 {recipeForMeal.nome} <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#15803D' }}>{lang === 'fr' ? '(du Livre de Recettes B-sportlab)' : lang === 'en' ? '(from B-sportlab Recipes)' : '(dal Ricettario B-sportlab)'}</Text>
                   </Text>
                   <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534', marginLeft: 8 }}>
                     {recipeForMeal.kcal} kcal
@@ -3204,7 +3288,7 @@ export function DiarioLiberoView({
               >
                 <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
                   <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F172A' }}>
-                    {entry.nome} ({entry.grams}g {entry.isCooked ? 'cotto' : 'crudo'})
+                    {entry.nome} ({entry.grams}g {entry.isCooked ? (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')})
                   </Text>
                   <Text style={{ fontSize: 10.5, color: '#64748B' }}>
                     {entry.kcal} kcal | P {entry.p}g | C {entry.c}g | G {entry.f}g
@@ -3237,7 +3321,7 @@ export function DiarioLiberoView({
         >
           <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, width: '100%', maxWidth: 440, maxHeight: '90%' }}>
             <View style={s.rowBet}>
-              <Text style={[s.bold, { fontSize: 15 }]}>Aggiungi a {activeMealSearch}</Text>
+              <Text style={[s.bold, { fontSize: 15 }]}>{lang === 'fr' ? 'Ajouter à' : lang === 'en' ? 'Add to' : 'Aggiungi a'} {t.meals[activeMealSearch] || activeMealSearch}</Text>
               <TouchableOpacity onPress={() => setActiveMealSearch(null)}>
                 <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#64748B' }}>✕</Text>
               </TouchableOpacity>
@@ -3309,23 +3393,23 @@ export function DiarioLiberoView({
                       onPress={() => setIsCookedChoice(false)}
                       style={[s.chip, !isCookedChoice && s.chipAct, { flex: 1, alignItems: 'center' }]}
                     >
-                      <Text style={[s.cTxt, !isCookedChoice && s.cTxtAct]}>Peso a Crudo</Text>
+                      <Text style={[s.cTxt, !isCookedChoice && s.cTxtAct]}>{lang === 'fr' ? 'Poids Cru' : lang === 'en' ? 'Raw Weight' : 'Peso a Crudo'}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => setIsCookedChoice(true)}
                       style={[s.chip, isCookedChoice && s.chipAct, { flex: 1, alignItems: 'center' }]}
                     >
-                      <Text style={[s.cTxt, isCookedChoice && s.cTxtAct]}>Peso da Cotto</Text>
+                      <Text style={[s.cTxt, isCookedChoice && s.cTxtAct]}>{lang === 'fr' ? 'Poids Cuit' : lang === 'en' ? 'Cooked Weight' : 'Peso da Cotto'}</Text>
                     </TouchableOpacity>
                   </View>
                 ) : null}
 
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                   <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>
-                    Grammi da consumare:
+                    {lang === 'fr' ? 'Grammes à consommer :' : lang === 'en' ? 'Grams to consume:' : 'Grammi da consumare:'}
                   </Text>
                   <Text style={{ fontSize: 10.5, color: '#0284C7', fontWeight: 'bold' }}>
-                    💡 Suggeriti per questo pasto: {gramsInput}g
+                    {lang === 'fr' ? `💡 Suggérés pour ce repas : ${gramsInput}g` : lang === 'en' ? `💡 Suggested for this meal: ${gramsInput}g` : `💡 Suggeriti per questo pasto: ${gramsInput}g`}
                   </Text>
                 </View>
                 <TextInput
@@ -3339,7 +3423,7 @@ export function DiarioLiberoView({
                   style={[s.btn, { backgroundColor: '#16A34A', marginTop: 0 }]}
                   onPress={handleConfirmAdd}
                 >
-                  <Text style={[s.btnTxt, { color: '#FFFFFF' }]}>✓ Conferma e Aggiungi</Text>
+                  <Text style={[s.btnTxt, { color: '#FFFFFF' }]}>✓ {lang === 'fr' ? 'Confirmer et Ajouter' : lang === 'en' ? 'Confirm and Add' : 'Conferma e Aggiungi'}</Text>
                 </TouchableOpacity>
               </View>
             ) : null}
