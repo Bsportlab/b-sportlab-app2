@@ -2109,7 +2109,11 @@ export default function AdminForm({
                         const hasWorkoutDay = kj > 0;
                         const targetPeriC = Math.round(startWeight * 2.0);
                         const maxPeriEach = hasWorkoutDay ? Math.min(targetPeriC, Math.floor(remAutoC / 2)) : 0;
-                        const remOtherC = hasWorkoutDay ? Math.max(0, Math.round((remAutoC - (maxPeriEach * 2)) / 2)) : 0;
+                        const remRemainingC = hasWorkoutDay ? Math.max(0, remAutoC - (maxPeriEach * 2)) : 0;
+                        // Ripartizione carbo: nei giorni di allenamento, dopo i pasti peri-workout (Colazione e Pranzo),
+                        // la Merenda riceve meno carboidrati rispetto alla Cena (35% Merenda, 65% Cena dei carbo rimanenti)
+                        const remSnackC = Math.round(remRemainingC * 0.35);
+                        const remCenaC = Math.max(0, remRemainingC - remSnackC);
 
                         const autoWeightsP = { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 };
                         const autoWeightsF = { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 };
@@ -2119,9 +2123,14 @@ export default function AdminForm({
                         M.MEALS.forEach((m) => {
                           const pVal = Math.round(remAutoP * autoWeightsP[m]);
                           const fVal = Math.round(remAutoF * autoWeightsF[m]);
-                          const cVal = hasWorkoutDay
-                            ? (m === 'Pranzo' || m === 'Cena' ? maxPeriEach : remOtherC)
-                            : Math.round(remAutoC * autoWeightsC[m]);
+                          let cVal = 0;
+                          if (hasWorkoutDay) {
+                            if (m === 'Colazione' || m === 'Pranzo') cVal = maxPeriEach;
+                            else if (m === 'Merenda') cVal = remSnackC;
+                            else if (m === 'Cena') cVal = remCenaC;
+                          } else {
+                            cVal = Math.round(remAutoC * autoWeightsC[m]);
+                          }
                           const kcalVal = (pVal * 4) + (fVal * 9) + (cVal * 4);
                           dayAutoMealTargets[m] = { p: pVal, f: fVal, c: cVal, kcal: kcalVal };
                         });
@@ -2130,6 +2139,35 @@ export default function AdminForm({
                         const hasAnyCustomInDay = Object.keys(g.pasti_custom || {}).some(
                           (k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f
                         );
+
+                        // Calcolo in tempo reale della somma macro dei pasti vs target giornata
+                        const athleteMealsList = M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
+                        let sumMealsC = 0;
+                        let sumMealsP = 0;
+                        let sumMealsF = 0;
+                        athleteMealsList.forEach((mName) => {
+                          const at = dayAutoMealTargets[mName] || { p: 0, c: 0, f: 0 };
+                          const cm = g.pasti_custom?.[mName] || {};
+                          const mC = (cm.c !== undefined && cm.c !== null && cm.c !== '') ? safeNum(cm.c) : at.c;
+                          const mP = (cm.p !== undefined && cm.p !== null && cm.p !== '') ? safeNum(cm.p) : at.p;
+                          const mF = (cm.f !== undefined && cm.f !== null && cm.f !== '') ? safeNum(cm.f) : at.f;
+                          sumMealsC += mC;
+                          sumMealsP += mP;
+                          sumMealsF += mF;
+                        });
+                        const sumMealsKcal = (sumMealsP * 4) + (sumMealsC * 4) + (sumMealsF * 9);
+
+                        const effDayC = sumMealsC + intraC + postC;
+                        const effDayP = sumMealsP + postP;
+                        const effDayF = sumMealsF + postF;
+                        const effDayKcal = (effDayP * 4) + (effDayC * 4) + (effDayF * 9);
+
+                        const diffC = effDayC - totC;
+                        const diffP = effDayP - totP;
+                        const diffF = effDayF - totF;
+                        const diffKcal = effDayKcal - totKcalMacro;
+                        const hasPeriSupplements = (intraC > 0 || postC > 0 || postP > 0 || postF > 0);
+                        const isCloseToTarget = Math.abs(diffC) <= 5 && Math.abs(diffP) <= 3 && Math.abs(diffF) <= 3;
 
                         return (
                           <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 8, overflow: 'hidden' }}>
@@ -2143,17 +2181,19 @@ export default function AdminForm({
                               }}
                               onPress={() => setOpenMealCustomDayIdx(openMealCustomDayIdx === idx ? null : idx)}
                             >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                 <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
                                   🍽️ Personalizza Macro per Pasto (Opzionale)
                                 </Text>
                                 {hasAnyCustomInDay ? (
-                                  <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>Personalizzato</Text>
+                                  <View style={{ backgroundColor: isCloseToTarget ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: isCloseToTarget ? '#166534' : '#92400E' }}>
+                                      ✏️ Personalizzato ({effDayC}C • {effDayP}P • {effDayF}F {diffC === 0 && diffP === 0 && diffF === 0 ? '• ✅ In target' : `• Δ: ${diffC >= 0 ? '+' : ''}${diffC}C`})
+                                    </Text>
                                   </View>
                                 ) : (
                                   <View style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#0369A1' }}>Valori Auto</Text>
+                                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#0369A1' }}>Valori Auto (✅ In target)</Text>
                                   </View>
                                 )}
                               </View>
@@ -2212,6 +2252,171 @@ export default function AdminForm({
                                         </Text>
                                       </TouchableOpacity>
                                     ) : null}
+                                  </View>
+                                </View>
+
+                                {/* CARD CONTROLLO LIVE: Somma Macro Pasti vs Target Giornata */}
+                                <View
+                                  style={{
+                                    backgroundColor: '#FFFFFF',
+                                    borderWidth: 2,
+                                    borderColor: (diffC === 0 && diffP === 0 && diffF === 0) ? '#22C55E' : isCloseToTarget ? '#86EFAC' : '#F59E0B',
+                                    borderRadius: 8,
+                                    padding: 10,
+                                    marginBottom: 10,
+                                    shadowColor: '#000',
+                                    shadowOpacity: 0.04,
+                                    shadowRadius: 3,
+                                    elevation: 2,
+                                  }}
+                                >
+                                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, borderBottomWidth: 1, borderColor: '#F1F5F9', paddingBottom: 6 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                      <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>
+                                        📊 Somma Macro Pasti vs Target Giornata
+                                      </Text>
+                                      {hasAnyCustomInDay ? (
+                                        <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                          <Text style={{ fontSize: 9.5, fontWeight: 'bold', color: '#166534' }}>Modifiche Attive</Text>
+                                        </View>
+                                      ) : null}
+                                    </View>
+                                    <View style={{
+                                      backgroundColor: (diffC === 0 && diffP === 0 && diffF === 0)
+                                        ? '#DCFCE7'
+                                        : isCloseToTarget
+                                          ? '#ECFDF5'
+                                          : '#FEF3C7',
+                                      paddingHorizontal: 8,
+                                      paddingVertical: 3,
+                                      borderRadius: 6,
+                                    }}>
+                                      <Text style={{
+                                        fontSize: 11,
+                                        fontWeight: 'bold',
+                                        color: isCloseToTarget ? '#166534' : '#92400E',
+                                      }}>
+                                        {(diffC === 0 && diffP === 0 && diffF === 0)
+                                          ? '✅ 100% In Target'
+                                          : isCloseToTarget
+                                            ? '✅ In Target (± tolleranza)'
+                                            : '⚠️ Disallineato dal target'}
+                                      </Text>
+                                    </View>
+                                  </View>
+
+                                  {/* Griglia 4 macro: C, P, F, Kcal */}
+                                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                                    {/* Carboidrati */}
+                                    <View style={{
+                                      flex: 1,
+                                      minWidth: 105,
+                                      backgroundColor: diffC === 0 ? '#F0FDF4' : Math.abs(diffC) <= 5 ? '#F8FAFC' : '#FFFBEB',
+                                      borderWidth: 1,
+                                      borderColor: diffC === 0 ? '#86EFAC' : Math.abs(diffC) <= 5 ? '#CBD5E1' : '#FCD34D',
+                                      borderRadius: 6,
+                                      padding: 6,
+                                    }}>
+                                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#475569' }}>CARBO (C)</Text>
+                                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A', marginTop: 2 }}>
+                                        {effDayC}g <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>/ {totC}g</Text>
+                                      </Text>
+                                      <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: 'bold',
+                                        marginTop: 2,
+                                        color: diffC === 0 ? '#166534' : diffC > 0 ? '#B45309' : '#B91C1C',
+                                      }}>
+                                        {diffC === 0 ? '✅ In target' : `${diffC > 0 ? '+' : ''}${diffC}g vs target`}
+                                      </Text>
+                                      {hasPeriSupplements && (intraC + postC > 0) ? (
+                                        <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
+                                          (Pasti: {sumMealsC}g + Shake: {intraC + postC}g)
+                                        </Text>
+                                      ) : null}
+                                    </View>
+
+                                    {/* Proteine */}
+                                    <View style={{
+                                      flex: 1,
+                                      minWidth: 105,
+                                      backgroundColor: diffP === 0 ? '#F0FDF4' : Math.abs(diffP) <= 3 ? '#F8FAFC' : '#FFFBEB',
+                                      borderWidth: 1,
+                                      borderColor: diffP === 0 ? '#86EFAC' : Math.abs(diffP) <= 3 ? '#CBD5E1' : '#FCD34D',
+                                      borderRadius: 6,
+                                      padding: 6,
+                                    }}>
+                                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#475569' }}>PROTEINE (P)</Text>
+                                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A', marginTop: 2 }}>
+                                        {effDayP}g <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>/ {totP}g</Text>
+                                      </Text>
+                                      <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: 'bold',
+                                        marginTop: 2,
+                                        color: diffP === 0 ? '#166534' : diffP > 0 ? '#B45309' : '#B91C1C',
+                                      }}>
+                                        {diffP === 0 ? '✅ In target' : `${diffP > 0 ? '+' : ''}${diffP}g vs target`}
+                                      </Text>
+                                      {hasPeriSupplements && postP > 0 ? (
+                                        <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
+                                          (Pasti: {sumMealsP}g + Shake: {postP}g)
+                                        </Text>
+                                      ) : null}
+                                    </View>
+
+                                    {/* Grassi */}
+                                    <View style={{
+                                      flex: 1,
+                                      minWidth: 105,
+                                      backgroundColor: diffF === 0 ? '#F0FDF4' : Math.abs(diffF) <= 3 ? '#F8FAFC' : '#FFFBEB',
+                                      borderWidth: 1,
+                                      borderColor: diffF === 0 ? '#86EFAC' : Math.abs(diffF) <= 3 ? '#CBD5E1' : '#FCD34D',
+                                      borderRadius: 6,
+                                      padding: 6,
+                                    }}>
+                                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#475569' }}>GRASSI (F)</Text>
+                                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A', marginTop: 2 }}>
+                                        {effDayF}g <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>/ {totF}g</Text>
+                                      </Text>
+                                      <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: 'bold',
+                                        marginTop: 2,
+                                        color: diffF === 0 ? '#166534' : diffF > 0 ? '#B45309' : '#B91C1C',
+                                      }}>
+                                        {diffF === 0 ? '✅ In target' : `${diffF > 0 ? '+' : ''}${diffF}g vs target`}
+                                      </Text>
+                                      {hasPeriSupplements && postF > 0 ? (
+                                        <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
+                                          (Pasti: {sumMealsF}g + Shake: {postF}g)
+                                        </Text>
+                                      ) : null}
+                                    </View>
+
+                                    {/* Calorie Totali */}
+                                    <View style={{
+                                      flex: 1,
+                                      minWidth: 105,
+                                      backgroundColor: Math.abs(diffKcal) <= 15 ? '#F0FDF4' : '#FFFBEB',
+                                      borderWidth: 1,
+                                      borderColor: Math.abs(diffKcal) <= 15 ? '#86EFAC' : '#FCD34D',
+                                      borderRadius: 6,
+                                      padding: 6,
+                                    }}>
+                                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#475569' }}>CALORIE TOTALI</Text>
+                                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A', marginTop: 2 }}>
+                                        ~{effDayKcal} <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>/ {totKcalMacro} kcal</Text>
+                                      </Text>
+                                      <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: 'bold',
+                                        marginTop: 2,
+                                        color: Math.abs(diffKcal) <= 15 ? '#166534' : diffKcal > 0 ? '#B45309' : '#B91C1C',
+                                      }}>
+                                        {diffKcal === 0 ? '✅ In target' : `${diffKcal > 0 ? '+' : ''}${diffKcal} kcal`}
+                                      </Text>
+                                    </View>
                                   </View>
                                 </View>
 
@@ -2354,6 +2559,22 @@ export default function AdminForm({
                                     </View>
                                   );
                                 })}
+
+                                {/* Barra di Controllo Rapido a Fondo Lista Pasti */}
+                                <View style={{ backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, padding: 8, marginTop: 4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#334155' }}>
+                                    Totale Giornata: {effDayC}g C • {effDayP}g P • {effDayF}g F (~{effDayKcal} kcal)
+                                  </Text>
+                                  <Text style={{
+                                    fontSize: 11,
+                                    fontWeight: 'bold',
+                                    color: isCloseToTarget ? '#166534' : '#B45309',
+                                  }}>
+                                    {(diffC === 0 && diffP === 0 && diffF === 0)
+                                      ? '✅ Somma 100% In Target'
+                                      : `Delta: ${(diffC >= 0 ? '+' : '')}${diffC}C • ${(diffP >= 0 ? '+' : '')}${diffP}P • ${(diffF >= 0 ? '+' : '')}${diffF}F`}
+                                  </Text>
+                                </View>
 
                                 {hasAnyCustomInDay ? (
                                   <TouchableOpacity
