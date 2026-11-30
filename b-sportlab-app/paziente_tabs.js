@@ -1902,6 +1902,7 @@ export function ProfileTab({
   onDeleteWeight,
   pesoMsg,
   onOpenTour,
+  onManualSync,
 }) {
   const t = UI[lang] || UI.it;
   const norm = M.normalizePaziente(paziente);
@@ -2565,6 +2566,30 @@ export function ProfileTab({
           </View>
         ) : null}
       </View>
+        </View>
+      ) : null}
+
+      {/* ─── TASTO SINCRONIZZA PIANO MANUALE ─── */}
+      {onManualSync ? (
+        <View style={{ marginTop: 14 }}>
+          <TouchableOpacity
+            onPress={onManualSync}
+            style={{
+              backgroundColor: "#F0FDF4",
+              borderWidth: 1,
+              borderColor: "#86EFAC",
+              borderRadius: 10,
+              paddingVertical: 12,
+              alignItems: "center",
+              flexDirection: "row",
+              justifyContent: "center",
+              gap: 8,
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "bold", color: "#166534" }}>
+              🔄 {lang === "fr" ? "Synchroniser le Plan Maintenant" : lang === "en" ? "Sync Plan Now" : "Sincronizza Piano Ora"}
+            </Text>
+          </TouchableOpacity>
         </View>
       ) : null}
 
