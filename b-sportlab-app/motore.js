@@ -620,15 +620,28 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const maxProtEach = protArray.length > 0 ? Math.min(targetPeriCarbo, Math.floor(totC / protArray.length)) : 0;
     const usedProtectedC = maxProtEach * protArray.length;
     const nonProtMeals = MEALS.filter((m) => !protectedMeals.has(m));
-    const cPerOther = nonProtMeals.length > 0 ? Math.max(0, Math.round((totC - usedProtectedC) / nonProtMeals.length)) : 0;
+    const remNonProtC = Math.max(0, totC - usedProtectedC);
+    let cMerendaNonProt = 0;
+    let cCenaNonProt = 0;
+    const cPerOther = nonProtMeals.length > 0 ? Math.max(0, Math.round(remNonProtC / nonProtMeals.length)) : 0;
+    if (nonProtMeals.includes('Merenda') && nonProtMeals.includes('Cena')) {
+      const shareRem = nonProtMeals.length === 2 ? remNonProtC : Math.round(remNonProtC * 0.45);
+      cMerendaNonProt = Math.round(shareRem * 0.35);
+      cCenaNonProt = Math.max(0, shareRem - cMerendaNonProt);
+    }
 
     const mealTargets = {};
     MEALS.forEach((m) => {
       const isProt = protectedMeals.has(m);
+      let autoC = isProt ? maxProtEach : cPerOther;
+      if (!isProt && nonProtMeals.includes('Merenda') && nonProtMeals.includes('Cena')) {
+        if (m === 'Merenda') autoC = cMerendaNonProt;
+        else if (m === 'Cena') autoC = cCenaNonProt;
+      }
       mealTargets[m] = {
         p: Math.round(totP * weightsP[m]),
         f: Math.round(totF * weightsF[m]),
-        c: isProt ? maxProtEach : cPerOther,
+        c: autoC,
         isPeriWorkout: isProt,
       };
     });
@@ -715,28 +728,26 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
 
     const protectedMeals = new Set();
     if (hasWorkout) {
-      activeSlots.forEach((sl) => {
-        if (sl === 'fasted') protectedMeals.add('Colazione');
-        if (sl === 'morning') { protectedMeals.add('Colazione'); protectedMeals.add('Pranzo'); }
-        if (sl === 'lunch') { protectedMeals.add('Colazione'); protectedMeals.add('Pranzo'); }
-        if (sl === 'afternoon') { protectedMeals.add('Pranzo'); protectedMeals.add('Merenda'); protectedMeals.add('Cena'); }
-        if (sl === 'evening') { protectedMeals.add('Merenda'); protectedMeals.add('Cena'); }
-      });
-      if (protectedMeals.size === 0) {
-        protectedMeals.add('Pranzo');
-        protectedMeals.add('Cena');
-      }
+      // Per gli atleti i pasti peri-workout con 2.0 g/kg sono sempre Colazione e Pranzo
+      protectedMeals.add('Colazione');
+      protectedMeals.add('Pranzo');
     }
 
     const targetPeriCarbo = Math.round(peso * 2.0); // 2.0 g/kg nei pasti pre e post solidi
     const protArray = Array.from(protectedMeals);
     const maxProtEach = protArray.length > 0 ? Math.min(targetPeriCarbo, Math.floor(remC / protArray.length)) : 0;
     const usedProtectedC = maxProtEach * protArray.length;
-    const nonProtMeals = MEALS.filter((m) => !protectedMeals.has(m));
-    const cPerOther = nonProtMeals.length > 0 ? Math.max(0, Math.round((remC - usedProtectedC) / nonProtMeals.length)) : 0;
+    const remRemainingC = Math.max(0, remC - usedProtectedC);
+
+    // Ripartizione carbo: nei giorni di allenamento, dopo aver coperto Colazione e Pranzo (2 g/kg),
+    // la Merenda riceve meno carboidrati rispetto alla Cena (35% Merenda, 65% Cena dei carbo rimanenti)
+    const cMerendaWorkout = Math.round(remRemainingC * 0.35);
+    const cCenaWorkout = Math.max(0, remRemainingC - cMerendaWorkout);
 
     const weightsP = { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 };
     const weightsF = { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 };
+    const weightsC_rest = { Colazione: 0.25, Pranzo: 0.35, Merenda: 0.15, Cena: 0.25 };
+
     const mealTargets = {};
     MEALS.forEach((m) => {
       const isProt = protectedMeals.has(m);
@@ -746,6 +757,15 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         (customM.c !== undefined && customM.c !== '') ||
         (customM.f !== undefined && customM.f !== '')
       );
+
+      let autoC = 0;
+      if (hasWorkout) {
+        if (m === 'Colazione' || m === 'Pranzo') autoC = maxProtEach;
+        else if (m === 'Merenda') autoC = cMerendaWorkout;
+        else if (m === 'Cena') autoC = cCenaWorkout;
+      } else {
+        autoC = Math.round(remC * weightsC_rest[m]);
+      }
 
       if (hasCustom) {
         mealTargets[m] = {
@@ -759,7 +779,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         mealTargets[m] = {
           p: Math.round(remP * weightsP[m]),
           f: Math.round(remF * weightsF[m]),
-          c: isProt ? maxProtEach : cPerOther,
+          c: autoC,
           isPeriWorkout: isProt,
         };
       }
@@ -1156,7 +1176,7 @@ const BKF_PROT_IDS = new Set([
   'albume', 'uova_intere', 'ricotta_vaccina', 'ricotta_capra', 'fiocchi_latte',
   'whey_isolate', 'proteine_vegetali_polvere',
   'latte_ps', 'latte_scremato', 'latte_intero', 'latte_zymil', 'latte_soia', 'latte_avena', 'latte_mandorla',
-  'fesa_tacchino', 'fesa_pollo_affettato', 'bresaola', 'prosciutto_cotto',
+  'bresaola', 'prosciutto_cotto',
 ]);
 
 const BKF_FAT_IDS = new Set([
@@ -1176,7 +1196,7 @@ const SNACK_PROT_IDS = new Set([
   'fiocchi_latte', 'ricotta_vaccina', 'ricotta_capra', 'mozzarella_light', 'spalmabile_light', 'caciotta_magra',
   'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
   'latte_ps', 'latte_scremato', 'latte_zymil', 'latte_soia', 'latte_avena',
-  'fesa_tacchino', 'fesa_pollo_affettato', 'bresaola', 'prosciutto_cotto',
+  'bresaola', 'prosciutto_cotto',
   'tonno_naturale', 'sgombro_naturale', 'lupini', 'edamame',
 ]);
 
@@ -1386,7 +1406,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
       let sorted = [...computed];
       if (m === 'Colazione') {
         const topBkfC = ['avena_fiocchi', 'fette_biscottate', 'pane_integrale', 'gallette_riso'];
-        const topBkfP = ['yogurt_greco_intero', 'albume', 'uova_intere', 'fesa_tacchino'];
+        const topBkfP = ['yogurt_greco_intero', 'albume', 'uova_intere', 'bresaola'];
         const topBkfF = ['burro_arachidi', 'burro_mandorle', 'mandorle', 'cioccolato_85'];
         sorted.sort((a, b) => {
           const aTop = (topBkfC.includes(a.id) || topBkfP.includes(a.id) || topBkfF.includes(a.id)) ? 1 : 0;
@@ -1425,7 +1445,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
       protein: processCat('P'),
       fat: processCat('F'),
       veggies: (m === 'Pranzo' || m === 'Cena') ? processCat('V') : { primary: [], alternatives: [] },
-      fruits: (m === 'Colazione' || m === 'Merenda') ? processCat('FR') : { primary: [], alternatives: [] },
+      fruits: (m === 'Merenda' || (!isAthlete && m === 'Colazione')) ? processCat('FR') : { primary: [], alternatives: [] },
     };
   });
 
