@@ -18,9 +18,48 @@ function makeHeaders(accessToken) {
   };
 }
 
+export async function refreshDoctorToken() {
+  const session = await getSession();
+  if (!session?.refresh_token) {
+    cachedSession = null;
+    await AsyncStorage.removeItem(AUTH_STORAGE_KEY).catch(() => {});
+    return null;
+  }
+
+  try {
+    const rRes = await fetch(`${cleanUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: session.refresh_token }),
+    });
+
+    if (rRes.ok) {
+      const fresh = await rRes.json();
+      cachedSession = fresh;
+      await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(fresh));
+      return fresh;
+    }
+  } catch (err) {
+    console.warn('Errore refresh token sessione:', err);
+  }
+
+  cachedSession = null;
+  await AsyncStorage.removeItem(AUTH_STORAGE_KEY).catch(() => {});
+  return null;
+}
+
 async function getAccessToken() {
-  const s = await getSession();
-  return s?.access_token || null;
+  let s = await getSession();
+  if (!s?.access_token) return null;
+
+  // Rinnovo proattivo se il token scade entro 60 secondi
+  const now = Math.floor(Date.now() / 1000);
+  if (s.expires_at && s.expires_at - now < 60 && s.refresh_token) {
+    const fresh = await refreshDoctorToken();
+    if (fresh?.access_token) return fresh.access_token;
+  }
+
+  return s.access_token || null;
 }
 
 // ─── Auth Dottore ──────────────────────────────────────
@@ -82,29 +121,7 @@ export async function restoreSession() {
   if (res.ok) return session;
 
   // Token scaduto → prova refresh
-  if (session.refresh_token) {
-    try {
-      const rRes = await fetch(`${cleanUrl}/auth/v1/token?grant_type=refresh_token`, {
-        method: 'POST',
-        headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: session.refresh_token }),
-      });
-
-      if (rRes.ok) {
-        const fresh = await rRes.json();
-        cachedSession = fresh;
-        await AsyncStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(fresh));
-        return fresh;
-      }
-    } catch (err) {
-      console.warn('Errore refresh token sessione:', err);
-    }
-  }
-
-  // Sessione non più valida → pulisci
-  cachedSession = null;
-  await AsyncStorage.removeItem(AUTH_STORAGE_KEY).catch(() => {});
-  return null;
+  return await refreshDoctorToken();
 }
 
 // ─── API Dati Pazienti ─────────────────────────────────
@@ -132,25 +149,48 @@ return row;
 }
 
 export async function getAllPazienti() {
-  const token = await getAccessToken();
+  let token = await getAccessToken();
   if (!token) throw new Error('Accesso non autorizzato. Effettua il login.');
 
-  const res = await fetch(
+  let res = await fetch(
     `${cleanUrl}/rest/v1/pazienti?select=*&order=aggiornato_il.desc`,
     { headers: makeHeaders(token) },
   );
-  if (!res.ok) throw new Error('Errore lettura pazienti');
-  const list = await res.json();
-return list.map((row) => {
-  if (!row.integratori && row.piano_dati?.integratori) {
-    row.integratori = row.piano_dati.integratori;
+
+  if (!res.ok) {
+    const errText = await res.text();
+    if (res.status === 401 || errText.includes('PGRST303') || errText.includes('JWT expired')) {
+      const fresh = await refreshDoctorToken();
+      if (fresh?.access_token) {
+        res = await fetch(
+          `${cleanUrl}/rest/v1/pazienti?select=*&order=aggiornato_il.desc`,
+          { headers: makeHeaders(fresh.access_token) },
+        );
+        if (res.ok) {
+          const list = await res.json();
+          return list.map((row) => {
+            if (!row.integratori && row.piano_dati?.integratori) {
+              row.integratori = row.piano_dati.integratori;
+            }
+            return row;
+          });
+        }
+      }
+    }
+    throw new Error('Errore lettura pazienti');
   }
-  return row;
-});
+
+  const list = await res.json();
+  return list.map((row) => {
+    if (!row.integratori && row.piano_dati?.integratori) {
+      row.integratori = row.piano_dati.integratori;
+    }
+    return row;
+  });
 }
 
 export async function savePaziente(paziente) {
-  const token = await getAccessToken();
+  let token = await getAccessToken();
 
   const pesoNum = parseFloat(String(paziente.peso_visita || '70').replace(',', '.')) || 70;
   const coeffNum = parseFloat(String(paziente.coeff_carbo || '2.0').replace(',', '.')) || 2.0;
@@ -194,7 +234,28 @@ export async function savePaziente(paziente) {
   });
 
   if (!res.ok) {
-    const errText = await res.text();
+    let errText = await res.text();
+
+    // Auto-refresh reattivo se il token è scaduto (PGRST303 / JWT expired / 401)
+    if (res.status === 401 || errText.includes('PGRST303') || errText.includes('JWT expired')) {
+      const fresh = await refreshDoctorToken();
+      if (fresh?.access_token) {
+        token = fresh.access_token;
+        res = await fetch(`${cleanUrl}/rest/v1/pazienti?on_conflict=codice`, {
+          method: 'POST',
+          headers: {
+            ...makeHeaders(token),
+            Prefer: 'resolution=merge-duplicates,return=representation',
+          },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) return await res.json();
+        errText = await res.text();
+      } else {
+        throw new Error('Sessione scaduta. Effettua nuovamente il login per salvare la scheda.');
+      }
+    }
+
     // Se la colonna 'metodo' su Supabase ha un vincolo legacy check (es. solo ON_OFF / KJ),
     // salva il metodo legacy nella colonna ma preserva rawMetodo ('BENESSERE') in piano_dati
     if (errText.includes('check constraint') || errText.includes('violates') || errText.includes('metodo')) {
@@ -242,10 +303,10 @@ export async function salvaPesoPaziente(codice, peso, data) {
 }
 
 export async function deletePaziente(codice) {
-  const token = await getAccessToken();
+  let token = await getAccessToken();
   if (!token) throw new Error('Accesso non autorizzato. Effettua il login.');
 
-  const res = await fetch(
+  let res = await fetch(
     `${cleanUrl}/rest/v1/pazienti?codice=eq.${encodeURIComponent(codice.trim().toUpperCase())}`,
     {
       method: 'DELETE',
@@ -254,7 +315,21 @@ export async function deletePaziente(codice) {
   );
 
   if (!res.ok) {
-    const errText = await res.text();
+    let errText = await res.text();
+    if (res.status === 401 || errText.includes('PGRST303') || errText.includes('JWT expired')) {
+      const fresh = await refreshDoctorToken();
+      if (fresh?.access_token) {
+        res = await fetch(
+          `${cleanUrl}/rest/v1/pazienti?codice=eq.${encodeURIComponent(codice.trim().toUpperCase())}`,
+          {
+            method: 'DELETE',
+            headers: makeHeaders(fresh.access_token),
+          },
+        );
+        if (res.ok) return true;
+        errText = await res.text();
+      }
+    }
     console.warn('Dettaglio errore eliminazione Supabase:', errText);
     throw new Error(errText || 'Impossibile eliminare il paziente.');
   }
