@@ -1147,13 +1147,14 @@ export const saveLocal = (data) => AsyncStorage.setItem(STORAGE_KEY, JSON.string
 const BKF_CARB_IDS = new Set([
   'avena_fiocchi', 'farina_avena', 'crusca_avena', 'fette_biscottate', 'fette_biscottate_int',
   'pane_bauletto_integrale', 'pane_integrale', 'pane_segale', 'gallette_riso', 'gallette_mais', 'gallette_farro',
-  'muesli_frutta', 'granola_avena', 'corn_flakes', 'crackers_integrali',
+  'muesli_frutta', 'muesli_cioccolato', 'frosties_cornflakes', 'rice_crispies_choco', 'barchette_cioccolato',
+  'granola_avena', 'corn_flakes',
 ]);
 
 const BKF_PROT_IDS = new Set([
-  'yogurt_greco_0', 'yogurt_greco_2', 'skyr_bianco', 'yogurt_bianco_magro', 'yogurt_bianco_intero',
+  'yogurt_greco_intero', 'skyr_bianco', 'yogurt_bianco_magro', 'yogurt_bianco_intero',
   'albume', 'uova_intere', 'ricotta_vaccina', 'ricotta_capra', 'fiocchi_latte',
-  'whey_isolate', 'whey_concentrate', 'caseine', 'proteine_vegetali_polvere',
+  'whey_isolate', 'proteine_vegetali_polvere',
   'latte_ps', 'latte_scremato', 'latte_intero', 'latte_zymil', 'latte_soia', 'latte_avena', 'latte_mandorla',
   'fesa_tacchino', 'fesa_pollo_affettato', 'bresaola', 'prosciutto_cotto',
 ]);
@@ -1171,9 +1172,9 @@ const SNACK_CARB_IDS = new Set([
 ]);
 
 const SNACK_PROT_IDS = new Set([
-  'yogurt_greco_0', 'yogurt_greco_2', 'skyr_bianco', 'yogurt_bianco_magro',
+  'yogurt_greco_intero', 'skyr_bianco', 'yogurt_bianco_magro',
   'fiocchi_latte', 'ricotta_vaccina', 'ricotta_capra', 'mozzarella_light', 'spalmabile_light', 'caciotta_magra',
-  'albume', 'uova_intere', 'whey_isolate', 'whey_concentrate', 'proteine_vegetali_polvere',
+  'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
   'latte_ps', 'latte_scremato', 'latte_zymil', 'latte_soia', 'latte_avena',
   'fesa_tacchino', 'fesa_pollo_affettato', 'bresaola', 'prosciutto_cotto',
   'tonno_naturale', 'sgombro_naturale', 'lupini', 'edamame',
@@ -1186,11 +1187,12 @@ const SNACK_FAT_IDS = new Set([
 ]);
 
 const MAIN_EXCLUDE_CARBS = new Set([
-  'muesli_frutta', 'granola_avena', 'corn_flakes', 'fette_biscottate', 'fette_biscottate_int', 'crusca_avena',
+  'muesli_frutta', 'muesli_cioccolato', 'frosties_cornflakes', 'rice_crispies_choco', 'barchette_cioccolato',
+  'granola_avena', 'corn_flakes', 'fette_biscottate', 'fette_biscottate_int', 'crusca_avena',
 ]);
 
 const MAIN_EXCLUDE_PROTS = new Set([
-  'whey_isolate', 'whey_concentrate', 'caseine', 'proteine_vegetali_polvere',
+  'whey_isolate', 'proteine_vegetali_polvere',
   'latte_intero', 'latte_ps', 'latte_scremato', 'latte_zymil', 'latte_soia', 'latte_avena', 'latte_mandorla',
 ]);
 
@@ -1336,7 +1338,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
         if (!it) return false;
         if (it.cat === 'F' || it.cat === 'FR') return false;
         const id = String(it.id || '').toLowerCase();
-        if (['pane', 'fette_biscottate', 'gallette', 'crackers', 'muesli', 'granola', 'corn_flakes', 'crusca', 'castagne'].some((k) => id.includes(k))) return false;
+        if (['pane', 'fette_biscottate', 'gallette', 'crackers', 'muesli', 'granola', 'corn_flakes', 'frosties', 'rice_crispies', 'barchette', 'crusca', 'castagne'].some((k) => id.includes(k))) return false;
         if (['yogurt', 'skyr', 'fiocchi_latte', 'ricotta', 'mozzarella', 'parmigiano', 'spalmabile', 'primo_sale', 'caciotta', 'latte', 'whey', 'caseine', 'proteine_vegetali'].some((k) => id.includes(k))) return false;
         if (['bresaola', 'prosciutto', 'fesa_tacchino', 'fesa_pollo_affettato', 'salmone_affumicato', 'tonno_naturale', 'tonno_olio', 'sgombro_naturale', 'lupini', 'edamame'].some((k) => id.includes(k))) return false;
         if (id.includes('_scatola') || id.includes('piselli_lessati')) return false;
@@ -1384,7 +1386,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
       let sorted = [...computed];
       if (m === 'Colazione') {
         const topBkfC = ['avena_fiocchi', 'fette_biscottate', 'pane_integrale', 'gallette_riso'];
-        const topBkfP = ['yogurt_greco_0', 'albume', 'uova_intere', 'fesa_tacchino'];
+        const topBkfP = ['yogurt_greco_intero', 'albume', 'uova_intere', 'fesa_tacchino'];
         const topBkfF = ['burro_arachidi', 'burro_mandorle', 'mandorle', 'cioccolato_85'];
         sorted.sort((a, b) => {
           const aTop = (topBkfC.includes(a.id) || topBkfP.includes(a.id) || topBkfF.includes(a.id)) ? 1 : 0;
@@ -1393,7 +1395,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
         });
       } else if (m === 'Merenda') {
         const topSnkC = ['gallette_riso', 'pane_bauletto_integrale', 'crackers_integrali', 'fette_biscottate_int'];
-        const topSnkP = ['yogurt_greco_0', 'fiocchi_latte', 'bresaola', 'whey_isolate'];
+        const topSnkP = ['yogurt_greco_intero', 'fiocchi_latte', 'bresaola', 'whey_isolate'];
         const topSnkF = ['mandorle', 'noci', 'burro_arachidi', 'cioccolato_85'];
         sorted.sort((a, b) => {
           const aTop = (topSnkC.includes(a.id) || topSnkP.includes(a.id) || topSnkF.includes(a.id)) ? 1 : 0;
