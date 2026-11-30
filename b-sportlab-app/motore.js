@@ -36,6 +36,7 @@ export const MOMENTI_INTEGRATORI = [
   ['pranzo', '🕛 Pranzo'],
   ['cena', '🌙 Sera / Cena'],
   ['notte', '🛌 Prima di dormire'],
+  ['dopo_allenamento', '🥤 Dopo Allenamento'],
   ['pre_wo', '⚡ Pre-Workout (30 min prima)'],
   ['intra_wo', '🚴 Intra-Workout (nella borraccia)'],
   ['post_wo', '🥤 Post-Workout (Recupero immediato)'],
@@ -226,6 +227,9 @@ export const normalizePaziente = (p) => {
             ...g,
             data: formatDateDMY(g.data),
             nome: g.nome || formatItalianDayLabel(g.data),
+            nota_giorno: g.nota_giorno || '',
+            mostra_nota_giorno: g.mostra_nota_giorno !== undefined ? Boolean(g.mostra_nota_giorno) : true,
+            pasti_custom: g.pasti_custom || {},
           }))
         : generateAthleteDates(formatDateDMY(new Date()), 5),
       // Dati legacy per compatibilità
@@ -724,12 +728,29 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const mealTargets = {};
     MEALS.forEach((m) => {
       const isProt = protectedMeals.has(m);
-      mealTargets[m] = {
-        p: Math.round(remP * weightsP[m]),
-        f: Math.round(remF * weightsF[m]),
-        c: isProt ? maxProtEach : cPerOther,
-        isPeriWorkout: isProt,
-      };
+      const customM = curAthleteDay?.pasti_custom?.[m];
+      const hasCustom = customM && (
+        (customM.p !== undefined && customM.p !== '') ||
+        (customM.c !== undefined && customM.c !== '') ||
+        (customM.f !== undefined && customM.f !== '')
+      );
+
+      if (hasCustom) {
+        mealTargets[m] = {
+          p: toNum(customM.p),
+          f: toNum(customM.f),
+          c: toNum(customM.c),
+          isPeriWorkout: isProt,
+          isCustom: true,
+        };
+      } else {
+        mealTargets[m] = {
+          p: Math.round(remP * weightsP[m]),
+          f: Math.round(remF * weightsF[m]),
+          c: isProt ? maxProtEach : cPerOther,
+          isPeriWorkout: isProt,
+        };
+      }
     });
 
     const waterBase = peso * 35;
