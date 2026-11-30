@@ -783,12 +783,12 @@ export default function AdminForm({
     updPianoRoot('giorni_atleta', list);
   };
 
-  // Precompila tutti i 4 pasti con i valori calcolati in automatico
+  // Precompila tutti i pasti con i valori calcolati in automatico
   const handlePrefillAllMeals = (dayIdx, autoTargets) => {
     const list = [...(cur.piano_dati?.giorni_atleta || [])];
     if (!list[dayIdx]) return;
     const allCustom = {};
-    M.MEALS.forEach((m) => {
+    (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']).forEach((m) => {
       const at = autoTargets[m] || { c: 0, p: 0, f: 0 };
       allCustom[m] = {
         c: String(at.c),
@@ -2098,9 +2098,14 @@ export default function AdminForm({
                       {/* 5. Tendina / Dropdown Macro per Singolo Pasto */}
                       {(() => {
                         // Calcolo ripartizione automatica esatta per ciascun pasto
-                        const remAutoP = Math.max(0, totP - postP);
-                        const remAutoF = Math.max(0, totF - postF);
-                        const remAutoC = Math.max(0, totC - intraC - postC);
+                        const pnCust = g.pasti_custom?.['Pre-nanna'];
+                        const pnC = pnCust?.c !== undefined && pnCust?.c !== '' ? safeNum(pnCust.c) : 7;
+                        const pnP = pnCust?.p !== undefined && pnCust?.p !== '' ? safeNum(pnCust.p) : 0;
+                        const pnF = pnCust?.f !== undefined && pnCust?.f !== '' ? safeNum(pnCust.f) : 0;
+
+                        const remAutoP = Math.max(0, totP - postP - pnP);
+                        const remAutoF = Math.max(0, totF - postF - pnF);
+                        const remAutoC = Math.max(0, totC - intraC - postC - pnC);
                         const hasWorkoutDay = kj > 0;
                         const targetPeriC = Math.round(startWeight * 2.0);
                         const maxPeriEach = hasWorkoutDay ? Math.min(targetPeriC, Math.floor(remAutoC / 2)) : 0;
@@ -2120,6 +2125,7 @@ export default function AdminForm({
                           const kcalVal = (pVal * 4) + (fVal * 9) + (cVal * 4);
                           dayAutoMealTargets[m] = { p: pVal, f: fVal, c: cVal, kcal: kcalVal };
                         });
+                        dayAutoMealTargets['Pre-nanna'] = { p: pnP, f: pnF, c: pnC, kcal: (pnP * 4) + (pnF * 9) + (pnC * 4) };
 
                         const hasAnyCustomInDay = Object.keys(g.pasti_custom || {}).some(
                           (k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f
@@ -2164,7 +2170,7 @@ export default function AdminForm({
                                     💡 Ripartizione Automatica Calcolata per {g.nome} ({totKcalMacro} kcal totali):
                                   </Text>
                                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                                    {M.MEALS.map((mName) => {
+                                    {(M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']).map((mName) => {
                                       const at = dayAutoMealTargets[mName];
                                       const isCust = Boolean(g.pasti_custom?.[mName]?.c || g.pasti_custom?.[mName]?.p || g.pasti_custom?.[mName]?.f);
                                       return (
@@ -2213,7 +2219,7 @@ export default function AdminForm({
                                   I campi mostrano i grammi esatti calcolati. Per modificare un pasto puoi toccare <Text style={{ fontWeight: 'bold', color: '#1D4ED8' }}>"✏️ Modifica"</Text> oppure digitare direttamente i grammi desiderati.
                                 </Text>
 
-                                {M.MEALS.map((meal) => {
+                                {(M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']).map((meal) => {
                                   const autoM = dayAutoMealTargets[meal] || { p: 0, c: 0, f: 0, kcal: 0 };
                                   const customMeal = g.pasti_custom?.[meal] || {};
                                   const mP = customMeal.p;
@@ -2244,6 +2250,11 @@ export default function AdminForm({
                                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                           <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>{meal}</Text>
+                                          {meal === 'Pre-nanna' ? (
+                                            <View style={{ backgroundColor: '#FAF5FF', borderWidth: 1, borderColor: '#E9D5FF', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                                              <Text style={{ fontSize: 9.5, color: '#7E22CE', fontWeight: 'bold' }}>🫐 60g Mirtilli / Frutti rossi</Text>
+                                            </View>
+                                          ) : null}
                                           <View style={{ backgroundColor: hasAnyCustom ? '#DCFCE7' : '#F1F5F9', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
                                             <Text style={{ fontSize: 10, fontWeight: 'bold', color: hasAnyCustom ? '#166534' : '#64748B' }}>
                                               {hasAnyCustom ? '✏️ Personalizzato' : '💡 Valori Auto'}
