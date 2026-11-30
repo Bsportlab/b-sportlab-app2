@@ -751,6 +751,58 @@ export default function AdminForm({
     updPianoRoot('giorni_atleta', list);
   };
 
+  // Precompilazione di un singolo pasto con i valori calcolati in automatico
+  const handlePrefillSingleMeal = (dayIdx, mealName, autoM) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    const existingPasti = list[dayIdx].pasti_custom || {};
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: {
+        ...existingPasti,
+        [mealName]: {
+          c: String(autoM.c),
+          p: String(autoM.p),
+          f: String(autoM.f),
+        },
+      },
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Reimposta un singolo pasto su ripartizione automatica
+  const handleResetSingleMeal = (dayIdx, mealName) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    const existingPasti = { ...(list[dayIdx].pasti_custom || {}) };
+    delete existingPasti[mealName];
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: existingPasti,
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Precompila tutti i 4 pasti con i valori calcolati in automatico
+  const handlePrefillAllMeals = (dayIdx, autoTargets) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    const allCustom = {};
+    M.MEALS.forEach((m) => {
+      const at = autoTargets[m] || { c: 0, p: 0, f: 0 };
+      allCustom[m] = {
+        c: String(at.c),
+        p: String(at.p),
+        f: String(at.f),
+      };
+    });
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: allCustom,
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
   // Copia i parametri dal giorno sorgente al giorno destinazione MANTENENDO nome e data del giorno destinazione
   const handleCopyParamsToDay = (srcIdx, destIdx) => {
     const list = [...(cur.piano_dati?.giorni_atleta || [])];
@@ -2044,102 +2096,269 @@ export default function AdminForm({
                       </View>
 
                       {/* 5. Tendina / Dropdown Macro per Singolo Pasto */}
-                      <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 8, overflow: 'hidden' }}>
-                        <TouchableOpacity
-                          style={{
-                            flexDirection: 'row',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            padding: 10,
-                            backgroundColor: openMealCustomDayIdx === idx ? '#F1F5F9' : '#FFFFFF',
-                          }}
-                          onPress={() => setOpenMealCustomDayIdx(openMealCustomDayIdx === idx ? null : idx)}
-                        >
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
-                              🍽️ Personalizza Macro per Pasto (Opzionale)
-                            </Text>
-                            {Object.keys(g.pasti_custom || {}).some((k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f) ? (
-                              <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>Attivo</Text>
+                      {(() => {
+                        // Calcolo ripartizione automatica esatta per ciascun pasto
+                        const remAutoP = Math.max(0, totP - postP);
+                        const remAutoF = Math.max(0, totF - postF);
+                        const remAutoC = Math.max(0, totC - intraC - postC);
+                        const hasWorkoutDay = kj > 0;
+                        const targetPeriC = Math.round(startWeight * 2.0);
+                        const maxPeriEach = hasWorkoutDay ? Math.min(targetPeriC, Math.floor(remAutoC / 2)) : 0;
+                        const remOtherC = hasWorkoutDay ? Math.max(0, Math.round((remAutoC - (maxPeriEach * 2)) / 2)) : 0;
+
+                        const autoWeightsP = { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 };
+                        const autoWeightsF = { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 };
+                        const autoWeightsC = { Colazione: 0.25, Pranzo: 0.35, Merenda: 0.15, Cena: 0.25 };
+
+                        const dayAutoMealTargets = {};
+                        M.MEALS.forEach((m) => {
+                          const pVal = Math.round(remAutoP * autoWeightsP[m]);
+                          const fVal = Math.round(remAutoF * autoWeightsF[m]);
+                          const cVal = hasWorkoutDay
+                            ? (m === 'Pranzo' || m === 'Cena' ? maxPeriEach : remOtherC)
+                            : Math.round(remAutoC * autoWeightsC[m]);
+                          const kcalVal = (pVal * 4) + (fVal * 9) + (cVal * 4);
+                          dayAutoMealTargets[m] = { p: pVal, f: fVal, c: cVal, kcal: kcalVal };
+                        });
+
+                        const hasAnyCustomInDay = Object.keys(g.pasti_custom || {}).some(
+                          (k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f
+                        );
+
+                        return (
+                          <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 8, overflow: 'hidden' }}>
+                            <TouchableOpacity
+                              style={{
+                                flexDirection: 'row',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                padding: 10,
+                                backgroundColor: openMealCustomDayIdx === idx ? '#F1F5F9' : '#FFFFFF',
+                              }}
+                              onPress={() => setOpenMealCustomDayIdx(openMealCustomDayIdx === idx ? null : idx)}
+                            >
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                                  🍽️ Personalizza Macro per Pasto (Opzionale)
+                                </Text>
+                                {hasAnyCustomInDay ? (
+                                  <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>Personalizzato</Text>
+                                  </View>
+                                ) : (
+                                  <View style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#0369A1' }}>Valori Auto</Text>
+                                  </View>
+                                )}
+                              </View>
+                              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#64748B' }}>
+                                {openMealCustomDayIdx === idx ? '▲ Chiudi' : '▼ Apri'}
+                              </Text>
+                            </TouchableOpacity>
+
+                            {openMealCustomDayIdx === idx ? (
+                              <View style={{ padding: 10, borderTopWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
+                                {/* Riepilogo Valori Calcolati per la Giornata */}
+                                <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E40AF', marginBottom: 4 }}>
+                                    💡 Ripartizione Automatica Calcolata per {g.nome} ({totKcalMacro} kcal totali):
+                                  </Text>
+                                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                                    {M.MEALS.map((mName) => {
+                                      const at = dayAutoMealTargets[mName];
+                                      const isCust = Boolean(g.pasti_custom?.[mName]?.c || g.pasti_custom?.[mName]?.p || g.pasti_custom?.[mName]?.f);
+                                      return (
+                                        <View
+                                          key={mName}
+                                          style={{
+                                            backgroundColor: '#FFFFFF',
+                                            borderWidth: 1,
+                                            borderColor: isCust ? '#86EFAC' : '#DBEAFE',
+                                            borderRadius: 6,
+                                            paddingHorizontal: 7,
+                                            paddingVertical: 3,
+                                          }}
+                                        >
+                                          <Text style={{ fontSize: 11, color: '#0F172A' }}>
+                                            <Text style={{ fontWeight: 'bold' }}>{mName}:</Text> {at.c}C • {at.p}P • {at.f}F (~{at.kcal} kcal)
+                                            {isCust ? <Text style={{ color: '#166534', fontWeight: 'bold' }}> (✏️)</Text> : null}
+                                          </Text>
+                                        </View>
+                                      );
+                                    })}
+                                  </View>
+                                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                                    <TouchableOpacity
+                                      style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
+                                      onPress={() => handlePrefillAllMeals(idx, dayAutoMealTargets)}
+                                    >
+                                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: 'bold' }}>
+                                        ⚡ Precompila tutti i pasti con i valori calcolati
+                                      </Text>
+                                    </TouchableOpacity>
+                                    {hasAnyCustomInDay ? (
+                                      <TouchableOpacity
+                                        style={{ backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FCA5A5', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
+                                        onPress={() => handleResetAthleteCustomMeals(idx)}
+                                      >
+                                        <Text style={{ color: '#991B1B', fontSize: 11, fontWeight: 'bold' }}>
+                                          🔄 Ripristina tutti i pasti su Auto
+                                        </Text>
+                                      </TouchableOpacity>
+                                    ) : null}
+                                  </View>
+                                </View>
+
+                                <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 8 }}>
+                                  I campi mostrano i grammi esatti calcolati. Per modificare un pasto puoi toccare <Text style={{ fontWeight: 'bold', color: '#1D4ED8' }}>"✏️ Modifica"</Text> oppure digitare direttamente i grammi desiderati.
+                                </Text>
+
+                                {M.MEALS.map((meal) => {
+                                  const autoM = dayAutoMealTargets[meal] || { p: 0, c: 0, f: 0, kcal: 0 };
+                                  const customMeal = g.pasti_custom?.[meal] || {};
+                                  const mP = customMeal.p;
+                                  const mC = customMeal.c;
+                                  const mF = customMeal.f;
+                                  const hasCustomP = mP !== undefined && mP !== null && mP !== '';
+                                  const hasCustomC = mC !== undefined && mC !== null && mC !== '';
+                                  const hasCustomF = mF !== undefined && mF !== null && mF !== '';
+                                  const hasAnyCustom = hasCustomP || hasCustomC || hasCustomF;
+
+                                  const effP = hasCustomP ? safeNum(mP) : autoM.p;
+                                  const effC = hasCustomC ? safeNum(mC) : autoM.c;
+                                  const effF = hasCustomF ? safeNum(mF) : autoM.f;
+                                  const effKcal = (effP * 4) + (effC * 4) + (effF * 9);
+
+                                  return (
+                                    <View
+                                      key={meal}
+                                      style={{
+                                        marginBottom: 8,
+                                        padding: 8,
+                                        backgroundColor: '#FFFFFF',
+                                        borderRadius: 6,
+                                        borderWidth: 1,
+                                        borderColor: hasAnyCustom ? '#86EFAC' : '#E2E8F0',
+                                      }}
+                                    >
+                                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                          <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>{meal}</Text>
+                                          <View style={{ backgroundColor: hasAnyCustom ? '#DCFCE7' : '#F1F5F9', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                            <Text style={{ fontSize: 10, fontWeight: 'bold', color: hasAnyCustom ? '#166534' : '#64748B' }}>
+                                              {hasAnyCustom ? '✏️ Personalizzato' : '💡 Valori Auto'}
+                                            </Text>
+                                          </View>
+                                        </View>
+
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: hasAnyCustom ? '#15803D' : '#0369A1' }}>
+                                            ~{effKcal} kcal
+                                          </Text>
+                                          {hasAnyCustom ? (
+                                            <TouchableOpacity
+                                              onPress={() => handleResetSingleMeal(idx, meal)}
+                                              style={{ paddingHorizontal: 6, paddingVertical: 2, backgroundColor: '#FEE2E2', borderRadius: 4 }}
+                                            >
+                                              <Text style={{ fontSize: 10, color: '#991B1B', fontWeight: 'bold' }}>↩️ Reimposta Auto</Text>
+                                            </TouchableOpacity>
+                                          ) : (
+                                            <TouchableOpacity
+                                              onPress={() => handlePrefillSingleMeal(idx, meal, autoM)}
+                                              style={{ paddingHorizontal: 6, paddingVertical: 2, backgroundColor: '#EFF6FF', borderRadius: 4 }}
+                                            >
+                                              <Text style={{ fontSize: 10, color: '#1D4ED8', fontWeight: 'bold' }}>✏️ Modifica</Text>
+                                            </TouchableOpacity>
+                                          )}
+                                        </View>
+                                      </View>
+
+                                      <View style={s.row}>
+                                        <View style={s.col}>
+                                          <Text style={[s.lbl, { fontSize: 10, marginBottom: 2 }]}>
+                                            Carbo C (g): <Text style={{ color: hasCustomC ? '#15803D' : '#0284C7', fontWeight: 'bold' }}>{effC}g</Text>
+                                          </Text>
+                                          <TextInput
+                                            style={[
+                                              s.inp,
+                                              {
+                                                paddingVertical: 4,
+                                                fontSize: 12,
+                                                backgroundColor: hasCustomC ? '#F0FDF4' : '#FFFFFF',
+                                                borderColor: hasCustomC ? '#86EFAC' : '#CBD5E1',
+                                                fontWeight: hasCustomC ? 'bold' : 'normal',
+                                              },
+                                            ]}
+                                            keyboardType="numeric"
+                                            placeholder={String(autoM.c)}
+                                            value={hasCustomC ? String(mC) : ''}
+                                            onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'c', v)}
+                                          />
+                                        </View>
+
+                                        <View style={s.col}>
+                                          <Text style={[s.lbl, { fontSize: 10, marginBottom: 2 }]}>
+                                            Prot P (g): <Text style={{ color: hasCustomP ? '#15803D' : '#0284C7', fontWeight: 'bold' }}>{effP}g</Text>
+                                          </Text>
+                                          <TextInput
+                                            style={[
+                                              s.inp,
+                                              {
+                                                paddingVertical: 4,
+                                                fontSize: 12,
+                                                backgroundColor: hasCustomP ? '#F0FDF4' : '#FFFFFF',
+                                                borderColor: hasCustomP ? '#86EFAC' : '#CBD5E1',
+                                                fontWeight: hasCustomP ? 'bold' : 'normal',
+                                              },
+                                            ]}
+                                            keyboardType="numeric"
+                                            placeholder={String(autoM.p)}
+                                            value={hasCustomP ? String(mP) : ''}
+                                            onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'p', v)}
+                                          />
+                                        </View>
+
+                                        <View style={s.col}>
+                                          <Text style={[s.lbl, { fontSize: 10, marginBottom: 2 }]}>
+                                            Grassi L (g): <Text style={{ color: hasCustomF ? '#15803D' : '#0284C7', fontWeight: 'bold' }}>{effF}g</Text>
+                                          </Text>
+                                          <TextInput
+                                            style={[
+                                              s.inp,
+                                              {
+                                                paddingVertical: 4,
+                                                fontSize: 12,
+                                                backgroundColor: hasCustomF ? '#F0FDF4' : '#FFFFFF',
+                                                borderColor: hasCustomF ? '#86EFAC' : '#CBD5E1',
+                                                fontWeight: hasCustomF ? 'bold' : 'normal',
+                                              },
+                                            ]}
+                                            keyboardType="numeric"
+                                            placeholder={String(autoM.f)}
+                                            value={hasCustomF ? String(mF) : ''}
+                                            onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'f', v)}
+                                          />
+                                        </View>
+                                      </View>
+                                    </View>
+                                  );
+                                })}
+
+                                {hasAnyCustomInDay ? (
+                                  <TouchableOpacity
+                                    style={{ alignSelf: 'flex-end', marginTop: 4, paddingVertical: 4, paddingHorizontal: 8 }}
+                                    onPress={() => handleResetAthleteCustomMeals(idx)}
+                                  >
+                                    <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: 'bold' }}>
+                                      🔄 Ripristina ripartizione automatica per tutti i pasti
+                                    </Text>
+                                  </TouchableOpacity>
+                                ) : null}
                               </View>
                             ) : null}
                           </View>
-                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#64748B' }}>
-                            {openMealCustomDayIdx === idx ? '▲ Chiudi' : '▼ Apri'}
-                          </Text>
-                        </TouchableOpacity>
-
-                        {openMealCustomDayIdx === idx ? (
-                          <View style={{ padding: 10, borderTopWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
-                            <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 8 }}>
-                              Se desideri, puoi impostare i grammi esatti di Carboidrati, Proteine e Grassi per ciascun pasto di questo giorno. Lasciando vuoto, l’app calcola la ripartizione ideale in automatico.
-                            </Text>
-
-                            {M.MEALS.map((meal) => {
-                              const customMeal = g.pasti_custom?.[meal] || {};
-                              const mP = customMeal.p ?? '';
-                              const mC = customMeal.c ?? '';
-                              const mF = customMeal.f ?? '';
-                              const mealKcal = (safeNum(mP) * 4) + (safeNum(mC) * 4) + (safeNum(mF) * 9);
-
-                              return (
-                                <View key={meal} style={{ marginBottom: 8, padding: 8, backgroundColor: '#FFFFFF', borderRadius: 6, borderWidth: 1, borderColor: '#E2E8F0' }}>
-                                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>{meal}</Text>
-                                    {mealKcal > 0 ? (
-                                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>~{mealKcal} kcal</Text>
-                                    ) : (
-                                      <Text style={{ fontSize: 10, color: '#94A3B8' }}>Ripartizione automatica</Text>
-                                    )}
-                                  </View>
-                                  <View style={s.row}>
-                                    <View style={s.col}>
-                                      <Text style={[s.lbl, { fontSize: 10 }]}>Carbo C (g):</Text>
-                                      <TextInput
-                                        style={[s.inp, { paddingVertical: 4, fontSize: 12 }]}
-                                        keyboardType="numeric"
-                                        placeholder="Auto"
-                                        value={String(mC)}
-                                        onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'c', v)}
-                                      />
-                                    </View>
-                                    <View style={s.col}>
-                                      <Text style={[s.lbl, { fontSize: 10 }]}>Prot P (g):</Text>
-                                      <TextInput
-                                        style={[s.inp, { paddingVertical: 4, fontSize: 12 }]}
-                                        keyboardType="numeric"
-                                        placeholder="Auto"
-                                        value={String(mP)}
-                                        onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'p', v)}
-                                      />
-                                    </View>
-                                    <View style={s.col}>
-                                      <Text style={[s.lbl, { fontSize: 10 }]}>Grassi L (g):</Text>
-                                      <TextInput
-                                        style={[s.inp, { paddingVertical: 4, fontSize: 12 }]}
-                                        keyboardType="numeric"
-                                        placeholder="Auto"
-                                        value={String(mF)}
-                                        onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'f', v)}
-                                      />
-                                    </View>
-                                  </View>
-                                </View>
-                              );
-                            })}
-
-                            <TouchableOpacity
-                              style={{ alignSelf: 'flex-end', marginTop: 4, paddingVertical: 4, paddingHorizontal: 8 }}
-                              onPress={() => handleResetAthleteCustomMeals(idx)}
-                            >
-                              <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: 'bold' }}>
-                                🔄 Ripristina ripartizione automatica per tutti i pasti
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
-                        ) : null}
-                      </View>
+                        );
+                      })()}
 
                       {/* 6. Nota Giornaliera al Paziente (Specifica per questo giorno) */}
                       <View style={{ backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 8, padding: 10, marginTop: 8 }}>
