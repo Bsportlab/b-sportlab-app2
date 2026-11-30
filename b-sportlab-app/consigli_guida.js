@@ -416,9 +416,9 @@ export function TipsTab({ lang = "it" }) {
     <View style={{ marginBottom: 30 }}>
       {/* Intestazione */}
       <View style={{ marginBottom: 14 }}>
-        <Text style={s.sec}>💡 Guida & Consigli del Nutrizionista</Text>
+        <Text style={s.sec}>💡 {lang === 'fr' ? 'Guide & Conseils du Nutritionniste' : lang === 'en' ? 'Nutritionist Guide & Tips' : 'Guida & Consigli del Nutrizionista'}</Text>
         <Text style={{ fontSize: 13, color: "#475569", lineHeight: 18 }}>
-          Raccomandazioni pratiche basate su evidenze cliniche per ottimizzare la salute, la sicurezza alimentare e il recupero sportivo.
+          {lang === 'fr' ? 'Recommandations pratiques basées sur des preuves cliniques pour optimiser la santé, la sécurité alimentaire et la récupération sportive.' : lang === 'en' ? 'Practical recommendations based on clinical evidence to optimize health, food safety, and athletic recovery.' : 'Raccomandazioni pratiche basate su evidenze cliniche per ottimizzare la salute, la sicurezza alimentare e il recupero sportivo.'}
         </Text>
       </View>
 
@@ -426,7 +426,7 @@ export function TipsTab({ lang = "it" }) {
       <View style={{ marginBottom: 12 }}>
         <TextInput
           style={[s.inp, { textAlign: "left", fontSize: 13, paddingHorizontal: 12, outlineStyle: "none" }]}
-          placeholder="🔍 Cerca per argomento (es. microplastiche, sale, sonno...)"
+          placeholder={lang === 'fr' ? '🔍 Rechercher par thème (ex. microplastiques, sel, sommeil...)' : lang === 'en' ? '🔍 Search by topic (e.g. microplastics, salt, sleep...)' : '🔍 Cerca per argomento (es. microplastiche, sale, sonno...)'}
           value={search}
           onChangeText={setSearch}
         />
@@ -440,10 +440,10 @@ export function TipsTab({ lang = "it" }) {
         style={{ marginBottom: 16 }}
       >
         {[
-          ["all", "Tutte (12)"],
-          ["cucina", "🍳 Cucina & Cibo"],
-          ["corpo", "🧬 Salute & Corpo"],
-          ["abitudini", "🧘 Stile di Vita"],
+          ["all", lang === 'fr' ? "Tous (12)" : lang === 'en' ? "All (12)" : "Tutte (12)"],
+          ["cucina", lang === 'fr' ? "🍳 Cuisine & Alimentation" : lang === 'en' ? "🍳 Kitchen & Food" : "🍳 Cucina & Cibo"],
+          ["corpo", lang === 'fr' ? "🧬 Santé & Corps" : lang === 'en' ? "🧬 Health & Body" : "🧬 Salute & Corpo"],
+          ["abitudini", lang === 'fr' ? "🧘 Mode de Vie" : lang === 'en' ? "🧘 Lifestyle" : "🧘 Stile di Vita"],
         ].map(([catKey, catLbl]) => {
           const isAct = activeCat === catKey;
           return (
@@ -507,7 +507,7 @@ export function TipsTab({ lang = "it" }) {
                 }}
               >
                 <Text style={{ fontSize: 11.5, fontWeight: "bold", color: item.badgeColor }}>
-                  {isExp ? "▲ Chiudi" : "▼ Leggi"}
+                  {isExp ? (lang === 'fr' ? '▲ Fermer' : lang === 'en' ? '▲ Close' : '▲ Chiudi') : (lang === 'fr' ? '▼ Lire' : lang === 'en' ? '▼ Read' : '▼ Leggi')}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -527,7 +527,7 @@ export function TipsTab({ lang = "it" }) {
                   }}
                 >
                   <Text style={{ fontSize: 11.5, fontWeight: "700", color: item.badgeColor, marginBottom: 2 }}>
-                    ✨ LA REGOLA D'ORO:
+                    ✨ {lang === 'fr' ? 'LA RÈGLE D’OR :' : lang === 'en' ? 'THE GOLDEN RULE:' : 'LA REGOLA D’ORO:'}
                   </Text>
                   <Text style={{ fontSize: 12, color: "#1E293B", lineHeight: 17 }}>
                     {item.summary}
@@ -556,7 +556,7 @@ export function TipsTab({ lang = "it" }) {
                       {p.consiglio ? (
                         <View style={{ backgroundColor: "#FFFFFF", padding: 8, borderRadius: 6, borderLeftWidth: 2, borderLeftColor: LIME_DARK }}>
                           <Text style={{ fontSize: 11.5, color: "#15803D", fontWeight: "600" }}>
-                            💡 Consiglio pratico: <Text style={{ fontWeight: "400", color: "#334155" }}>{p.consiglio}</Text>
+                            💡 {lang === 'fr' ? 'Conseil pratique : ' : lang === 'en' ? 'Practical tip: ' : 'Consiglio pratico: '}<Text style={{ fontWeight: "400", color: "#334155" }}>{p.consiglio}</Text>
                           </Text>
                         </View>
                       ) : null}
