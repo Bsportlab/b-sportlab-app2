@@ -525,26 +525,30 @@ const allTargetDays = useMemo(() => {
 
   const profileBadge = useMemo(() => {
     if (!normPaz) return { lbl: '', bg: '#F1F5F9', col: '#334155' };
-    if (normPaz.metodo === 'BENESSERE') return { lbl: '🌱 Benessere', bg: '#DCFCE7', col: '#166534' };
+    if (normPaz.metodo === 'BENESSERE') {
+      const lbl = lang === 'fr' ? '🌱 Bien-être' : lang === 'en' ? '🌱 Wellness' : '🌱 Benessere';
+      return { lbl, bg: '#DCFCE7', col: '#166534' };
+    }
     if (normPaz.metodo === 'FITNESS') return { lbl: '⚡ Fitness', bg: '#E0F2FE', col: '#0369A1' };
-    return { lbl: '🔥 Atleta', bg: '#FEE2E2', col: '#991B1B' };
-  }, [normPaz]);
+    const lbl = lang === 'fr' ? '🔥 Athlète' : lang === 'en' ? '🔥 Athlete' : '🔥 Atleta';
+    return { lbl, bg: '#FEE2E2', col: '#991B1B' };
+  }, [normPaz, lang]);
 
   const currentDayLabel = useMemo(() => {
     if (!normPaz) return '';
-    if (normPaz.metodo === 'BENESSERE') return 'Benessere & Salute';
+    if (normPaz.metodo === 'BENESSERE') return lang === 'fr' ? 'Bien-être & Santé' : lang === 'en' ? 'Wellness & Health' : 'Benessere & Salute';
     if (normPaz.metodo === 'FITNESS') {
       if (dayType === 'OFF' && !fitnessWorkoutId) return `🛌 ${t.dayOff}`;
       const matched = (normPaz.piano_dati?.workouts_fitness || []).find((w) => w.id === fitnessWorkoutId);
       return `🔥 ${matched?.nome || t.dayOn}`;
     }
     if (normPaz.metodo === 'ATLETA') {
-      return `🔥 ${activeAthleteDay?.nome || activeAthleteDay?.data || 'Microciclo'}`;
+      return `🔥 ${activeAthleteDay?.nome || activeAthleteDay?.data || (lang === 'fr' ? 'Microcycle' : lang === 'en' ? 'Microcycle' : 'Microciclo')}`;
     }
     return (normPaz.metodo === 'KJ' || normPaz._rawMetodo === 'KJ')
       ? (t.days[dayName] || dayName)
       : (dayType === 'ON' ? t.dayOn : t.dayOff);
-  }, [normPaz, dayType, fitnessWorkoutId, activeAthleteDay, dayName, t]);
+  }, [normPaz, dayType, fitnessWorkoutId, activeAthleteDay, dayName, t, lang]);
 
   useEffect(() => {
     if (quizDone && daily && daily.mealTargets) {
@@ -630,7 +634,7 @@ const allTargetDays = useMemo(() => {
         <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 100 }]}>
           <View style={s.wBox}>
             <Text style={s.wTit}>
-              {patientName ? `Ciao ${patientName}! Organizziamo la tua giornata 📋` : t.quizTitle}
+              {patientName ? (lang === 'fr' ? `Bonjour ${patientName} ! ${t.organizeDay || 'Organisons votre journée 📋'}` : lang === 'en' ? `Hi ${patientName}! ${t.organizeDay || 'Let’s organize your day 📋'}` : `Ciao ${patientName}! ${t.organizeDay || 'Organizziamo la tua giornata 📋'}`) : t.quizTitle}
             </Text>
             <Text style={s.wSub}>{t.quizSub}</Text>
           </View>
@@ -638,9 +642,13 @@ const allTargetDays = useMemo(() => {
           {/* Promemoria WhatsApp penultimo giorno (Atleta) */}
           {normPaz?.metodo === 'ATLETA' && isPenultimateDay && penultimateDay ? (
             <View style={[s.wBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706', marginBottom: 12 }]}>
-              <Text style={[s.wTit, { color: '#92400E' }]}>📢 Promemoria Rinnovo Microciclo</Text>
+              <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Microciclo'}</Text>
               <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
-                Domani finisce il tuo piano nutrizionale ({penultimateDay.nome}). Avvisa il Dott. Baldassarre su WhatsApp per predisporre il prossimo ciclo:
+                {lang === 'fr'
+                  ? `Votre programme nutritionnel se termine demain (${penultimateDay.nome}). Prévenez le Dr Baldassarre sur WhatsApp pour préparer le prochain cycle :`
+                  : lang === 'en'
+                  ? `Your nutrition plan ends tomorrow (${penultimateDay.nome}). Message Dr. Baldassarre on WhatsApp to prepare the next cycle:`
+                  : `Domani finisce il tuo piano nutrizionale (${penultimateDay.nome}). Avvisa il Dott. Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
               </Text>
               <TouchableOpacity
                 style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 9, marginTop: 0 }]}
@@ -659,7 +667,7 @@ const allTargetDays = useMemo(() => {
           {/* Avviso piano scaduto (Atleta) */}
           {normPaz?.metodo === 'ATLETA' && isPlanExpired ? (
             <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 12 }]}>
-              <Text style={[s.wTit, { color: '#1E40AF' }]}>📅 Microciclo Terminato</Text>
+              <Text style={[s.wTit, { color: '#1E40AF' }]}>{t.microcycleEndedTitle || '📅 Microciclo Terminato'}</Text>
               <Text style={[s.wSub, { color: '#1D4ED8' }]}>
                 {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo piano del dottore, puoi continuare selezionando una qualsiasi delle giornate:'}
               </Text>
@@ -673,16 +681,20 @@ const allTargetDays = useMemo(() => {
                 🌱 {t.q1Benessere || 'Piano Benessere & Salute'}
               </Text>
               <Text style={[s.txt, { fontSize: 12, marginBottom: 8 }]}>
-                Unica giornata standard equilibrata, personalizzata per il tuo stile di vita.
+                {lang === 'fr'
+                  ? 'Une journée standard équilibrée, personnalisée pour votre style de vie.'
+                  : lang === 'en'
+                  ? 'A balanced standard day, personalized for your lifestyle.'
+                  : 'Unica giornata standard equilibrata, personalizzata per il tuo stile di vita.'}
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <View style={{ flex: 1, backgroundColor: '#F0FDF4', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#86EFAC' }}>
-                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>🎯 OBIETTIVO PASSI</Text>
-                  <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#14532D', marginTop: 2 }}>{normPaz.passi_target} / die</Text>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>🎯 {t.stepGoal?.toUpperCase() || 'OBIETTIVO PASSI'}</Text>
+                  <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#14532D', marginTop: 2 }}>{normPaz.passi_target} / {t.perDay || 'die'}</Text>
                 </View>
                 <View style={{ flex: 1, backgroundColor: '#EFF6FF', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#93C5FD' }}>
-                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1E40AF' }}>💧 IDRATAZIONE</Text>
-                  <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#1E3A8A', marginTop: 2 }}>{daily?.waterLiters || '2.2'} Litri</Text>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1E40AF' }}>💧 {lang === 'fr' ? 'HYDRATATION' : lang === 'en' ? 'HYDRATION' : 'IDRATAZIONE'}</Text>
+                  <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#1E3A8A', marginTop: 2 }}>{daily?.waterLiters || '2.2'} {t.liters || 'Litri'}</Text>
                 </View>
               </View>
             </View>
@@ -764,9 +776,13 @@ const allTargetDays = useMemo(() => {
               {/* Banner Promemoria Rinnovo Microciclo (mostrato solo qui all'apertura del giorno) */}
               {isPenultimateDay && penultimateDay ? (
                 <View style={[s.wBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706', marginTop: 12, marginBottom: 4 }]}>
-                  <Text style={[s.wTit, { color: '#92400E' }]}>📢 Promemoria Rinnovo Microciclo</Text>
+                  <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Microciclo'}</Text>
                   <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
-                    Domani finisce il tuo piano nutrizionale ({penultimateDay.nome}). Avvisa il Dott. Baldassarre su WhatsApp per predisporre il prossimo ciclo:
+                    {lang === 'fr'
+                      ? `Votre programme nutritionnel se termine demain (${penultimateDay.nome}). Prévenez le Dr Baldassarre sur WhatsApp pour préparer le prochain cycle :`
+                      : lang === 'en'
+                      ? `Your nutrition plan ends tomorrow (${penultimateDay.nome}). Message Dr. Baldassarre on WhatsApp to prepare the next cycle:`
+                      : `Domani finisce il tuo piano nutrizionale (${penultimateDay.nome}). Avvisa il Dott. Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
                   </Text>
                   <TouchableOpacity
                     style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 8, marginTop: 0 }]}
@@ -813,7 +829,9 @@ const allTargetDays = useMemo(() => {
                 }}
               >
                 <View style={s.rowBet}>
-                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>🍽️ Componi Piatto Semplice</Text>
+                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
+                    🍽️ {lang === 'fr' ? 'Composer Assiette Simple' : lang === 'en' ? 'Build Simple Plate' : 'Componi Piatto Semplice'}
+                  </Text>
                   <Text style={{ fontSize: 13 }}>👉</Text>
                 </View>
                 <Text style={[s.txt, { fontSize: 11.5 }]}>
@@ -835,7 +853,9 @@ const allTargetDays = useMemo(() => {
                 onPress={() => setDietMode('RICETTE')}
               >
                 <View style={s.rowBet}>
-                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>🥗 Ricettario B-sportlab</Text>
+                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
+                    🥗 {lang === 'fr' ? 'Livre de Recettes B-sportlab' : lang === 'en' ? 'B-sportlab Recipe Book' : 'Ricettario B-sportlab'}
+                  </Text>
                   <Text style={{ fontSize: 13 }}>👉</Text>
                 </View>
                 <Text style={[s.txt, { fontSize: 11.5 }]}>
@@ -847,7 +867,7 @@ const allTargetDays = useMemo(() => {
               {dietMode === 'RICETTE' ? (
                 <View style={{ marginLeft: 8, paddingLeft: 10, borderLeftWidth: 2, borderColor: LIME_DARK, marginBottom: 10 }}>
                   <Text style={[s.bold, { fontSize: 12.5, color: TEXT_DARK, marginBottom: 4, marginTop: 4 }]}>
-                    ⏱️ Quanto tempo hai per cucinare oggi?
+                    {t.howMuchTimeToCook || '⏱️ Quanto tempo hai per cucinare oggi?'}
                   </Text>
                   {M.MOODS.map(([k]) => (
                     <TouchableOpacity
@@ -879,7 +899,9 @@ const allTargetDays = useMemo(() => {
                 }}
               >
                 <View style={s.rowBet}>
-                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>🎯 Diario Libero</Text>
+                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
+                    🎯 {t.modeDiary || (lang === 'fr' ? 'Journal Libre' : lang === 'en' ? 'Free Food Diary' : 'Diario Libero')}
+                  </Text>
                   <Text style={{ fontSize: 13 }}>👉</Text>
                 </View>
                 <Text style={[s.txt, { fontSize: 11.5 }]}>
@@ -912,7 +934,7 @@ const allTargetDays = useMemo(() => {
                   onPress={() => setQuizDone(true)}
                 >
                   <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 14 }]}>
-                    👉 Accedi al Piano ({normPaz?.modalita_uso === 'PIATTO' ? 'Componi Piatto' : 'Diario Libero'})
+                    👉 {t.loginBtn || 'Accedi al Piano'} ({normPaz?.modalita_uso === 'PIATTO' ? (t.modePlate || 'Componi Piatto') : (t.modeDiary || 'Diario Libero')})
                   </Text>
                 </TouchableOpacity>
               )}
@@ -944,13 +966,13 @@ const allTargetDays = useMemo(() => {
             </View>
           </View>
           <Text style={s.doc} numberOfLines={1}>
-            {patientName ? `Ciao ${patientName}! • ${paziente.codice}` : `${t.patientLbl}: ${paziente.codice}`}
+            {patientName ? (lang === 'fr' ? `Bonjour ${patientName} ! • ${paziente.codice}` : lang === 'en' ? `Hi ${patientName}! • ${paziente.codice}` : `Ciao ${patientName}! • ${paziente.codice}`) : `${t.patientLbl}: ${paziente.codice}`}
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <TouchableOpacity onPress={() => setQuizDone(false)}>
             <Text style={[s.saveBadge, { color: LIME_TEXT, borderColor: LIME_DARK, paddingHorizontal: 8, paddingVertical: 5, fontSize: 11 }]}>
-              {normPaz?.metodo === 'BENESSERE' ? '🔄 Prep' : '🔄 Giorno'}
+              {normPaz?.metodo === 'BENESSERE' ? (lang === 'fr' ? '🔄 Prép' : lang === 'en' ? '🔄 Prep' : '🔄 Prep') : (lang === 'fr' ? '🔄 Journée' : lang === 'en' ? '🔄 Day' : '🔄 Giorno')}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={handleLogout}>
@@ -981,10 +1003,10 @@ const allTargetDays = useMemo(() => {
             {patientName ? (
               <View style={{ marginBottom: 12, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: '#F0FDF4', borderRadius: 10, borderWidth: 1, borderColor: '#86EFAC' }}>
                 <Text style={{ fontSize: 16, fontWeight: '800', color: '#166534' }}>
-                  👋 Ciao {patientName}!
+                  👋 {lang === 'fr' ? 'Bonjour' : lang === 'en' ? 'Hi' : 'Ciao'} {patientName}!
                 </Text>
                 <Text style={{ fontSize: 12, color: '#15803D', marginTop: 2 }}>
-                  Benvenuto nel tuo piano nutrizionale personalizzato B-sportlab.
+                  {lang === 'fr' ? 'Bienvenue dans votre programme nutritionnel personnalisé B-sportlab.' : lang === 'en' ? 'Welcome to your personalized B-sportlab nutrition plan.' : 'Benvenuto nel tuo piano nutrizionale personalizzato B-sportlab.'}
                 </Text>
               </View>
             ) : null}
@@ -1000,14 +1022,14 @@ const allTargetDays = useMemo(() => {
 
             {/* Card Riepilogo Giornata Attiva (selezione gestita dal pulsante 'Giorno' in alto) */}
             <View style={[s.card, { paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12 }]}>
-              <Text style={[s.bold, { fontSize: 14 }]}>📅 Giornata: {currentDayLabel}</Text>
+              <Text style={[s.bold, { fontSize: 14 }]}>📅 {lang === 'fr' ? 'Journée :' : lang === 'en' ? 'Day:' : 'Giornata:'} {currentDayLabel}</Text>
               {normPaz?.metodo === 'ATLETA' ? (
                 <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                  {daily?.hasWorkout ? '🏃‍♂️ Allenamento con strategia peri-workout' : '🛌 Giornata di riposo muscolare'}
+                  {daily?.hasWorkout ? (t.workoutPeriNotice || '🏃‍♂️ Allenamento con strategia peri-workout') : (t.restDayMuscleNotice || '🛌 Giornata di riposo muscolare')}
                 </Text>
               ) : normPaz?.metodo === 'FITNESS' ? (
                 <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                  {daily?.hasWorkout ? '⚡ Giornata di allenamento attiva' : '🛌 Giornata di riposo'}
+                  {daily?.hasWorkout ? (t.activeWorkoutNotice || '⚡ Giornata di allenamento attiva') : (t.restDayNotice || '🛌 Giornata di riposo')}
                 </Text>
               ) : null}
 
@@ -1015,7 +1037,7 @@ const allTargetDays = useMemo(() => {
               {normPaz?.metodo === 'ATLETA' && daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
                 <View style={{ marginTop: 8, padding: 8, backgroundColor: '#EFF6FF', borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
                   <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 2 }}>
-                    📌 Indicazioni del Dottore per {currentDayLabel}:
+                    📌 {t.doctorDayNotesFor || 'Indicazioni del Dottore per'} {currentDayLabel}:
                   </Text>
                   <Text style={{ fontSize: 12, color: '#1E3A8A', lineHeight: 18 }}>
                     {daily.curAthleteDay.nota_giorno}
@@ -1028,11 +1050,11 @@ const allTargetDays = useMemo(() => {
             {normPaz?.metodo === 'BENESSERE' ? (
               <View style={[s.card, { backgroundColor: '#F0FDF4', borderColor: '#86EFAC' }]}>
                 <View style={s.rowBet}>
-                  <Text style={[s.bold, { color: '#166534' }]}>🎯 {normPaz.passi_target} passi al giorno</Text>
-                  <Text style={{ fontWeight: 'bold', color: '#15803D' }}>💧 {daily?.waterLiters || '2.2'} L d’acqua</Text>
+                  <Text style={[s.bold, { color: '#166534' }]}>🎯 {normPaz.passi_target} {t.perDay || 'passi al giorno'}</Text>
+                  <Text style={{ fontWeight: 'bold', color: '#15803D' }}>💧 {daily?.waterLiters || '2.2'} {lang === 'fr' ? 'L d’eau' : lang === 'en' ? 'L of water' : 'L d’acqua'}</Text>
                 </View>
                 <Text style={[s.txt, { fontSize: 12, color: '#166534', marginTop: 4 }]}>
-                  Idratazione calibrata sul peso ({normPaz.peso_visita} kg) e sul raggiungimento dell’obiettivo di passi.
+                  {t.waterCalibratedNote || `Idratazione calibrata sul peso (${normPaz.peso_visita} kg) e sul raggiungimento dell’obiettivo di passi.`}
                 </Text>
               </View>
             ) : null}
