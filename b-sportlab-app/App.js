@@ -923,6 +923,18 @@ const allTargetDays = useMemo(() => {
                   {daily?.hasWorkout ? '⚡ Giornata di allenamento attiva' : '🛌 Giornata di riposo'}
                 </Text>
               ) : null}
+
+              {/* Nota Specifica Giornaliera per Atleta */}
+              {normPaz?.metodo === 'ATLETA' && daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
+                <View style={{ marginTop: 8, padding: 8, backgroundColor: '#EFF6FF', borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 2 }}>
+                    📌 Indicazioni del Dottore per {currentDayLabel}:
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#1E3A8A', lineHeight: 18 }}>
+                    {daily.curAthleteDay.nota_giorno}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {/* Card Obiettivo Benessere (Passi + Idratazione) */}
@@ -1154,6 +1166,7 @@ const allTargetDays = useMemo(() => {
           visible={showTour}
           onClose={() => setShowTour(false)}
           paziente={normPaz}
+          lang={lang}
         />
         <ConfirmModalContainer />
       </View>
