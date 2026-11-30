@@ -225,6 +225,113 @@ const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], Pranzo: [], Me
     }
   }, [lang, savedCode, pantry, bad, weekPlan, favs, loaded]);
 
+  // ─── SINCRONIZZAZIONE AUTOMATICA SILENZIOSA (LATO PAZIENTE) ───
+  const [silentUpdateMsg, setSilentUpdateMsg] = useState('');
+  const lastSyncCheckRef = useRef(0);
+  const isSyncingRef = useRef(false);
+  const pazienteRef = useRef(paziente);
+  pazienteRef.current = paziente;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
+  const checkSilentUpdate = useCallback(async (isManual = false) => {
+    if (role !== 'patient' || !paziente?.codice) return;
+    const code = paziente.codice;
+
+    const now = Date.now();
+    // Non eseguire verifiche di background più spesso di una volta ogni 15 secondi
+    if (!isManual && now - lastSyncCheckRef.current < 15000) return;
+    lastSyncCheckRef.current = now;
+
+    if (isSyncingRef.current) return;
+    isSyncingRef.current = true;
+
+    try {
+      const fresh = await getPaziente(code);
+      if (!fresh) return;
+
+      if (!fresh.attivo) {
+        setRole(null);
+        setPassErr(tRef.current.loginErr);
+        return;
+      }
+
+      // Confronto deep serialized: controlla se il piano è stato modificato su Supabase
+      const currentSer = JSON.stringify(pazienteRef.current);
+      const freshSer = JSON.stringify(fresh);
+
+      if (currentSer !== freshSer) {
+        setPaziente(fresh);
+        pazienteRef.current = fresh;
+
+        if (fresh.piano_dati?.lingua && fresh.piano_dati.lingua !== langRef.current) {
+          setLang(fresh.piano_dati.lingua);
+        }
+        if (fresh.intolleranze) {
+          setFlt(fresh.intolleranze || []);
+        }
+        if (fresh.stagione) {
+          setSeason(fresh.stagione || 'all');
+        }
+
+        const msg = tRef.current.planUpdatedToast || '✨ Piano nutrizionale aggiornato dal Dottore!';
+        setSilentUpdateMsg(msg);
+        setTimeout(() => setSilentUpdateMsg(''), 3500);
+      } else if (isManual) {
+        const msg = tRef.current.planUpToDateToast || '✅ Il tuo piano è già aggiornato all’ultima versione.';
+        setSilentUpdateMsg(msg);
+        setTimeout(() => setSilentUpdateMsg(''), 3000);
+      }
+    } catch (err) {
+      if (isManual) {
+        setSilentUpdateMsg(tRef.current.connErr || '⚠️ Errore di connessione');
+        setTimeout(() => setSilentUpdateMsg(''), 3000);
+      }
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [role, paziente?.codice]);
+
+  // Ascoltatore automatico:
+  // 1. All’attivazione della pagina (sblocco schermo smartphone, ritorno da WhatsApp/altra app o cambio scheda browser)
+  // 2. Controllo periodico silenzioso ogni 45 secondi a display acceso
+  useEffect(() => {
+    if (role !== 'patient' || !paziente?.codice) return;
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        checkSilentUpdate(false);
+      }
+    };
+
+    const handleFocus = () => {
+      checkSilentUpdate(false);
+    };
+
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        checkSilentUpdate(false);
+      }
+    }, 45000);
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleFocus);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleFocus);
+      }
+    };
+  }, [role, paziente?.codice, checkSilentUpdate]);
+
   useEffect(() => {
     if (role === 'patient' && paziente?.codice) {
       AsyncStorage.getItem(TOUR_STORAGE_KEY)
@@ -674,28 +781,6 @@ const allTargetDays = useMemo(() => {
                   </TouchableOpacity>
                 </View>
               ) : null}
-
-              {activeAthleteDay && Number(activeAthleteDay.kj) > 0 ? (
-                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#EDF2F7' }}>
-                  <Text style={s.bold}>{t.q2Title}</Text>
-                  <Text style={s.lbl}>{t.w1}</Text>
-                  <View style={s.chips}>
-                    {M.WORKOUT_SLOTS.map(([k]) => (
-                      <TouchableOpacity key={k} style={[s.chip, slot1 === k && s.chipAct]} onPress={() => setSlot1(k)}>
-                        <Text style={[s.cTxt, slot1 === k && s.cTxtAct]}>{t.slots[k]}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <Text style={s.lbl}>{t.w2}</Text>
-                  <View style={s.chips}>
-                    {M.WORKOUT_SLOTS.map(([k]) => (
-                      <TouchableOpacity key={k} style={[s.chip, slot2 === k && s.chipAct]} onPress={() => setSlot2(k)}>
-                        <Text style={[s.cTxt, slot2 === k && s.cTxtAct]}>{t.slots[k]}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
             </View>
           ) : null}
 
@@ -703,10 +788,12 @@ const allTargetDays = useMemo(() => {
           {!isFixedMode ? (
             <View style={{ marginTop: 10 }}>
               <Text style={[s.bold, { fontSize: 13.5, marginBottom: 4 }]}>
-                {normPaz?.metodo === 'BENESSERE' ? '2. Come vuoi gestire i tuoi pasti oggi?' : '3. Come vuoi gestire i tuoi pasti oggi?'}
+                {normPaz?.metodo === 'FITNESS'
+                  ? (lang === 'fr' ? '3. Comment souhaitez-vous gérer vos repas aujourd’hui ?' : lang === 'en' ? '3. How do you want to manage your meals today?' : '3. Come vuoi gestire i tuoi pasti oggi?')
+                  : (lang === 'fr' ? '2. Comment souhaitez-vous gérer vos repas aujourd’hui ?' : lang === 'en' ? '2. How do you want to manage your meals today?' : '2. Come vuoi gestire i tuoi pasti oggi?')}
               </Text>
               <Text style={[s.txt, { fontSize: 11.5, color: '#64748B', marginBottom: 8 }]}>
-                Scegli la modalità che preferisci per la tua giornata di oggi.
+                {lang === 'fr' ? 'Choisissez la modalité que vous préférez pour votre journée.' : lang === 'en' ? 'Choose the mode you prefer for your day.' : 'Scegli la modalità che preferisci per la tua giornata di oggi.'}
               </Text>
 
               {/* Opzione 1: Componi Piatto Semplice */}
@@ -1151,6 +1238,7 @@ const allTargetDays = useMemo(() => {
             onDeleteWeight={handleDeleteWeight}
             pesoMsg={pesoMsg}
             onOpenTour={() => setShowTour(true)}
+            onManualSync={() => checkSilentUpdate(true)}
           />
         ) : null}
       </ScrollView>
@@ -1162,6 +1250,36 @@ const allTargetDays = useMemo(() => {
     <ErrorBoundary>
       <View style={{ flex: 1, minHeight: 0, height: '100%', width: '100%' }}>
         {screenContent}
+        {silentUpdateMsg ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: 20,
+              left: 20,
+              right: 20,
+              zIndex: 99999,
+              backgroundColor: '#0F172A',
+              borderColor: LIME_ACCENT,
+              borderWidth: 1.5,
+              borderRadius: 12,
+              paddingVertical: 12,
+              paddingHorizontal: 16,
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.35,
+              shadowRadius: 8,
+              elevation: 8,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+            }}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 13, textAlign: 'center' }}>
+              {silentUpdateMsg}
+            </Text>
+          </View>
+        ) : null}
         <TourGuidatoModal
           visible={showTour}
           onClose={() => setShowTour(false)}
