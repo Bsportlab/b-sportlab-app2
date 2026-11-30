@@ -589,8 +589,12 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
   }
 
   const getMomentoLabel = (id) => {
-    const found = M.MOMENTI_INTEGRATORI.find((m) => m.id === id);
-    return found ? found.label : id;
+    const found = M.MOMENTI_INTEGRATORI.find((m) => (Array.isArray(m) ? m[0] === id : m.id === id));
+    if (found) return Array.isArray(found) ? found[1] : (found.label || id);
+    if (id === 'dopo_allenamento' || id === 'post_wo' || id === 'post_workout') return '🥤 Dopo Allenamento';
+    if (id === 'pre_wo' || id === 'pre_workout') return '⚡ Pre-Workout';
+    if (id === 'intra_wo' || id === 'intra_workout') return '🚴 Intra-Workout';
+    return id;
   };
 
   const renderItem = (it) => (
@@ -654,7 +658,7 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
 
   // 2. FITNESS: 2 sezioni (Tutti i giorni vs Solo giorni di sport)
   if (metodo === 'FITNESS') {
-    const sportKeys = ['solo_sport', 'pre_workout', 'intra_workout', 'post_workout'];
+    const sportKeys = ['solo_sport', 'pre_workout', 'pre_wo', 'intra_workout', 'intra_wo', 'post_workout', 'post_wo', 'dopo_allenamento'];
     const quotidiani = integratori.filter((it) => !sportKeys.includes(it.momento));
     const sportivi = integratori.filter((it) => sportKeys.includes(it.momento));
 
@@ -687,11 +691,15 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
   }
 
   // 3. ATLETA: 4 sezioni per timing (Pre, Intra, Post, Altri)
-  const preList = integratori.filter((it) => it.momento === 'pre_workout');
-  const intraList = integratori.filter((it) => it.momento === 'intra_workout');
-  const postList = integratori.filter((it) => it.momento === 'post_workout');
+  const isPre = (m) => m === 'pre_workout' || m === 'pre_wo';
+  const isIntra = (m) => m === 'intra_workout' || m === 'intra_wo';
+  const isPost = (m) => m === 'post_workout' || m === 'post_wo' || m === 'dopo_allenamento';
+
+  const preList = integratori.filter((it) => isPre(it.momento));
+  const intraList = integratori.filter((it) => isIntra(it.momento));
+  const postList = integratori.filter((it) => isPost(it.momento));
   const altriList = integratori.filter(
-    (it) => !['pre_workout', 'intra_workout', 'post_workout'].includes(it.momento)
+    (it) => !isPre(it.momento) && !isIntra(it.momento) && !isPost(it.momento)
   );
 
   return (
@@ -880,6 +888,9 @@ export const buildProspectusText = (paziente, daily, lang = 'it') => {
       if (Number(g.kj) > 0) {
         lines.push(`  Intra: ${g.intra?.ore || 0}h @ ${g.intra?.gh_carbo || 0}g/h (${g.intra?.nome || 'Maltodestrine/gel'})`);
         lines.push(`  Recupero: ${g.recovery?.nome || 'Recovery Shake'}`);
+      }
+      if (g.nota_giorno && g.mostra_nota_giorno !== false) {
+        lines.push(`  Nota specifica: ${g.nota_giorno}`);
       }
     });
   }
@@ -1895,6 +1906,7 @@ export function ProfileTab({
   const t = UI[lang] || UI.it;
   const norm = M.normalizePaziente(paziente);
   const peso = parseFloat(norm.peso_visita) || 70;
+  const nomePaziente = [norm.anagrafica?.nome, norm.anagrafica?.cognome].filter(Boolean).join(' ') || (norm.anagrafica?.nome || norm.nome || '').trim();
   const hasAntropo = Boolean(
     (norm.visite_antropometriche && norm.visite_antropometriche.length > 0) ||
     norm.ha_antropometria === true
@@ -2089,7 +2101,7 @@ export function ProfileTab({
               {nomePaziente ? `${nomePaziente} (${norm.codice})` : `${t.patientLbl || "Paziente"}: ${norm.codice}`}
             </Text>
             <Text style={[s.txt, { color: "#64748B", marginTop: 2 }]}>
-              Peso Visita: {peso} kg • Data: {M.formatDateDMY(new Date())}
+              {lang === "fr" ? "Poids Visite" : lang === "en" ? "Visit Weight" : "Peso Visita"}: {peso} kg • {lang === "fr" ? "Date" : "Data"}: {M.formatDateDMY(new Date())}
             </Text>
           </View>
           <View
@@ -2153,11 +2165,11 @@ export function ProfileTab({
         }}
       >
         {[
-          ["menu", "📋 Scheda & PDF"],
-          ...(hasAntropo ? [["antropo", "📊 Composizione Corporea"]] : []),
-          ["peso", t.tabWeightSub || "⚖️ Diario Peso"],
-          ["filtri", "⚙️ Filtri & Dieta"],
-          ["preferiti", `❤️ Preferiti (${(favs || []).length})`],
+          ["menu", lang === "fr" ? "📋 Fiche & PDF" : lang === "en" ? "📋 Sheet & PDF" : "📋 Scheda & PDF"],
+          ...(hasAntropo ? [["antropo", lang === "fr" ? "📊 Composition Corporelle" : lang === "en" ? "📊 Body Composition" : "📊 Composizione Corporea"]] : []),
+          ["peso", t.tabWeightSub || (lang === "fr" ? "⚖️ Suivi du Poids" : "⚖️ Diario Peso")],
+          ["filtri", lang === "fr" ? "⚙️ Filtres & Régime" : lang === "en" ? "⚙️ Filters & Diet" : "⚙️ Filtri & Dieta"],
+          ["preferiti", lang === "fr" ? `❤️ Favoris (${(favs || []).length})` : lang === "en" ? `❤️ Favorites (${(favs || []).length})` : `❤️ Preferiti (${(favs || []).length})`],
         ].map(([subKey, subLbl]) => {
           const isAct = profileSubTab === subKey;
           return (
@@ -2241,19 +2253,23 @@ export function ProfileTab({
       {profileSubTab === "menu" ? (
         <View>
           <View style={s.rowBet}>
-            <Text style={s.sec}>Menù & Salvataggio PDF</Text>
+            <Text style={s.sec}>
+              {lang === "fr" ? "Menu & Sauvegarde PDF" : lang === "en" ? "Menu & PDF Export" : "Menù & Salvataggio PDF"}
+            </Text>
           </View>
 
       {/* Selettore Reattivo Giornate per il PDF */}
       <View style={{ marginBottom: 12 }}>
-        <Text style={[s.lbl, { marginBottom: 4 }]}>Seleziona contenuto del PDF:</Text>
+        <Text style={[s.lbl, { marginBottom: 4 }]}>
+          {lang === "fr" ? "Sélectionnez le contenu du PDF :" : lang === "en" ? "Select PDF content:" : "Seleziona contenuto del PDF:"}
+        </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           <TouchableOpacity
             style={[s.chip, pdfDay === "ALL" && s.chipAct, { paddingVertical: 6, paddingHorizontal: 12 }]}
             onPress={() => setPdfDay("ALL")}
           >
             <Text style={[s.cTxt, pdfDay === "ALL" && s.cTxtAct, { fontWeight: "bold" }]}>
-              📅 Tutti i Giorni ({allTargetDays.length})
+              📅 {lang === "fr" ? "Tous les Jours" : lang === "en" ? "All Days" : "Tutti i Giorni"} ({allTargetDays.length})
             </Text>
           </TouchableOpacity>
           {allTargetDays.map((d) => {
@@ -2292,7 +2308,9 @@ export function ProfileTab({
           disabled={downloading}
         >
           <Text style={[s.sBtnTxt, { color: "#FFFFFF", fontSize: 13, fontWeight: "bold" }]}>
-            {downloading ? "⏳ Generazione PDF in corso..." : "📥 Salva Menù in PDF"}
+            {downloading
+              ? (lang === "fr" ? "⏳ Génération PDF en cours..." : lang === "en" ? "⏳ Generating PDF..." : "⏳ Generazione PDF in corso...")
+              : (lang === "fr" ? "📥 Sauvegarder le Menu en PDF" : lang === "en" ? "📥 Save Menu as PDF" : "📥 Salva Menù in PDF")}
           </Text>
         </TouchableOpacity>
 
@@ -2328,7 +2346,7 @@ export function ProfileTab({
             }}
           >
             <Text style={{ color: "#FFFFFF", fontWeight: "bold", fontSize: 12, textAlign: "center" }}>
-              📄 Tocca qui per Aprire / Salvare il PDF ({pdfFilename})
+              📄 {lang === "fr" ? "Touchez ici pour Ouvrir / Sauvegarder le PDF" : lang === "en" ? "Tap here to Open / Save PDF" : "Tocca qui per Aprire / Salvare il PDF"} ({pdfFilename})
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -2393,8 +2411,12 @@ export function ProfileTab({
         {/* Dati Paziente & Profilo (anti-overflow con flexWrap) */}
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
           <View style={{ flex: 1, minWidth: 160 }}>
-            <Text style={[s.bold, { fontSize: 16 }]}>Paziente: {norm.codice}</Text>
-            <Text style={s.txt}>Peso Visita: {peso} kg • Data: {M.formatDateDMY(new Date())}</Text>
+            <Text style={[s.bold, { fontSize: 16 }]}>
+              {nomePaziente ? `${nomePaziente} (${norm.codice})` : `${t.patientLbl || "Paziente"}: ${norm.codice}`}
+            </Text>
+            <Text style={s.txt}>
+              {lang === "fr" ? "Poids Visite" : lang === "en" ? "Visit Weight" : "Peso Visita"}: {peso} kg • {lang === "fr" ? "Date" : "Data"}: {M.formatDateDMY(new Date())}
+            </Text>
           </View>
           <View
             style={{
@@ -2424,11 +2446,11 @@ export function ProfileTab({
           }}
         >
           <Text style={[s.bold, { color: "#0F172A" }]}>
-            💧 Idratazione Consigliata: {daily?.waterLiters || "2.2"} Litri al giorno
+            💧 {lang === "fr" ? "Hydratation Conseillée :" : lang === "en" ? "Recommended Hydration:" : "Idratazione Consigliata:"} {daily?.waterLiters || "2.2"} {lang === "fr" ? "Litres par jour" : lang === "en" ? "Liters per day" : "Litri al giorno"}
           </Text>
           {norm.metodo === "BENESSERE" ? (
             <Text style={[s.txt, { color: "#166534", fontWeight: "bold", marginTop: 2 }]}>
-              🎯 Obiettivo Passi: {norm.passi_target} passi al giorno
+              🎯 {lang === "fr" ? "Objectif Pas :" : lang === "en" ? "Step Goal:" : "Obiettivo Passi:"} {norm.passi_target} {lang === "fr" ? "pas par jour" : lang === "en" ? "steps per day" : "passi al giorno"}
             </Text>
           ) : null}
         </View>
@@ -2455,6 +2477,14 @@ export function ProfileTab({
                   </Text>
                 </View>
               ) : null}
+              {target.isAthlete && target.athleteDay?.nota_giorno && target.athleteDay.mostra_nota_giorno !== false ? (
+                <View style={{ marginTop: 6, padding: 8, backgroundColor: "#EFF6FF", borderRadius: 6, borderWidth: 1, borderColor: "#BFDBFE" }}>
+                  <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 Nota del Dottore per {target.label}:</Text>
+                  <Text style={[s.txt, { fontSize: 12, color: "#1E40AF", marginTop: 2 }]}>
+                    {target.athleteDay.nota_giorno}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           ))
         ) : (
@@ -2468,6 +2498,14 @@ export function ProfileTab({
                 : (weekPlan?.[pdfDay]?.[m] || results?.[m]?.[0] || null);
               return renderSingleMealCard(m, it);
             })}
+            {daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
+              <View style={{ marginTop: 8, padding: 8, backgroundColor: "#EFF6FF", borderRadius: 6, borderWidth: 1, borderColor: "#BFDBFE" }}>
+                <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 Nota del Dottore per questa giornata:</Text>
+                <Text style={[s.txt, { fontSize: 12, color: "#1E40AF", marginTop: 2 }]}>
+                  {daily.curAthleteDay.nota_giorno}
+                </Text>
+              </View>
+            ) : null}
           </View>
         )}
 
@@ -2548,7 +2586,7 @@ export function ProfileTab({
             }}
           >
             <Text style={{ fontSize: 13, fontWeight: "bold", color: "#334155" }}>
-              🎓 Rivedi il Tour Guidato dell’App
+              🎓 {lang === "fr" ? "Revoir la Visite Guidée de l’App" : lang === "en" ? "Replay Guided App Tour" : "Rivedi il Tour Guidato dell’App"}
             </Text>
           </TouchableOpacity>
         </View>
