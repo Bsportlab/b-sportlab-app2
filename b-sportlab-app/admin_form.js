@@ -62,6 +62,7 @@ export default function AdminForm({
   // Stato per la duplicazione mirata dei giorni Atleta
   const [dupSourceIdx, setDupSourceIdx] = useState(null);
   const [dupFeedback, setDupFeedback] = useState('');
+  const [openMealCustomDayIdx, setOpenMealCustomDayIdx] = useState(null);
 
   // Stato per la generazione guidata del microciclo Atleta (data nel formato GG/MM/AAAA)
   const [athStartDate, setAthStartDate] = useState(
@@ -677,6 +678,79 @@ export default function AdminForm({
     updPianoRoot('giorni_atleta', list);
   };
 
+  // Aggiornamento kJ con ricalcolo automatico dei grammi di carboidrati/macro
+  const handleUpdAthleteKj = (idx, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+
+    const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
+    const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
+    const kjVal = safeNum(val) || 0;
+    const totKcalEst = Math.round((b * c) + kjVal);
+
+    // Mantiene le proteine e grassi impostati o usa i coefficienti dell'atleta
+    const curP = safeNum(list[idx].target_macro?.p) || Math.round(startWeight * 1.8);
+    const curF = safeNum(list[idx].target_macro?.f) || Math.round(startWeight * 0.9);
+    const kcalFromPF = (curP * 4) + (curF * 9);
+    // L'aumento calorico da spesa kJ viene convertito in carboidrati (4 kcal/g)
+    const calcC = Math.max(100, Math.round((totKcalEst - kcalFromPF) / 4));
+
+    list[idx] = {
+      ...list[idx],
+      kj: val,
+      target_macro: {
+        ...(list[idx].target_macro || {}),
+        p: String(curP),
+        f: String(curF),
+        c: String(calcC),
+      },
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Tasto per azzerare Intra e Post Workout
+  const handleResetPeriWorkout = (idx) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = {
+      ...list[idx],
+      intra: { ore: '0', gh_carbo: '0', nome: '' },
+      recovery: { p: '0', c: '0', f: '0', nome: '' },
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Aggiornamento macro custom di un singolo pasto per la giornata selezionata
+  const handleUpdAthleteCustomMeal = (dayIdx, mealName, macroField, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    const existingPasti = list[dayIdx].pasti_custom || {};
+    const existingMeal = existingPasti[mealName] || {};
+
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: {
+        ...existingPasti,
+        [mealName]: {
+          ...existingMeal,
+          [macroField]: val,
+        },
+      },
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Reset dei macro custom di tutti i pasti della giornata selezionata
+  const handleResetAthleteCustomMeals = (dayIdx) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: {},
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
   // Copia i parametri dal giorno sorgente al giorno destinazione MANTENENDO nome e data del giorno destinazione
   const handleCopyParamsToDay = (srcIdx, destIdx) => {
     const list = [...(cur.piano_dati?.giorni_atleta || [])];
@@ -686,7 +760,7 @@ export default function AdminForm({
 
     confirmAction({
       title: 'Conferma Duplicazione Giornata',
-      message: `Vuoi copiare i parametri energetici e peri-workout di "${src.nome}" nel giorno "${dest.nome}" (${dest.data})?\n\nIl nome e la data di "${dest.nome}" non cambieranno, ma i valori attuali verranno sovrascritti.`,
+      message: `Vuoi copiare i parametri energetici, peri-workout e note di "${src.nome}" nel giorno "${dest.nome}" (${dest.data})?\n\nIl nome e la data di "${dest.nome}" non cambieranno, ma i valori attuali verranno sovrascritti.`,
       confirmText: 'Duplica',
       cancelText: 'Annulla',
       isDestructive: false,
@@ -697,6 +771,9 @@ export default function AdminForm({
           intra: JSON.parse(JSON.stringify(src.intra || {})),
           recovery: JSON.parse(JSON.stringify(src.recovery || {})),
           target_macro: JSON.parse(JSON.stringify(src.target_macro || {})),
+          nota_giorno: src.nota_giorno || '',
+          mostra_nota_giorno: src.mostra_nota_giorno !== undefined ? src.mostra_nota_giorno : true,
+          pasti_custom: JSON.parse(JSON.stringify(src.pasti_custom || {})),
           note: src.note || '',
         };
         updPianoRoot('giorni_atleta', list);
@@ -728,6 +805,9 @@ export default function AdminForm({
             intra: JSON.parse(JSON.stringify(src.intra || {})),
             recovery: JSON.parse(JSON.stringify(src.recovery || {})),
             target_macro: JSON.parse(JSON.stringify(src.target_macro || {})),
+            nota_giorno: src.nota_giorno || '',
+            mostra_nota_giorno: src.mostra_nota_giorno !== undefined ? src.mostra_nota_giorno : true,
+            pasti_custom: JSON.parse(JSON.stringify(src.pasti_custom || {})),
             note: src.note || '',
           };
         });
@@ -1766,7 +1846,7 @@ export default function AdminForm({
                             style={s.inp}
                             keyboardType="numeric"
                             value={String(g.kj ?? 0)}
-                            onChangeText={(v) => handleUpdAthleteDay(idx, 'kj', v)}
+                            onChangeText={(v) => handleUpdAthleteKj(idx, v)}
                           />
                         </View>
                         <View style={s.col}>
@@ -1774,8 +1854,33 @@ export default function AdminForm({
                           <Text style={[s.bold, { fontSize: 15, color: '#0F172A', marginTop: 8 }]}>
                             ~{totKcalEst} kcal
                           </Text>
+                          <Text style={{ fontSize: 10, color: '#16A34A', fontWeight: 'bold' }}>
+                            ⚡ Macro ricalcolati in automatico su kJ
+                          </Text>
                         </View>
                       </View>
+                    </View>
+
+                    {/* Intestazione Peri-Workout con Tasto Azzeramento Rapido */}
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 2 }}>
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                        ⚡ Strategia Peri-Workout:
+                      </Text>
+                      <TouchableOpacity
+                        style={{
+                          backgroundColor: '#FEF2F2',
+                          borderColor: '#FCA5A5',
+                          borderWidth: 1,
+                          borderRadius: 6,
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                        }}
+                        onPress={() => handleResetPeriWorkout(idx)}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626' }}>
+                          🔄 Azzera Intra & Post
+                        </Text>
+                      </TouchableOpacity>
                     </View>
 
                     {/* 2. Intra-Workout (nella borraccia) */}
@@ -1937,6 +2042,138 @@ export default function AdminForm({
                           Fabbisogno Stimato con kJ: ~{totKcalEst} kcal
                         </Text>
                       </View>
+
+                      {/* 5. Tendina / Dropdown Macro per Singolo Pasto */}
+                      <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 8, overflow: 'hidden' }}>
+                        <TouchableOpacity
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: 10,
+                            backgroundColor: openMealCustomDayIdx === idx ? '#F1F5F9' : '#FFFFFF',
+                          }}
+                          onPress={() => setOpenMealCustomDayIdx(openMealCustomDayIdx === idx ? null : idx)}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                              🍽️ Personalizza Macro per Pasto (Opzionale)
+                            </Text>
+                            {Object.keys(g.pasti_custom || {}).some((k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f) ? (
+                              <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>Attivo</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#64748B' }}>
+                            {openMealCustomDayIdx === idx ? '▲ Chiudi' : '▼ Apri'}
+                          </Text>
+                        </TouchableOpacity>
+
+                        {openMealCustomDayIdx === idx ? (
+                          <View style={{ padding: 10, borderTopWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
+                            <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 8 }}>
+                              Se desideri, puoi impostare i grammi esatti di Carboidrati, Proteine e Grassi per ciascun pasto di questo giorno. Lasciando vuoto, l’app calcola la ripartizione ideale in automatico.
+                            </Text>
+
+                            {M.MEALS.map((meal) => {
+                              const customMeal = g.pasti_custom?.[meal] || {};
+                              const mP = customMeal.p ?? '';
+                              const mC = customMeal.c ?? '';
+                              const mF = customMeal.f ?? '';
+                              const mealKcal = (safeNum(mP) * 4) + (safeNum(mC) * 4) + (safeNum(mF) * 9);
+
+                              return (
+                                <View key={meal} style={{ marginBottom: 8, padding: 8, backgroundColor: '#FFFFFF', borderRadius: 6, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>{meal}</Text>
+                                    {mealKcal > 0 ? (
+                                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>~{mealKcal} kcal</Text>
+                                    ) : (
+                                      <Text style={{ fontSize: 10, color: '#94A3B8' }}>Ripartizione automatica</Text>
+                                    )}
+                                  </View>
+                                  <View style={s.row}>
+                                    <View style={s.col}>
+                                      <Text style={[s.lbl, { fontSize: 10 }]}>Carbo C (g):</Text>
+                                      <TextInput
+                                        style={[s.inp, { paddingVertical: 4, fontSize: 12 }]}
+                                        keyboardType="numeric"
+                                        placeholder="Auto"
+                                        value={String(mC)}
+                                        onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'c', v)}
+                                      />
+                                    </View>
+                                    <View style={s.col}>
+                                      <Text style={[s.lbl, { fontSize: 10 }]}>Prot P (g):</Text>
+                                      <TextInput
+                                        style={[s.inp, { paddingVertical: 4, fontSize: 12 }]}
+                                        keyboardType="numeric"
+                                        placeholder="Auto"
+                                        value={String(mP)}
+                                        onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'p', v)}
+                                      />
+                                    </View>
+                                    <View style={s.col}>
+                                      <Text style={[s.lbl, { fontSize: 10 }]}>Grassi L (g):</Text>
+                                      <TextInput
+                                        style={[s.inp, { paddingVertical: 4, fontSize: 12 }]}
+                                        keyboardType="numeric"
+                                        placeholder="Auto"
+                                        value={String(mF)}
+                                        onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'f', v)}
+                                      />
+                                    </View>
+                                  </View>
+                                </View>
+                              );
+                            })}
+
+                            <TouchableOpacity
+                              style={{ alignSelf: 'flex-end', marginTop: 4, paddingVertical: 4, paddingHorizontal: 8 }}
+                              onPress={() => handleResetAthleteCustomMeals(idx)}
+                            >
+                              <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: 'bold' }}>
+                                🔄 Ripristina ripartizione automatica per tutti i pasti
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        ) : null}
+                      </View>
+
+                      {/* 6. Nota Giornaliera al Paziente (Specifica per questo giorno) */}
+                      <View style={{ backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 8, padding: 10, marginTop: 8 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0369A1' }}>
+                            📝 Nota al Paziente per {g.nome}:
+                          </Text>
+                          <TouchableOpacity
+                            style={{
+                              backgroundColor: g.mostra_nota_giorno !== false ? '#E0F2FE' : '#F1F5F9',
+                              borderColor: g.mostra_nota_giorno !== false ? '#38BDF8' : '#CBD5E1',
+                              borderWidth: 1,
+                              borderRadius: 6,
+                              paddingHorizontal: 8,
+                              paddingVertical: 3,
+                            }}
+                            onPress={() => handleUpdAthleteDay(idx, 'mostra_nota_giorno', !(g.mostra_nota_giorno !== false))}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: g.mostra_nota_giorno !== false ? '#0284C7' : '#64748B' }}>
+                              {g.mostra_nota_giorno !== false ? '👁️ Visibile al paziente' : '🙈 Nascosta'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                        <TextInput
+                          style={[s.tInp, { minHeight: 46, backgroundColor: '#FFFFFF', fontSize: 12 }]}
+                          placeholder="Indicazioni specifiche per questo giorno (es. borraccia con 45g carbo in palestra, riso a pranzo, ecc.)..."
+                          multiline
+                          value={g.nota_giorno || ''}
+                          onChangeText={(v) => handleUpdAthleteDay(idx, 'nota_giorno', v)}
+                        />
+                        <Text style={{ fontSize: 10, color: '#0284C7', marginTop: 3 }}>
+                          💡 Questa nota è specifica per {g.nome}. La Nota Generale del dottore resterà comunque visibile su tutte le giornate.
+                        </Text>
+                      </View>
                     </View>
                   </View>
                 );
@@ -2096,32 +2333,39 @@ export default function AdminForm({
               ))}
             </View>
           )}
-          <View style={s.row}>
-            <View style={{ flex: 1 }}>
-              <TextInput
-                style={s.tInp}
-                placeholder="Dose (es. 5g, 2 cps)"
-                value={newIntDose}
-                onChangeText={setNewIntDose}
-              />
-            </View>
-            <View style={{ flex: 1, marginLeft: 8 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-                {M.MOMENTI_INTEGRATORI.slice(0, 4).map((m) => {
-                  const mId = Array.isArray(m) ? m[0] : m.id;
-                  const mLabel = Array.isArray(m) ? m[1] : m.label;
-                  const sel = newIntMomento === mId;
-                  return (
-                    <TouchableOpacity
-                      key={mId}
-                      style={[s.chip, sel && s.chipAct, { paddingVertical: 4, paddingHorizontal: 6 }]}
-                      onPress={() => setNewIntMomento(mId)}
-                    >
-                      <Text style={[s.cTxt, sel && s.cTxtAct, { fontSize: 10 }]}>{mLabel.split(' ')[0]}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+          <View style={{ marginTop: 6 }}>
+            <TextInput
+              style={s.tInp}
+              placeholder="Dose (es. 5g, 2 cps)"
+              value={newIntDose}
+              onChangeText={setNewIntDose}
+            />
+          </View>
+
+          <View style={{ marginTop: 6, marginBottom: 6 }}>
+            <Text style={[s.lbl, { marginBottom: 4, fontSize: 11 }]}>Momento di assunzione:</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {M.MOMENTI_INTEGRATORI.map((m) => {
+                const mId = Array.isArray(m) ? m[0] : m.id;
+                const mLabel = Array.isArray(m) ? m[1] : m.label;
+                const sel = newIntMomento === mId;
+                return (
+                  <TouchableOpacity
+                    key={mId}
+                    style={[
+                      s.chip,
+                      sel && s.chipAct,
+                      { paddingVertical: 5, paddingHorizontal: 8 },
+                      (mId === 'dopo_allenamento' || mId === 'post_wo') && !sel && { backgroundColor: '#F0FDF4', borderColor: '#86EFAC' },
+                    ]}
+                    onPress={() => setNewIntMomento(mId)}
+                  >
+                    <Text style={[s.cTxt, sel && s.cTxtAct, { fontSize: 11, fontWeight: sel ? 'bold' : '600' }]}>
+                      {mLabel}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
 
