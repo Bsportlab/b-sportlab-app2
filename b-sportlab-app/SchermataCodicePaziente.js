@@ -219,6 +219,7 @@ export default function SchermataCodicePaziente({
       <View style={styles.formSection}>
         <Text style={styles.label}>{txt.codeLabel}</Text>
         <TextInput
+          nativeID="codice-paziente"
           value={codice}
           onChangeText={handleCodeChange}
           onSubmitEditing={handleEnter}
@@ -288,6 +289,7 @@ export default function SchermataCodicePaziente({
           {showDoctor ? (
             <View style={styles.doctorSection}>
               <TextInput
+                nativeID="doctor-email"
                 value={docEmail}
                 onChangeText={(v) => { setDocEmail(v); setDocError(''); }}
                 placeholder={txt.doctorEmailPh}
@@ -298,6 +300,7 @@ export default function SchermataCodicePaziente({
                 style={styles.doctorInput}
               />
               <TextInput
+                nativeID="doctor-password"
                 value={docPass}
                 onChangeText={(v) => { setDocPass(v); setDocError(''); }}
                 placeholder={txt.doctorPassPh}
