@@ -63,6 +63,7 @@ export default function AdminForm({
   const [dupSourceIdx, setDupSourceIdx] = useState(null);
   const [dupFeedback, setDupFeedback] = useState('');
   const [openMealCustomDayIdx, setOpenMealCustomDayIdx] = useState(null);
+  const [selectedFoodDiaryDate, setSelectedFoodDiaryDate] = useState(null);
 
   // Stato per la generazione guidata del microciclo Atleta (data nel formato GG/MM/AAAA)
   const [athStartDate, setAthStartDate] = useState(
@@ -1756,6 +1757,36 @@ export default function AdminForm({
         {/* ─── CASO 3: ATLETA / PERFORMANCE ─────────────────────────────── */}
         {metodo === 'ATLETA' ? (
           <View style={{ marginTop: 4 }}>
+            <TouchableOpacity
+              onPress={() => updPianoRoot('allow_custom_intra_diario', !Boolean(cur.piano_dati?.allow_custom_intra_diario))}
+              activeOpacity={0.8}
+              style={{
+                marginBottom: 10,
+                padding: 10,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: cur.piano_dati?.allow_custom_intra_diario ? '#F59E0B' : '#E2E8F0',
+                backgroundColor: cur.piano_dati?.allow_custom_intra_diario ? '#FFFBEB' : '#F8FAFC',
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: cur.piano_dati?.allow_custom_intra_diario ? '#92400E' : '#334155' }}>
+                  🚴 Carbo Intra-Workout modificabili nel Diario Libero
+                </Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                  Permette a questo atleta di modificare i grammi di carboidrati in bici nella giornata in corso.
+                </Text>
+              </View>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: cur.piano_dati?.allow_custom_intra_diario ? '#D97706' : '#CBD5E1' }}>
+                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#FFF' }}>
+                  {cur.piano_dati?.allow_custom_intra_diario ? '✅ ABILITATO' : '🔒 DISABILITATO'}
+                </Text>
+              </View>
+            </TouchableOpacity>
             <View style={{ marginTop: 8 }}>
               <Text style={[s.bold, { color: LIME_TEXT }]}>📅 Creazione Microciclo a Date Reali:</Text>
               <View style={s.row}>
@@ -2982,6 +3013,184 @@ export default function AdminForm({
           </Text>
         )}
       </View>
+
+      {/* ─── 7. DIARIO ALIMENTARE & ALIMENTI PERSONALI DEL PAZIENTE ──────── */}
+      {(() => {
+        const diaryMap = cur.diario_alimentare && typeof cur.diario_alimentare === 'object' ? cur.diario_alimentare : {};
+        const foodDiaryDates = Object.keys(diaryMap).sort().reverse();
+        const activeDiaryDate = (selectedFoodDiaryDate && diaryMap[selectedFoodDiaryDate]) ? selectedFoodDiaryDate : (foodDiaryDates[0] || null);
+        const dayLog = activeDiaryDate ? diaryMap[activeDiaryDate] : null;
+        const personalFoods = Array.isArray(cur.alimenti_personali) ? cur.alimenti_personali : [];
+
+        let consKcal = 0, consC = 0, consP = 0, consF = 0;
+        const mealsOrder = ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
+        if (dayLog) {
+          Object.values(dayLog.diaryEntries || {}).forEach((arr) => {
+            (arr || []).forEach((e) => {
+              consKcal += Number(e?.kcal || 0);
+              consC += Number(e?.c || 0);
+              consP += Number(e?.p || 0);
+              consF += Number(e?.f || 0);
+            });
+          });
+          Object.values(dayLog.consumedPlateItems || {}).forEach((it) => {
+            if (it) {
+              consKcal += Number(it.kcal || 0);
+              consC += Number(it.c || 0);
+              consP += Number(it.p || 0);
+              consF += Number(it.f || 0);
+            }
+          });
+          const baseIntra = Number(dayLog.target?.baseIntraC || 0);
+          const customIntra = (dayLog.customIntraC !== undefined && dayLog.customIntraC !== null && dayLog.customIntraC !== '')
+            ? (parseFloat(String(dayLog.customIntraC).replace(',', '.')) || 0)
+            : baseIntra;
+          if (dayLog.periConsumed?.intra && customIntra > 0) {
+            consC += customIntra;
+            consKcal += customIntra * 4;
+          }
+          if (dayLog.periConsumed?.post) {
+            const pC = Number(dayLog.target?.postC || 0);
+            const pP = Number(dayLog.target?.postP || 0);
+            const pF = Number(dayLog.target?.postF || 0);
+            consC += pC;
+            consP += pP;
+            consF += pF;
+            consKcal += (pC * 4) + (pP * 4) + (pF * 9);
+          }
+        }
+
+        const baseIntraTarget = Number(dayLog?.target?.baseIntraC || 0);
+        const effIntraVal = (dayLog?.customIntraC !== undefined && dayLog?.customIntraC !== null && dayLog?.customIntraC !== '')
+          ? Math.round(parseFloat(String(dayLog.customIntraC).replace(',', '.')) || 0)
+          : baseIntraTarget;
+
+        return (
+          <View style={s.card}>
+            <Text style={s.sec}>7. Diario Alimentare Cloud ({foodDiaryDates.length} giorni)</Text>
+            {foodDiaryDates.length > 0 && dayLog ? (
+              <View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                  {foodDiaryDates.slice(0, 14).map((dKey) => {
+                    const active = dKey === activeDiaryDate;
+                    return (
+                      <TouchableOpacity
+                        key={dKey}
+                        onPress={() => setSelectedFoodDiaryDate(dKey)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: active ? '#4D7C0F' : '#CBD5E1',
+                          backgroundColor: active ? '#ECFCCB' : '#F8FAFC',
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: active ? '#3F6212' : '#475569' }}>{dKey}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Riepilogo Consumato vs Target (ordine C -> P -> G) */}
+                <View style={{ backgroundColor: '#0F172A', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#A3E635' }}>
+                      📅 {activeDiaryDate} • {dayLog.dietMode || 'DIARIO'}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#CBD5E1', fontWeight: 'bold' }}>
+                      {Math.round(consKcal)} / {Math.round(dayLog.target?.kcal || 0)} kcal
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
+                      <Text style={{ fontSize: 10, color: '#FBBF24', fontWeight: 'bold' }}>CARBO</Text>
+                      <Text style={{ fontSize: 12, color: '#FFF', fontWeight: 'bold' }}>
+                        {Math.round(consC)}g / {Math.round(dayLog.target?.c || 0)}g
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
+                      <Text style={{ fontSize: 10, color: '#60A5FA', fontWeight: 'bold' }}>PROTEINE</Text>
+                      <Text style={{ fontSize: 12, color: '#FFF', fontWeight: 'bold' }}>
+                        {Math.round(consP)}g / {Math.round(dayLog.target?.p || 0)}g
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
+                      <Text style={{ fontSize: 10, color: '#34D399', fontWeight: 'bold' }}>GRASSI</Text>
+                      <Text style={{ fontSize: 12, color: '#FFF', fontWeight: 'bold' }}>
+                        {Math.round(consF)}g / {Math.round(dayLog.target?.f || 0)}g
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Peri-Workout del giorno */}
+                {(baseIntraTarget > 0 || dayLog.customIntraC !== null || dayLog.periConsumed?.intra || dayLog.periConsumed?.post) ? (
+                  <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 8, padding: 8, marginBottom: 10, gap: 4 }}>
+                    <Text style={{ fontSize: 11.5, color: '#92400E', fontWeight: '600' }}>
+                      {dayLog.periConsumed?.intra ? '☑️' : '⚪'} 🚴 Intra-Workout: {effIntraVal}g C {dayLog.customIntraC !== null && effIntraVal !== baseIntraTarget ? `(piano: ${baseIntraTarget}g)` : ''}
+                    </Text>
+                    {(dayLog.target?.postC > 0 || dayLog.target?.postP > 0 || dayLog.periConsumed?.post) ? (
+                      <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: '600' }}>
+                        {dayLog.periConsumed?.post ? '☑️' : '⚪'} 🥤 Post-Workout: {dayLog.target?.postC || 0}C • {dayLog.target?.postP || 0}P • {dayLog.target?.postF || 0}G
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {/* Dettaglio pasti compilati */}
+                {mealsOrder.map((mealKey) => {
+                  const entries = dayLog.diaryEntries?.[mealKey] || [];
+                  const plateItems = Object.values(dayLog.consumedPlateItems || {}).filter((x) => x && x.meal === mealKey);
+                  if (entries.length === 0 && plateItems.length === 0) return null;
+                  return (
+                    <View key={mealKey} style={{ marginBottom: 8, padding: 8, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A', marginBottom: 4 }}>🍽️ {mealKey}</Text>
+                      {plateItems.map((it, i) => (
+                        <Text key={`pl_${i}`} style={{ fontSize: 11, color: '#166534', marginBottom: 2 }}>
+                          • ☑️ {it.nome} ({it.gCrudo}g crudo) — {it.kcal} kcal | C {it.c}g • P {it.p}g • G {it.f}g
+                        </Text>
+                      ))}
+                      {entries.map((en, i) => (
+                        <Text key={`en_${i}`} style={{ fontSize: 11, color: '#334155', marginBottom: 2 }}>
+                          • {en.nome} ({en.grams}g {en.isCooked ? 'cotto' : 'crudo'}) — {en.kcal} kcal | C {en.c}g • P {en.p}g • G {en.f}g
+                        </Text>
+                      ))}
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <Text style={[s.txt, { fontStyle: 'italic', color: '#94A3B8' }]}>
+                Nessuna giornata registrata nel Diario Alimentare Cloud.
+              </Text>
+            )}
+
+            {/* Alimenti Personali creati dal paziente */}
+            <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 6 }}>
+                ⭐ Alimenti Personali del Paziente ({personalFoods.length})
+              </Text>
+              {personalFoods.length > 0 ? (
+                <View style={{ gap: 4 }}>
+                  {personalFoods.map((pf, idx) => (
+                    <View key={pf.id || idx} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, borderBottomWidth: 1, borderColor: '#F1F5F9' }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#0F172A', flex: 1, marginRight: 8 }}>{pf.nome}</Text>
+                      <Text style={{ fontSize: 11, color: '#475569' }}>
+                        100g: {pf.kcal} kcal | C {pf.c}g • P {pf.p}g • G {pf.f}g
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={{ fontSize: 11.5, fontStyle: 'italic', color: '#94A3B8' }}>
+                  Nessun alimento personale aggiunto dal paziente.
+                </Text>
+              )}
+            </View>
+          </View>
+        );
+      })()}
 
       {/* ─── SALVATAGGIO & ELIMINAZIONE ─────────────────────────────────── */}
       <TouchableOpacity
