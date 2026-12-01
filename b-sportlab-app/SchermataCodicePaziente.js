@@ -185,6 +185,172 @@ export default function SchermataCodicePaziente({
 
   const shownError = localError || errorMessage;
 
+  const contentInner = (
+    <View style={styles.container}>
+      {headerSlot}
+
+      <View style={styles.brandHeader}>
+        {logoSource ? (
+          <Image
+            source={logoSource}
+            style={styles.logoImage}
+            resizeMode="contain"
+          />
+        ) : logoUri ? (
+          <Image
+            source={{ uri: logoUri }}
+            style={styles.logoImage}
+            resizeMode="contain"
+          />
+        ) : (
+          <View style={styles.logoFrame}>
+            <Text style={styles.logoBig}>B-</Text>
+            <Text style={styles.logoSub}>SportLab</Text>
+          </View>
+        )}
+        <Text style={styles.subtitle}>{txt.subtitle}</Text>
+      </View>
+
+      {/* ─── Sezione Paziente ─── */}
+      <View style={styles.formSection}>
+        <Text style={styles.label}>{txt.codeLabel}</Text>
+        <TextInput
+          value={codice}
+          onChangeText={handleCodeChange}
+          onSubmitEditing={handleEnter}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+          returnKeyType="go"
+          style={[
+            styles.input,
+            shownError ? styles.inputError : codice ? styles.inputActive : null,
+          ]}
+        />
+
+        {shownError ? <Text style={styles.errorText}>{shownError}</Text> : null}
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handleEnter}
+          style={styles.primaryBtn}
+        >
+          <Text style={styles.primaryBtnText}>{txt.enterBtn}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.divider} />
+
+      {/* ─── Sezione WhatsApp ─── */}
+      <View style={styles.contactSection}>
+        <Text style={styles.contactTitle}>{txt.contactTitle}</Text>
+        <Text style={styles.contactHint}>{txt.contactHint}</Text>
+
+        <TextInput
+          value={displayedWaMessage}
+          onChangeText={handleWaChange}
+          placeholder={txt.waPlaceholder}
+          placeholderTextColor="#64748B"
+          multiline
+          numberOfLines={3}
+          textAlignVertical="top"
+          style={styles.waTextarea}
+        />
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handleOpenWhatsApp}
+          style={styles.waBtn}
+        >
+          <Text style={styles.waBtnText}>{txt.waBtn}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* ─── Sezione Login Dottore ─── */}
+      {onDoctorLogin ? (
+        <>
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            onPress={() => { setShowDoctor(!showDoctor); setDocError(''); }}
+            style={styles.doctorToggleBtn}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.doctorToggleText}>
+              {showDoctor ? '▾' : '▸'} {txt.doctorToggle}
+            </Text>
+          </TouchableOpacity>
+
+          {showDoctor ? (
+            <View style={styles.doctorSection}>
+              <TextInput
+                value={docEmail}
+                onChangeText={(v) => { setDocEmail(v); setDocError(''); }}
+                placeholder={txt.doctorEmailPh}
+                placeholderTextColor="#64748B"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                autoCorrect={false}
+                style={styles.doctorInput}
+              />
+              <TextInput
+                value={docPass}
+                onChangeText={(v) => { setDocPass(v); setDocError(''); }}
+                placeholder={txt.doctorPassPh}
+                placeholderTextColor="#64748B"
+                secureTextEntry
+                onSubmitEditing={handleDoctorSubmit}
+                returnKeyType="go"
+                style={styles.doctorInput}
+              />
+
+              {docError ? <Text style={styles.errorText}>{docError}</Text> : null}
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={handleDoctorSubmit}
+                style={styles.doctorBtn}
+                disabled={docLoading}
+              >
+                <Text style={styles.doctorBtnText}>
+                  {docLoading ? txt.doctorLoading : txt.doctorLoginBtn}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Copyright notice */}
+      <View style={{ marginTop: 32, alignItems: 'center' }}>
+        <Text style={{ fontSize: 11, color: '#52525B', textAlign: 'center' }}>
+          © 2026 B-sportlab di Federico Baldassarre
+        </Text>
+        <Text style={{ fontSize: 10, color: '#3F3F46', textAlign: 'center', marginTop: 2 }}>
+          Tutti i diritti riservati • Biologo Nutrizionista Sportivo
+        </Text>
+      </View>
+    </View>
+  );
+
+  if (Platform.OS === 'web') {
+    return (
+      <View
+        style={[
+          styles.screen,
+          {
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            WebkitOverflowScrolling: 'touch',
+            overscrollBehavior: 'none',
+          },
+        ]}
+      >
+        <View style={styles.scrollContent}>{contentInner}</View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.screen}>
       <ScrollView
@@ -192,150 +358,7 @@ export default function SchermataCodicePaziente({
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.container}>
-          {headerSlot}
-
-          <View style={styles.brandHeader}>
-            {logoSource ? (
-              <Image
-                source={logoSource}
-                style={styles.logoImage}
-                resizeMode="contain"
-              />
-            ) : logoUri ? (
-              <Image
-                source={{ uri: logoUri }}
-                style={styles.logoImage}
-                resizeMode="contain"
-              />
-            ) : (
-              <View style={styles.logoFrame}>
-                <Text style={styles.logoBig}>B-</Text>
-                <Text style={styles.logoSub}>SportLab</Text>
-              </View>
-            )}
-            <Text style={styles.subtitle}>{txt.subtitle}</Text>
-          </View>
-
-          {/* ─── Sezione Paziente ─── */}
-          <View style={styles.formSection}>
-            <Text style={styles.label}>{txt.codeLabel}</Text>
-            <TextInput
-              value={codice}
-              onChangeText={handleCodeChange}
-              onSubmitEditing={handleEnter}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="go"
-              style={[
-                styles.input,
-                shownError ? styles.inputError : codice ? styles.inputActive : null,
-              ]}
-            />
-
-            {shownError ? <Text style={styles.errorText}>{shownError}</Text> : null}
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleEnter}
-              style={styles.primaryBtn}
-            >
-              <Text style={styles.primaryBtnText}>{txt.enterBtn}</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* ─── Sezione WhatsApp ─── */}
-          <View style={styles.contactSection}>
-            <Text style={styles.contactTitle}>{txt.contactTitle}</Text>
-            <Text style={styles.contactHint}>{txt.contactHint}</Text>
-
-            <TextInput
-              value={displayedWaMessage}
-              onChangeText={handleWaChange}
-              placeholder={txt.waPlaceholder}
-              placeholderTextColor="#64748B"
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-              style={styles.waTextarea}
-            />
-
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleOpenWhatsApp}
-              style={styles.waBtn}
-            >
-              <Text style={styles.waBtnText}>{txt.waBtn}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* ─── Sezione Login Dottore ─── */}
-          {onDoctorLogin ? (
-            <>
-              <View style={styles.divider} />
-
-              <TouchableOpacity
-                onPress={() => { setShowDoctor(!showDoctor); setDocError(''); }}
-                style={styles.doctorToggleBtn}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.doctorToggleText}>
-                  {showDoctor ? '▾' : '▸'} {txt.doctorToggle}
-                </Text>
-              </TouchableOpacity>
-
-              {showDoctor ? (
-                <View style={styles.doctorSection}>
-                  <TextInput
-                    value={docEmail}
-                    onChangeText={(v) => { setDocEmail(v); setDocError(''); }}
-                    placeholder={txt.doctorEmailPh}
-                    placeholderTextColor="#64748B"
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    autoCorrect={false}
-                    style={styles.doctorInput}
-                  />
-                  <TextInput
-                    value={docPass}
-                    onChangeText={(v) => { setDocPass(v); setDocError(''); }}
-                    placeholder={txt.doctorPassPh}
-                    placeholderTextColor="#64748B"
-                    secureTextEntry
-                    onSubmitEditing={handleDoctorSubmit}
-                    returnKeyType="go"
-                    style={styles.doctorInput}
-                  />
-
-                  {docError ? <Text style={styles.errorText}>{docError}</Text> : null}
-
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={handleDoctorSubmit}
-                    style={styles.doctorBtn}
-                    disabled={docLoading}
-                  >
-                    <Text style={styles.doctorBtnText}>
-                      {docLoading ? txt.doctorLoading : txt.doctorLoginBtn}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-            </>
-          ) : null}
-
-          {/* Copyright notice */}
-          <View style={{ marginTop: 32, alignItems: 'center' }}>
-            <Text style={{ fontSize: 11, color: '#52525B', textAlign: 'center' }}>
-              © 2026 B-sportlab di Federico Baldassarre
-            </Text>
-            <Text style={{ fontSize: 10, color: '#3F3F46', textAlign: 'center', marginTop: 2 }}>
-              Tutti i diritti riservati • Biologo Nutrizionista Sportivo
-            </Text>
-          </View>
-        </View>
+        {contentInner}
       </ScrollView>
     </View>
   );
