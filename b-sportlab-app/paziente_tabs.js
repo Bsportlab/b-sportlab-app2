@@ -2806,7 +2806,7 @@ export function ComponiPiattoView({
             ) : (
               <View style={{ marginTop: 1 }}>
                 <Text style={{ fontSize: 10.5, color: '#475569', fontWeight: '600' }}>
-                  {item.isCappedFluid ? '🥛 Max 1 tazza (250ml) • ' : '⚖️ '}{effMacros.c}g C • {effMacros.p}g P • {effMacros.f}g G
+                  {item.isCappedFluid ? '🥛 Max 1 tazza (250ml) • ' : item.isCappedTopping ? '🍯 Porzione topping • ' : '⚖️ '}{effMacros.c}g C • {effMacros.p}g P • {effMacros.f}g G
                 </Text>
                 {item.cat === 'P' && effMacros.f >= 4 ? (
                   <Text style={{ fontSize: 10, color: '#B45309', fontWeight: '600', marginTop: 1 }}>
@@ -2948,6 +2948,12 @@ export function ComponiPiattoView({
                   <View style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 7, marginBottom: 6 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534' }}>
                       ✅ Quota carboidrati già coperta dagli altri alimenti selezionati (~{carbFromOthers}g C su {baseCarbTarget}g)!
+                    </Text>
+                  </View>
+                ) : solved?.needsMoreCarboWithChecked ? (
+                  <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FCD34D', borderRadius: 8, padding: 7, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11, color: '#92400E', fontWeight: '600' }}>
+                      🍯 Il topping/carbo selezionato apporta ~{solved.crossContribs.cFromCheckedCarbo}g C (su {solved.crossContribs.baseRemC}g richiesti): puoi abbinare una seconda fonte di carboidrati (dosi già scalate ai ~{solved.remaining.c}g C residui).
                     </Text>
                   </View>
                 ) : carbFromOthers >= 3 ? (
@@ -3162,6 +3168,8 @@ export function DiarioLiberoView({
   onAddEntry,
   onRemoveEntry,
   consumedPlateItems = {},
+  periConsumed: controlledPeriConsumed,
+  onTogglePeri,
   weekPlan = {},
   shopDay = 'Lun',
   flt = [],
@@ -3174,8 +3182,19 @@ export function DiarioLiberoView({
   const [selectedFood, setSelectedFood] = useState(null);
   const [gramsInput, setGramsInput] = useState('100');
   const [isCookedChoice, setIsCookedChoice] = useState(false);
-  const [intraConsumed, setIntraConsumed] = useState(false);
-  const [postConsumed, setPostConsumed] = useState(false);
+  const [localIntraConsumed, setLocalIntraConsumed] = useState(false);
+  const [localPostConsumed, setLocalPostConsumed] = useState(false);
+
+  const intraConsumed = controlledPeriConsumed ? Boolean(controlledPeriConsumed.intra) : localIntraConsumed;
+  const postConsumed = controlledPeriConsumed ? Boolean(controlledPeriConsumed.post) : localPostConsumed;
+  const setIntraConsumed = (val) => {
+    if (onTogglePeri) onTogglePeri('intra', val);
+    else setLocalIntraConsumed(val);
+  };
+  const setPostConsumed = (val) => {
+    if (onTogglePeri) onTogglePeri('post', val);
+    else setLocalPostConsumed(val);
+  };
 
   const intraC = daily?.hasWorkout ? (daily?.intraC || 0) : 0;
   const intraP = daily?.hasWorkout ? (daily?.intraP || 0) : 0;
