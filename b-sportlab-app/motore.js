@@ -1188,6 +1188,7 @@ const BKF_CARB_IDS = new Set([
   'pane_bauletto_integrale', 'pane_integrale', 'pane_segale', 'gallette_riso', 'gallette_mais', 'gallette_farro',
   'muesli_frutta', 'muesli_cioccolato', 'frosties_cornflakes', 'rice_crispies_choco', 'barchette_cioccolato',
   'granola_avena', 'corn_flakes',
+  'miele', 'sciroppo_agave', 'sciroppo_acero', 'composta_frutta_100', 'marmellata_classica',
 ]);
 
 const BKF_PROT_IDS = new Set([
@@ -1208,6 +1209,7 @@ const SNACK_CARB_IDS = new Set([
   'gallette_riso', 'gallette_mais', 'gallette_farro', 'fette_biscottate', 'fette_biscottate_int',
   'pane_bauletto_integrale', 'pane_segale', 'pane_integrale', 'crackers_integrali',
   'avena_fiocchi', 'farina_avena', 'muesli_frutta', 'granola_avena', 'piadina_evo', 'castagne_bollite',
+  'miele', 'sciroppo_agave', 'sciroppo_acero', 'composta_frutta_100', 'marmellata_classica',
 ]);
 
 const SNACK_PROT_IDS = new Set([
@@ -1228,6 +1230,7 @@ const SNACK_FAT_IDS = new Set([
 const MAIN_EXCLUDE_CARBS = new Set([
   'muesli_frutta', 'muesli_cioccolato', 'frosties_cornflakes', 'rice_crispies_choco', 'barchette_cioccolato',
   'granola_avena', 'corn_flakes', 'fette_biscottate', 'fette_biscottate_int', 'crusca_avena',
+  'miele', 'sciroppo_agave', 'sciroppo_acero', 'composta_frutta_100', 'marmellata_classica',
 ]);
 
 const MAIN_EXCLUDE_PROTS = new Set([
@@ -1243,6 +1246,8 @@ export function getComponiFoodBounds(it) {
   const cat = it.cat;
 
   if (cat === 'C') {
+    if (['miele', 'sciroppo_agave', 'sciroppo_acero'].includes(id)) return { minG: 10, maxG: 30 };
+    if (id === 'composta_frutta_100' || id === 'marmellata_classica') return { minG: 15, maxG: 45 };
     if (id.startsWith('patat')) return { minG: 50, maxG: 950 };
     if (id === 'gnocchi_patate') return { minG: 80, maxG: 500 };
     if (id.startsWith('pane_') || id === 'piadina_evo') return { minG: 30, maxG: 400 };
@@ -1418,7 +1423,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
         if (!it) return false;
         if (it.cat === 'F' || it.cat === 'FR') return false;
         const id = String(it.id || '').toLowerCase();
-        if (['pane', 'fette_biscottate', 'gallette', 'crackers', 'muesli', 'granola', 'corn_flakes', 'frosties', 'rice_crispies', 'barchette', 'crusca', 'castagne'].some((k) => id.includes(k))) return false;
+        if (['pane', 'fette_biscottate', 'gallette', 'crackers', 'muesli', 'granola', 'corn_flakes', 'frosties', 'rice_crispies', 'barchette', 'crusca', 'castagne', 'miele', 'sciroppo_', 'composta_', 'marmellata_'].some((k) => id.includes(k))) return false;
         if (['yogurt', 'skyr', 'fiocchi_latte', 'ricotta', 'mozzarella', 'parmigiano', 'spalmabile', 'primo_sale', 'caciotta', 'latte', 'whey', 'caseine', 'proteine_vegetali'].some((k) => id.includes(k))) return false;
         if (['bresaola', 'prosciutto', 'fesa_tacchino', 'fesa_pollo_affettato', 'salmone_affumicato', 'tonno_naturale', 'tonno_olio', 'sgombro_naturale', 'lupini', 'edamame'].some((k) => id.includes(k))) return false;
         if (id.includes('_scatola') || id.includes('piselli_lessati')) return false;
@@ -1457,6 +1462,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
           isPrimary: Boolean(it.isPrimary),
           isCookable: cookable,
           isCappedFluid: String(it.id || '').startsWith('latte_'),
+          isCappedTopping: ['miele', 'sciroppo_agave', 'sciroppo_acero', 'composta_frutta_100', 'marmellata_classica'].includes(String(it.id || '')),
           minG,
           maxG,
           c100,
@@ -1654,19 +1660,22 @@ export function solveComponiPiattoMeal(mealData, checkedIds = []) {
   const finalF = sumRaw(checkedF, gramsById);
   const finalFR = sumRaw(checkedFR, gramsById);
 
-  const remCForUnchecked = Math.max(0, tC - finalP.c - finalF.c - finalFR.c);
+  const baseRemC = Math.max(0, tC - finalP.c - finalF.c - finalFR.c);
+  const needsMoreCarboWithChecked = checkedC.length > 0 && finalC.c < (baseRemC - 5);
+  const remCForUnchecked = needsMoreCarboWithChecked ? Math.max(0, baseRemC - finalC.c) : baseRemC;
+
   const baseRemP = Math.max(0, tP - finalC.p - finalF.p - finalFR.p);
   const needsMoreProteinWithChecked = checkedP.length > 0 && finalP.p < (baseRemP - 3);
   const remPForUnchecked = needsMoreProteinWithChecked ? Math.max(0, baseRemP - finalP.p) : baseRemP;
   const remFForUnchecked = Math.max(0, tF - finalC.f - finalP.f - finalFR.f);
 
-  const isCarboCovered = (checkedP.length > 0 || checkedF.length > 0 || checkedFR.length > 0) && remCForUnchecked <= 2;
+  const isCarboCovered = (checkedP.length > 0 || checkedF.length > 0 || checkedFR.length > 0) && baseRemC <= 2;
   const isProtCovered = (checkedC.length > 0 || checkedF.length > 0 || checkedFR.length > 0) && baseRemP <= 1.5;
   const isFatCovered = (checkedC.length > 0 || checkedP.length > 0 || checkedFR.length > 0) && remFForUnchecked <= 1.5;
 
   carboItems.forEach((it) => {
     if (checkedSet.has(it.id)) return;
-    if (isCarboCovered) {
+    if (isCarboCovered || (needsMoreCarboWithChecked && remCForUnchecked <= 2)) {
       gramsById[it.id] = 0;
     } else {
       const d = getDensity(it);
@@ -1734,6 +1743,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = []) {
     target: { c: tC, p: tP, f: tF },
     checkedCount: checkedC.length + checkedP.length + checkedF.length + checkedFR.length,
     checkedByCat: { C: checkedC, P: checkedP, F: checkedF, FR: checkedFR },
+    needsMoreCarboWithChecked,
     needsMoreProteinWithChecked,
     remaining: {
       c: Math.round(remCForUnchecked),
@@ -1749,6 +1759,8 @@ export function solveComponiPiattoMeal(mealData, checkedIds = []) {
       cFromOther: Math.round(finalP.c + finalF.c + finalFR.c),
       pFromOther: Math.round(finalC.p + finalF.p + finalFR.p),
       fFromOther: Math.round(finalC.f + finalP.f + finalFR.f),
+      cFromCheckedCarbo: Math.round(finalC.c),
+      baseRemC: Math.round(baseRemC),
       pFromCheckedProt: Math.round(finalP.p),
       baseRemP: Math.round(baseRemP),
     },
