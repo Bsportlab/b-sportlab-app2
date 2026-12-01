@@ -356,6 +356,98 @@ export async function eliminaPesoPaziente(codice, data) {
   return await res.json();
 }
 
+export async function salvaDiarioPaziente(codice, dataIso, logPayload) {
+  if (!codice || !dataIso) return null;
+  try {
+    const res = await fetch(`${cleanUrl}/rest/v1/rpc/salva_diario_paziente`, {
+      method: 'POST',
+      headers: makeHeaders(),
+      body: JSON.stringify({
+        p_codice: codice.trim().toUpperCase(),
+        p_data: String(dataIso).trim(),
+        p_log: logPayload || {},
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.warn('Sync cloud diario non riuscito:', errText);
+      return null;
+    }
+    return await res.json();
+  } catch (err) {
+    console.warn('Sync cloud diario offline:', err);
+    return null;
+  }
+}
+
+export async function salvaAlimentiPersonali(codice, foods) {
+  if (!codice) return null;
+  try {
+    const res = await fetch(`${cleanUrl}/rest/v1/rpc/salva_alimenti_personali`, {
+      method: 'POST',
+      headers: makeHeaders(),
+      body: JSON.stringify({
+        p_codice: codice.trim().toUpperCase(),
+        p_foods: Array.isArray(foods) ? foods : [],
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.warn('Sync cloud alimenti personali non riuscito:', errText);
+      return null;
+    }
+    return await res.json();
+  } catch (err) {
+    console.warn('Sync cloud alimenti personali offline:', err);
+    return null;
+  }
+}
+
+export async function rinominaCodicePaziente(vecchioCodice, nuovoCodice) {
+  const oldCode = String(vecchioCodice || '').trim().toUpperCase();
+  const newCode = String(nuovoCodice || '').trim().toUpperCase();
+  if (!oldCode || !newCode || oldCode === newCode) return { ok: true, renamed: false };
+
+  let token = await getAccessToken();
+  if (!token) throw new Error('Sessione scaduta. Effettua nuovamente il login per rinominare il codice.');
+
+  const callRenameRpc = (tok) =>
+    fetch(`${cleanUrl}/rest/v1/rpc/rinomina_codice_paziente`, {
+      method: 'POST',
+      headers: makeHeaders(tok),
+      body: JSON.stringify({ p_vecchio_codice: oldCode, p_nuovo_codice: newCode }),
+    });
+
+  let res = await callRenameRpc(token);
+  if (res.status === 401) {
+    const fresh = await refreshDoctorToken();
+    if (fresh?.access_token) {
+      token = fresh.access_token;
+      res = await callRenameRpc(token);
+    }
+  }
+
+  if (res.ok) return await res.json();
+
+  // Fallback se la RPC non è ancora stata eseguita su Supabase: PATCH diretto sulla riga
+  const rpcErr = await res.text().catch(() => '');
+  if (res.status === 404 || rpcErr.includes('PGRST202') || rpcErr.includes('Could not find')) {
+    const patchRes = await fetch(
+      `${cleanUrl}/rest/v1/pazienti?codice=eq.${encodeURIComponent(oldCode)}`,
+      {
+        method: 'PATCH',
+        headers: { ...makeHeaders(token), Prefer: 'return=representation' },
+        body: JSON.stringify({ codice: newCode, aggiornato_il: new Date().toISOString() }),
+      },
+    );
+    if (patchRes.ok) return { ok: true, renamed: true, fallback: true };
+    const patchErr = await patchRes.text().catch(() => '');
+    throw new Error(patchErr || 'Impossibile rinominare il codice paziente.');
+  }
+
+  throw new Error(rpcErr || 'Impossibile rinominare il codice paziente.');
+}
+
 export async function calcolaAntropometriaServer(misure) {
   try {
     const formattedPayload = {
