@@ -3834,22 +3834,23 @@ export function DiarioLiberoView({
       })}
 
       {/* ─── MODALE DI RICERCA ALIMENTI CREA ─────────────────────────────────── */}
-      <Modal
-        visible={Boolean(activeMealSearch)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => { setActiveMealSearch(null); setShowCreateCustomFood(false); setCustomError(''); }}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(0,0,0,0.6)',
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: 16,
-          }}
+      {activeMealSearch ? (
+        <Modal
+          visible={true}
+          transparent
+          animationType="fade"
+          onRequestClose={() => { setActiveMealSearch(null); setShowCreateCustomFood(false); setCustomError(''); }}
         >
-          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, width: '100%', maxWidth: 440, maxHeight: '90%' }}>
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(0,0,0,0.6)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              padding: 16,
+            }}
+          >
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, width: '100%', maxWidth: 440, maxHeight: '90%' }}>
             <View style={s.rowBet}>
               <Text style={[s.bold, { fontSize: 15 }]}>{lang === 'fr' ? 'Ajouter à' : lang === 'en' ? 'Add to' : 'Aggiungi a'} {t.meals[activeMealSearch] || activeMealSearch}</Text>
               <TouchableOpacity onPress={() => { setActiveMealSearch(null); setShowCreateCustomFood(false); setCustomError(''); }}>
@@ -4093,6 +4094,7 @@ export function DiarioLiberoView({
           </View>
         </View>
       </Modal>
+      ) : null}
     </View>
   );
 }
