@@ -12,7 +12,17 @@ import {
 import { ALL_RECIPES as RECIPES } from './ricette';
 import { s } from './stile';
 import * as M from './motore';
-import { getPaziente, savePaziente, salvaPesoPaziente, eliminaPesoPaziente, signInDoctor, signOutDoctor, restoreSession } from './supabase';
+import {
+  getPaziente,
+  savePaziente,
+  salvaPesoPaziente,
+  eliminaPesoPaziente,
+  salvaDiarioPaziente,
+  salvaAlimentiPersonali,
+  signInDoctor,
+  signOutDoctor,
+  restoreSession,
+} from './supabase';
 import { confirmAction, ConfirmModalContainer } from './confirm';
 import AdminPanel from './admin';
 import SchermataCodicePaziente from './SchermataCodicePaziente';
@@ -81,7 +91,11 @@ export default function App() {
 const [consumedPlateItems, setConsumedPlateItems] = useState({});
 const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
 const [periConsumed, setPeriConsumed] = useState({ intra: false, post: false });
+const [customIntraC, setCustomIntraC] = useState(null);
+const [customFoods, setCustomFoods] = useState([]);
 const dailyLogLoadedKeyRef = useRef(null);
+const customFoodsLoadedKeyRef = useRef(null);
+const lastCloudDailyCoreRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
@@ -243,32 +257,62 @@ const dailyLogLoadedKeyRef = useRef(null);
     AsyncStorage.getItem(activeDailyLogKey)
       .then((raw) => {
         if (!active) return;
+        let localParsed = null;
         if (raw) {
           try {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object') {
-              const d = parsed.diaryEntries || {};
-              setDiaryEntries({
-                Colazione: Array.isArray(d.Colazione) ? d.Colazione : [],
-                Pranzo: Array.isArray(d.Pranzo) ? d.Pranzo : [],
-                Merenda: Array.isArray(d.Merenda) ? d.Merenda : [],
-                Cena: Array.isArray(d.Cena) ? d.Cena : [],
-                'Pre-nanna': Array.isArray(d['Pre-nanna']) ? d['Pre-nanna'] : [],
-              });
-              setConsumedPlateItems(parsed.consumedPlateItems && typeof parsed.consumedPlateItems === 'object' ? parsed.consumedPlateItems : {});
-              setPeriConsumed(parsed.periConsumed && typeof parsed.periConsumed === 'object'
-                ? { intra: Boolean(parsed.periConsumed.intra), post: Boolean(parsed.periConsumed.post) }
-                : { intra: false, post: false });
-              dailyLogLoadedKeyRef.current = activeDailyLogKey;
-              return;
-            }
+            localParsed = JSON.parse(raw);
           } catch (err) {
             console.warn('Errore parsing diario giornaliero:', err);
           }
         }
-        setDiaryEntries({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+        const cloudLog = pazienteRef.current?.diario_alimentare?.[todayIsoKey] || null;
+        const localTs = Number(localParsed?.updatedAt || 0);
+        const cloudTs = Number(cloudLog?.updatedAt || 0);
+        const chosen = (cloudLog && (!localParsed || cloudTs > localTs)) ? cloudLog : localParsed;
+
+        if (chosen && typeof chosen === 'object') {
+          const d = chosen.diaryEntries || {};
+          const nextDiary = {
+            Colazione: Array.isArray(d.Colazione) ? d.Colazione : [],
+            Pranzo: Array.isArray(d.Pranzo) ? d.Pranzo : [],
+            Merenda: Array.isArray(d.Merenda) ? d.Merenda : [],
+            Cena: Array.isArray(d.Cena) ? d.Cena : [],
+            'Pre-nanna': Array.isArray(d['Pre-nanna']) ? d['Pre-nanna'] : [],
+          };
+          const nextPlate = chosen.consumedPlateItems && typeof chosen.consumedPlateItems === 'object' ? chosen.consumedPlateItems : {};
+          const nextPeri = chosen.periConsumed && typeof chosen.periConsumed === 'object'
+            ? { intra: Boolean(chosen.periConsumed.intra), post: Boolean(chosen.periConsumed.post) }
+            : { intra: false, post: false };
+          const nextIntra = chosen.customIntraC !== undefined && chosen.customIntraC !== null ? String(chosen.customIntraC) : null;
+
+          setDiaryEntries(nextDiary);
+          setConsumedPlateItems(nextPlate);
+          setPeriConsumed(nextPeri);
+          setCustomIntraC(nextIntra);
+          if (cloudLog && chosen === cloudLog) {
+            lastCloudDailyCoreRef.current = JSON.stringify({
+              diaryEntries: nextDiary,
+              consumedPlateItems: nextPlate,
+              periConsumed: nextPeri,
+              customIntraC: nextIntra,
+            });
+          } else {
+            lastCloudDailyCoreRef.current = null;
+          }
+          dailyLogLoadedKeyRef.current = activeDailyLogKey;
+          return;
+        }
+        const emptyDiary = { Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] };
+        setDiaryEntries(emptyDiary);
         setConsumedPlateItems({});
         setPeriConsumed({ intra: false, post: false });
+        setCustomIntraC(null);
+        lastCloudDailyCoreRef.current = JSON.stringify({
+          diaryEntries: emptyDiary,
+          consumedPlateItems: {},
+          periConsumed: { intra: false, post: false },
+          customIntraC: null,
+        });
         dailyLogLoadedKeyRef.current = activeDailyLogKey;
       })
       .catch(() => {
@@ -276,7 +320,7 @@ const dailyLogLoadedKeyRef = useRef(null);
         dailyLogLoadedKeyRef.current = activeDailyLogKey;
       });
     return () => { active = false; };
-  }, [activeDailyLogKey]);
+  }, [activeDailyLogKey, todayIsoKey]);
 
   useEffect(() => {
     if (!activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
@@ -284,12 +328,74 @@ const dailyLogLoadedKeyRef = useRef(null);
       activeDailyLogKey,
       JSON.stringify({
         date: todayIsoKey,
+        updatedAt: Date.now(),
         diaryEntries,
         consumedPlateItems,
         periConsumed,
+        customIntraC,
       })
     ).catch(() => {});
-  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed]);
+  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed, customIntraC]);
+
+  // ─── ALIMENTI PERSONALI PERSISTENTI DEL PAZIENTE ────────────────────────
+  const activeCustomFoodsKey = (role === 'patient' && savedCode)
+    ? `@bsportlab_custom_foods_${savedCode.trim().toUpperCase()}`
+    : null;
+
+  useEffect(() => {
+    let active = true;
+    if (!activeCustomFoodsKey) {
+      customFoodsLoadedKeyRef.current = null;
+      return () => { active = false; };
+    }
+    customFoodsLoadedKeyRef.current = null;
+    AsyncStorage.getItem(activeCustomFoodsKey)
+      .then((raw) => {
+        if (!active) return;
+        let localFoods = [];
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) localFoods = parsed;
+          } catch (err) {
+            console.warn('Errore parsing alimenti personali:', err);
+          }
+        }
+        const cloudFoods = Array.isArray(pazienteRef.current?.alimenti_personali)
+          ? pazienteRef.current.alimenti_personali
+          : [];
+        if (cloudFoods.length > 0) {
+          const seen = new Set(cloudFoods.map((f) => f.id));
+          const merged = [...cloudFoods, ...localFoods.filter((f) => f && f.id && !seen.has(f.id))];
+          setCustomFoods(merged);
+          customFoodsLoadedKeyRef.current = activeCustomFoodsKey;
+          if (merged.length > cloudFoods.length && savedCode) {
+            salvaAlimentiPersonali(savedCode, merged).catch(() => {});
+          }
+          return;
+        }
+        if (localFoods.length > 0) {
+          setCustomFoods(localFoods);
+          customFoodsLoadedKeyRef.current = activeCustomFoodsKey;
+          if (savedCode) {
+            salvaAlimentiPersonali(savedCode, localFoods).catch(() => {});
+          }
+          return;
+        }
+        setCustomFoods([]);
+        customFoodsLoadedKeyRef.current = activeCustomFoodsKey;
+      })
+      .catch(() => {
+        if (!active) return;
+        customFoodsLoadedKeyRef.current = activeCustomFoodsKey;
+      });
+    return () => { active = false; };
+  }, [activeCustomFoodsKey]);
+
+  useEffect(() => {
+    if (!activeCustomFoodsKey || customFoodsLoadedKeyRef.current !== activeCustomFoodsKey) return;
+    AsyncStorage.setItem(activeCustomFoodsKey, JSON.stringify(customFoods)).catch(() => {});
+  }, [activeCustomFoodsKey, customFoods]);
 
   // ─── SINCRONIZZAZIONE AUTOMATICA SILENZIOSA (LATO PAZIENTE) ───
   const [silentUpdateMsg, setSilentUpdateMsg] = useState('');
@@ -322,9 +428,14 @@ const dailyLogLoadedKeyRef = useRef(null);
         return;
       }
 
-      // Confronto deep serialized: controlla se il piano è stato modificato su Supabase
-      const currentSer = JSON.stringify(pazienteRef.current);
-      const freshSer = JSON.stringify(fresh);
+      // Confronto deep serialized escludendo log/alimenti auto-salvati dal paziente
+      const stripSelf = (obj) => {
+        if (!obj || typeof obj !== 'object') return obj;
+        const { diario_alimentare, alimenti_personali, ...rest } = obj;
+        return rest;
+      };
+      const currentSer = JSON.stringify(stripSelf(pazienteRef.current));
+      const freshSer = JSON.stringify(stripSelf(fresh));
 
       if (currentSer !== freshSer) {
         setPaziente(fresh);
@@ -469,6 +580,8 @@ const dailyLogLoadedKeyRef = useRef(null);
       isDestructive: true,
       onConfirm: () => {
         dailyLogLoadedKeyRef.current = null;
+        customFoodsLoadedKeyRef.current = null;
+        lastCloudDailyCoreRef.current = null;
         setRole(null);
         setPaziente(null);
         setPassInput('');
@@ -476,6 +589,8 @@ const dailyLogLoadedKeyRef = useRef(null);
         setDiaryEntries({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
         setConsumedPlateItems({});
         setPeriConsumed({ intra: false, post: false });
+        setCustomIntraC(null);
+        setCustomFoods([]);
       },
     });
   };
@@ -509,6 +624,42 @@ const handleTogglePeriConsumed = (field, val) => {
     ...prev,
     [field]: val !== undefined ? Boolean(val) : !prev[field],
   }));
+};
+
+const handleChangeCustomIntra = (val) => {
+  if (val === null) {
+    setCustomIntraC(null);
+    return;
+  }
+  const clean = String(val).replace(/[^0-9.,]/g, '');
+  setCustomIntraC(clean);
+  const num = parseFloat(clean.replace(',', '.'));
+  if (Number.isFinite(num) && num > 0) {
+    setPeriConsumed((prev) => (prev.intra ? prev : { ...prev, intra: true }));
+  }
+};
+
+const handleAddCustomFood = (foodObj) => {
+  if (!foodObj || !foodObj.id) return;
+  setCustomFoods((prev) => {
+    const next = [foodObj, ...prev.filter((x) => x.id !== foodObj.id)];
+    if (savedCode) {
+      salvaAlimentiPersonali(savedCode, next).catch(() => {});
+      setPaziente((p) => (p ? { ...p, alimenti_personali: next } : p));
+    }
+    return next;
+  });
+};
+
+const handleRemoveCustomFood = (foodId) => {
+  setCustomFoods((prev) => {
+    const next = prev.filter((x) => x.id !== foodId);
+    if (savedCode) {
+      salvaAlimentiPersonali(savedCode, next).catch(() => {});
+      setPaziente((p) => (p ? { ...p, alimenti_personali: next } : p));
+    }
+    return next;
+  });
 };
   const todayDMY = useMemo(() => M.formatDateDMY(new Date()), []);
   const athleteDays = useMemo(() => normPaz?.piano_dati?.giorni_atleta || [], [normPaz]);
@@ -629,6 +780,41 @@ const allTargetDays = useMemo(() => {
       return next;
     });
   }, [plateMealsForDaily]);
+
+  // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
+  useEffect(() => {
+    if (role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
+    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC });
+    if (lastCloudDailyCoreRef.current === coreSerialized) return;
+
+    const timer = setTimeout(() => {
+      const targetKcal = Math.round(((daily?.totP || 0) * 4) + ((daily?.totC || 0) * 4) + ((daily?.totF || 0) * 9)) || daily?.kcalGiorno || 0;
+      const payload = {
+        date: todayIsoKey,
+        updatedAt: Date.now(),
+        dietMode,
+        diaryEntries,
+        consumedPlateItems,
+        periConsumed,
+        customIntraC,
+        target: {
+          kcal: targetKcal,
+          c: Math.round(daily?.totC || 0),
+          p: Math.round(daily?.totP || 0),
+          f: Math.round(daily?.totF || 0),
+          hasWorkout: Boolean(daily?.hasWorkout),
+          baseIntraC: daily?.hasWorkout ? (daily?.intraC || 0) : 0,
+          postC: daily?.hasWorkout ? (daily?.postC || 0) : 0,
+          postP: daily?.hasWorkout ? (daily?.postP || 0) : 0,
+          postF: daily?.hasWorkout ? (daily?.postF || 0) : 0,
+        },
+      };
+      lastCloudDailyCoreRef.current = coreSerialized;
+      salvaDiarioPaziente(savedCode, todayIsoKey, payload).catch(() => {});
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed, customIntraC, dietMode, daily]);
 
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
@@ -1272,6 +1458,12 @@ const allTargetDays = useMemo(() => {
     consumedPlateItems={consumedPlateItems}
     periConsumed={periConsumed}
     onTogglePeri={handleTogglePeriConsumed}
+    allowCustomIntra={Boolean(normPaz?.allow_custom_intra_diario && normPaz?.metodo === 'ATLETA')}
+    customIntraC={customIntraC}
+    onChangeCustomIntra={handleChangeCustomIntra}
+    customFoods={customFoods}
+    onAddCustomFood={handleAddCustomFood}
+    onRemoveCustomFood={handleRemoveCustomFood}
     weekPlan={weekPlan}
     shopDay={shopDay}
     flt={flt}
