@@ -344,13 +344,11 @@ export default function SchermataCodicePaziente({
           flex: 1,
           minHeight: 0,
           width: '100%',
-          height: '100%',
           backgroundColor: BG_BLACK,
           overflowY: 'scroll',
           overflowX: 'hidden',
           scrollbarGutter: 'stable',
           overscrollBehavior: 'none',
-          WebkitOverflowScrolling: 'touch',
           boxSizing: 'border-box',
         }}
       >
