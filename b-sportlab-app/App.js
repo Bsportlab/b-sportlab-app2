@@ -1561,7 +1561,7 @@ const allTargetDays = useMemo(() => {
 
   return (
     <ErrorBoundary>
-      <View style={{ flex: 1, minHeight: 0, height: '100%', width: '100%' }}>
+      <View style={{ flex: 1, minHeight: 0, width: '100%' }}>
         {screenContent}
         {silentUpdateMsg ? (
           <View
