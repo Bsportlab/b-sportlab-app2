@@ -188,7 +188,7 @@ export default function SchermataCodicePaziente({
   return (
     <View style={styles.screen}>
       <ScrollView
-        style={{ flex: 1, minHeight: 0 }}
+        style={{ flex: 1, minHeight: 0, width: '100%' }}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
@@ -353,10 +353,11 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     minHeight: 0,
+    width: '100%',
     backgroundColor: BG_BLACK,
   },
   scrollContent: {
-    flexGrow: 1,
+    width: '100%',
     paddingTop: 28,
     paddingBottom: 80,
   },
@@ -425,6 +426,7 @@ const styles = StyleSheet.create({
     borderColor: BORDER_SUBTLE,
     borderRadius: 12,
     backgroundColor: 'transparent',
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}),
   },
   inputActive: {
     borderColor: LIME,
@@ -473,7 +475,8 @@ const styles = StyleSheet.create({
     color: TEXT_WHITE,
     fontSize: 14,
     lineHeight: 20,
-    minHeight: 80,
+    minHeight: 84,
+    ...(Platform.OS === 'web' ? { height: 84, outlineStyle: 'none' } : {}),
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderWidth: 1.5,
