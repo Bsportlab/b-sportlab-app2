@@ -33,6 +33,7 @@
         -webkit-text-size-adjust: 100%;
         background-color: #000000;
         overflow-x: hidden;
+        overscroll-behavior: none;
       }
       #root {
         width: 100%;
@@ -40,6 +41,7 @@
         display: flex;
         flex-direction: column;
         overflow: hidden;
+        overscroll-behavior: none;
       }
       /* Assicura che i contenitori di scroll di React Native Web scorrano fluidamente su iOS e Android */
       div[style*="overflow-y: auto"], div[style*="overflow-y: scroll"] {
