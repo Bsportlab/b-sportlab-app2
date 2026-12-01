@@ -420,29 +420,6 @@ useEffect(() => {
   }
 }, [normPaz?.modalita_uso, isFixedMode]);
 
-const handleToggleConsumedPlate = (mealKey, itemId, itemData) => {
-  const key = `${mealKey}_${itemId}`;
-  setConsumedPlateItems((prev) => {
-    const next = { ...prev };
-    if (next[key]) {
-      delete next[key];
-    } else {
-      next[key] = {
-        meal: mealKey,
-        id: itemId,
-        nome: itemData.nome,
-        gCrudo: itemData.gCrudo,
-        gCotto: itemData.gCotto,
-        kcal: itemData.kcal,
-        p: itemData.p,
-        c: itemData.c,
-        f: itemData.f,
-      };
-    }
-    return next;
-  });
-};
-
 const handleAddDiaryEntry = (mealKey, entry) => {
   setDiaryEntries((prev) => ({
     ...prev,
@@ -519,6 +496,62 @@ const allTargetDays = useMemo(() => {
       fitnessWorkoutId,
     });
   }, [paziente, normPaz, dayType, dayName, slot1, slot2, activeAthleteDay, athleteDays, fitnessWorkoutId]);
+
+  const plateMealsForDaily = useMemo(() => {
+    if (!daily) return {};
+    const badArr = bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : [];
+    return M.buildComponiPiattoMeals(daily, flt, badArr);
+  }, [daily, flt, bad]);
+
+  const handleToggleConsumedPlate = useCallback((mealKey, itemId, itemData) => {
+    const key = `${mealKey}_${itemId}`;
+    setConsumedPlateItems((prev) => {
+      const next = { ...prev };
+      if (next[key]) {
+        delete next[key];
+      } else {
+        next[key] = {
+          meal: mealKey,
+          id: itemId,
+          nome: itemData.nome,
+          gCrudo: itemData.gCrudo,
+          gCotto: itemData.gCotto,
+          kcal: itemData.kcal,
+          p: itemData.p,
+          c: itemData.c,
+          f: itemData.f,
+        };
+      }
+
+      // Ricalcola tutti gli alimenti spuntati di questo pasto con il solutore multi-macro completo
+      const mData = plateMealsForDaily?.[mealKey];
+      if (mData && M.solveComponiPiattoMeal) {
+        const prefix = `${mealKey}_`;
+        const checkedIds = Object.keys(next)
+          .filter((k) => k.startsWith(prefix) && next[k])
+          .map((k) => k.slice(prefix.length));
+        const solved = M.solveComponiPiattoMeal(mData, checkedIds);
+        checkedIds.forEach((cid) => {
+          const ck = `${prefix}${cid}`;
+          if (!next[ck]) return;
+          const effG = solved.gramsById[cid] !== undefined ? solved.gramsById[cid] : next[ck].gCrudo;
+          const effCotto = solved.gCottoById[cid] !== undefined ? solved.gCottoById[cid] : next[ck].gCotto;
+          const effM = solved.macrosById[cid];
+          next[ck] = {
+            ...next[ck],
+            gCrudo: effG,
+            gCotto: effCotto,
+            kcal: effM ? effM.kcal : next[ck].kcal,
+            p: effM ? effM.p : next[ck].p,
+            c: effM ? effM.c : next[ck].c,
+            f: effM ? effM.f : next[ck].f,
+          };
+        });
+      }
+
+      return next;
+    });
+  }, [plateMealsForDaily]);
 
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
