@@ -191,17 +191,21 @@ export default function SchermataCodicePaziente({
 
       <View style={styles.brandHeader}>
         {logoSource ? (
-          <Image
-            source={logoSource}
-            style={styles.logoImage}
-            resizeMode="contain"
-          />
+          <View style={styles.logoWrap}>
+            <Image
+              source={logoSource}
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
+          </View>
         ) : logoUri ? (
-          <Image
-            source={{ uri: logoUri }}
-            style={styles.logoImage}
-            resizeMode="contain"
-          />
+          <View style={styles.logoWrap}>
+            <Image
+              source={{ uri: logoUri }}
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
+          </View>
         ) : (
           <View style={styles.logoFrame}>
             <Text style={styles.logoBig}>B-</Text>
@@ -335,19 +339,23 @@ export default function SchermataCodicePaziente({
 
   if (Platform.OS === 'web') {
     return (
-      <View
-        style={[
-          styles.screen,
-          {
-            overflowY: 'auto',
-            overflowX: 'hidden',
-            WebkitOverflowScrolling: 'touch',
-            overscrollBehavior: 'none',
-          },
-        ]}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          width: '100%',
+          height: '100%',
+          backgroundColor: BG_BLACK,
+          overflowY: 'scroll',
+          overflowX: 'hidden',
+          scrollbarGutter: 'stable',
+          overscrollBehavior: 'none',
+          WebkitOverflowScrolling: 'touch',
+          boxSizing: 'border-box',
+        }}
       >
         <View style={styles.scrollContent}>{contentInner}</View>
-      </View>
+      </div>
     );
   }
 
@@ -394,10 +402,15 @@ const styles = StyleSheet.create({
   brandHeader: {
     marginBottom: 24,
   },
-  logoImage: {
+  logoWrap: {
     width: 140,
     height: 140,
     marginBottom: 14,
+    flexShrink: 0,
+  },
+  logoImage: {
+    width: 140,
+    height: 140,
   },
   logoFrame: {
     alignSelf: 'flex-start',
@@ -449,7 +462,7 @@ const styles = StyleSheet.create({
     borderColor: BORDER_SUBTLE,
     borderRadius: 12,
     backgroundColor: 'transparent',
-    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}),
+    ...(Platform.OS === 'web' ? { height: 54, outlineStyle: 'none' } : {}),
   },
   inputActive: {
     borderColor: LIME,
@@ -547,6 +560,7 @@ const styles = StyleSheet.create({
     borderColor: BORDER_SUBTLE,
     borderRadius: 12,
     backgroundColor: 'transparent',
+    ...(Platform.OS === 'web' ? { height: 48, outlineStyle: 'none' } : {}),
   },
   doctorBtn: {
     marginTop: 4,
