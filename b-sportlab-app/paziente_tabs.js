@@ -3117,7 +3117,7 @@ export function ComponiPiattoView({
 
             {/* 5. FRUTTA PRE-NANNA / FRUTTA FRESCA */}
             {mealData.fruits?.primary?.length > 0 ? (
-              mealData.fruits.primary[0].id ? (
+              m === 'Pre-nanna' && mealData.fruits.primary[0].id ? (
                 /* Frutta Antiossidante Pre-nanna con selezione interattiva e alternative */
                 <View style={{ marginTop: 10 }}>
                   <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#9333EA', marginBottom: 5 }}>
@@ -3173,6 +3173,8 @@ export function DiarioLiberoView({
   allowCustomIntra = false,
   customIntraC = null,
   onChangeCustomIntra,
+  intraAdjustMode = null,
+  onChangeIntraAdjustMode,
   customFoods = [],
   onAddCustomFood,
   onRemoveCustomFood,
@@ -3291,10 +3293,17 @@ export function DiarioLiberoView({
     };
   }, [diaryEntries, consumedPlateItems, todayRecipes, intraConsumed, postConsumed, intraC, intraP, intraF, intraKcal, postC, postP, postF, postKcal]);
 
-  const targetP = daily?.totP || 140;
-  const targetC = daily?.totC || 200;
-  const targetF = daily?.totF || 60;
-  const targetKcal = Math.round((targetP * 4) + (targetC * 4) + (targetF * 9)) || daily?.kcalGiorno || 2000;
+  const baseTargetP = daily?.totP || 140;
+  const baseTargetC = daily?.totC || 200;
+  const baseTargetF = daily?.totF || 60;
+  const baseTargetKcal = Math.round((baseTargetP * 4) + (baseTargetC * 4) + (baseTargetF * 9)) || daily?.kcalGiorno || 2000;
+  const effectiveTargetAdjust = (allowCustomIntra && intraConsumed && intraDelta !== 0 && intraAdjustMode === 'duration_changed')
+    ? intraDelta
+    : 0;
+  const targetP = baseTargetP;
+  const targetC = Math.max(0, baseTargetC + effectiveTargetAdjust);
+  const targetF = baseTargetF;
+  const targetKcal = Math.max(0, baseTargetKcal + (effectiveTargetAdjust * 4));
 
   const remKcal = Math.max(0, targetKcal - consumedTotals.kcal);
   const remP = Math.max(0, targetP - consumedTotals.p);
@@ -3441,6 +3450,15 @@ export function DiarioLiberoView({
             <Text style={{ fontSize: 11, color: '#64748B' }}>
               {lang === 'fr' ? 'Consommées :' : lang === 'en' ? 'Consumed:' : 'Consumate:'} {consumedTotals.kcal} / {targetKcal} kcal
             </Text>
+            {effectiveTargetAdjust !== 0 ? (
+              <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: effectiveTargetAdjust > 0 ? '#38BDF8' : '#FBBF24', marginTop: 3 }}>
+                ⏱️ {lang === 'fr'
+                  ? `Objectif ajusté (durée séance) : ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g G`
+                  : lang === 'en'
+                  ? `Target adjusted (workout duration): ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g C`
+                  : `Target adattato (durata allenamento): ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g C (${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust * 4} kcal)`}
+              </Text>
+            ) : null}
           </View>
         </View>
 
@@ -3538,13 +3556,94 @@ export function DiarioLiberoView({
                       ) : null}
                     </View>
                     {intraDelta !== 0 ? (
-                      <Text style={{ fontSize: 10, color: intraDelta > 0 ? '#B45309' : '#0F766E', marginTop: 4, fontWeight: '600' }}>
-                        {lang === 'fr'
-                          ? `Écart vs plan (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g C (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`
-                          : lang === 'en'
-                          ? `Delta vs plan (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g C (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`
-                          : `Differenza vs piano (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g C (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`}
-                      </Text>
+                      <View style={{ marginTop: 6 }}>
+                        <Text style={{ fontSize: 10, color: intraDelta > 0 ? '#B45309' : '#0F766E', fontWeight: '600', marginBottom: 6 }}>
+                          {lang === 'fr'
+                            ? `Écart vs plan (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g G (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`
+                            : lang === 'en'
+                            ? `Delta vs plan (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g C (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`
+                            : `Differenza vs piano (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g C (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`}
+                        </Text>
+                        <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 8, padding: 8 }}>
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E', marginBottom: 6 }}>
+                            {intraDelta < 0
+                              ? (lang === 'fr'
+                                  ? `⚠️ ${Math.abs(intraDelta)}g de moins sur le vélo : comment s’est passée la séance ?`
+                                  : lang === 'en'
+                                  ? `⚠️ ${Math.abs(intraDelta)}g less on the bike: how did the workout go?`
+                                  : `⚠️ Hai assunto ${Math.abs(intraDelta)}g in meno in bici: com’è andato l’allenamento?`)
+                              : (lang === 'fr'
+                                  ? `⚠️ +${intraDelta}g de plus sur le vélo : comment s’est passée la séance ?`
+                                  : lang === 'en'
+                                  ? `⚠️ +${intraDelta}g more on the bike: how did the workout go?`
+                                  : `⚠️ Hai assunto +${intraDelta}g in più in bici: com’è andato l’allenamento?`)}
+                          </Text>
+                          <View style={{ gap: 6 }}>
+                            <TouchableOpacity
+                              onPress={() => onChangeIntraAdjustMode && onChangeIntraAdjustMode('duration_changed')}
+                              style={{
+                                paddingVertical: 7,
+                                paddingHorizontal: 10,
+                                borderRadius: 6,
+                                borderWidth: 1.5,
+                                borderColor: intraAdjustMode === 'duration_changed' ? '#0F766E' : '#CBD5E1',
+                                backgroundColor: intraAdjustMode === 'duration_changed' ? '#CCFBF1' : '#FFFFFF',
+                              }}
+                            >
+                              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A' }}>
+                                {intraAdjustMode === 'duration_changed' ? '☑️ ' : '⚪ '}
+                                ⏱️ {intraDelta < 0
+                                  ? (lang === 'fr' ? 'Séance raccourcie' : lang === 'en' ? 'Workout shortened' : 'Allenamento accorciato')
+                                  : (lang === 'fr' ? 'Séance plus longue que prévu' : lang === 'en' ? 'Workout longer than planned' : 'Allenamento più lungo del previsto')}
+                              </Text>
+                              <Text style={{ fontSize: 10, color: '#475569', marginTop: 1 }}>
+                                {intraDelta < 0
+                                  ? (lang === 'fr'
+                                      ? `Réduit l’objectif du jour (-${Math.abs(intraDelta)}g) : pas à rattraper aux repas.`
+                                      : lang === 'en'
+                                      ? `Lowers daily target (-${Math.abs(intraDelta)}g): no extra needed at meals.`
+                                      : `Riduce il target di oggi (-${Math.abs(intraDelta)}g): non li recuperi a cena/pasti.`)
+                                  : (lang === 'fr'
+                                      ? `Ajoute +${intraDelta}g à l’objectif : ne réduit pas les repas suivants.`
+                                      : lang === 'en'
+                                      ? `Adds +${intraDelta}g to target: does not cut subsequent meals.`
+                                      : `Aumenta il target (+${intraDelta}g): non togli carbo dai pasti successivi.`)}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => onChangeIntraAdjustMode && onChangeIntraAdjustMode('same_duration')}
+                              style={{
+                                paddingVertical: 7,
+                                paddingHorizontal: 10,
+                                borderRadius: 6,
+                                borderWidth: 1.5,
+                                borderColor: intraAdjustMode === 'same_duration' ? '#B45309' : '#CBD5E1',
+                                backgroundColor: intraAdjustMode === 'same_duration' ? '#FEF3C7' : '#FFFFFF',
+                              }}
+                            >
+                              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A' }}>
+                                {intraAdjustMode === 'same_duration' ? '☑️ ' : '⚪ '}
+                                🚴 {intraDelta < 0
+                                  ? (lang === 'fr' ? 'Durée identique (mangé moins sur le vélo)' : lang === 'en' ? 'Same duration (ate less on the bike)' : 'Durata uguale (mangiato meno in bici)')
+                                  : (lang === 'fr' ? 'Durée identique (mangé plus sur le vélo)' : lang === 'en' ? 'Same duration (ate more on the bike)' : 'Durata uguale (mangiato di più in bici)')}
+                              </Text>
+                              <Text style={{ fontSize: 10, color: '#475569', marginTop: 1 }}>
+                                {intraDelta < 0
+                                  ? (lang === 'fr'
+                                      ? `Objectif fixe : +${Math.abs(intraDelta)}g disponibles aux prochains repas.`
+                                      : lang === 'en'
+                                      ? `Target unchanged: +${Math.abs(intraDelta)}g available in meals.`
+                                      : `Target fisso: ti restano +${Math.abs(intraDelta)}g da recuperare nei pasti.`)
+                                  : (lang === 'fr'
+                                      ? `Objectif fixe : -${intraDelta}g à déduire des prochains repas.`
+                                      : lang === 'en'
+                                      ? `Target unchanged: ${intraDelta}g less left for later meals.`
+                                      : `Target fisso: scalati ${intraDelta}g dai pasti successivi.`)}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      </View>
                     ) : null}
                   </View>
                 ) : null}
