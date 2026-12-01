@@ -194,6 +194,9 @@ export const normalizePaziente = (p) => {
     },
     note_private_dottore: p.note_private_dottore || piano.note_private_dottore || '',
     mostra_note_dottore: p.mostra_note_dottore !== undefined ? Boolean(p.mostra_note_dottore) : (piano.mostra_note_dottore !== undefined ? Boolean(piano.mostra_note_dottore) : true),
+    allow_custom_intra_diario: Boolean(p.allow_custom_intra_diario || piano.allow_custom_intra_diario),
+    diario_alimentare: (p.diario_alimentare && typeof p.diario_alimentare === 'object' && !Array.isArray(p.diario_alimentare)) ? p.diario_alimentare : {},
+    alimenti_personali: Array.isArray(p.alimenti_personali) ? p.alimenti_personali : [],
     visite_antropometriche: Array.isArray(p.visite_antropometriche) ? p.visite_antropometriche : (Array.isArray(piano.visite_antropometriche) ? piano.visite_antropometriche : []),
     piano_dati: {
       ...piano,
@@ -201,6 +204,7 @@ export const normalizePaziente = (p) => {
       modalita_uso: p.modalita_uso || piano.modalita_uso || 'LIBERA',
       mostra_macro: piano.mostra_macro !== false,
       lingua: piano.lingua || 'it',
+      allow_custom_intra_diario: Boolean(p.allow_custom_intra_diario || piano.allow_custom_intra_diario),
       anagrafica: {
         nome: p.anagrafica?.nome || p.nome || piano.anagrafica?.nome || '',
         cognome: p.anagrafica?.cognome || p.cognome || piano.anagrafica?.cognome || '',
