@@ -129,7 +129,7 @@ export async function getPaziente(codice) {
   const clean = codice.trim().toUpperCase();
   const res = await fetch(
     `${cleanUrl}/rest/v1/pazienti?codice=eq.${encodeURIComponent(clean)}&select=*`,
-    { headers: makeHeaders(), cache: 'no-store' },
+    { headers: makeHeaders() },
   );
   if (!res.ok) throw new Error('Errore connessione database');
   const rows = await res.json();
@@ -154,7 +154,7 @@ export async function getAllPazienti() {
 
   let res = await fetch(
     `${cleanUrl}/rest/v1/pazienti?select=*&order=aggiornato_il.desc`,
-    { headers: makeHeaders(token), cache: 'no-store' },
+    { headers: makeHeaders(token) },
   );
 
   if (!res.ok) {
