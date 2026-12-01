@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Text, View, TextInput, TouchableOpacity, ScrollView, SafeAreaView, ActivityIndicator, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './stile';
-import { getAllPazienti, savePaziente, deletePaziente } from './supabase';
+import { getAllPazienti, savePaziente, deletePaziente, rinominaCodicePaziente } from './supabase';
 import AdminForm from './admin_form';
 import { confirmAction } from './confirm';
 import { normalizePaziente, parseDMY } from './motore';
@@ -157,7 +157,15 @@ export default function AdminPanel({ onLogout }) {
     setLoading(true);
     setMsg('');
     try {
+      const nextCode = cur.codice ? cur.codice.trim().toUpperCase() : '';
+      const prevCode = cur._initialCodice ? cur._initialCodice.trim().toUpperCase() : '';
+      if (!cur._isNew && prevCode && nextCode && prevCode !== nextCode) {
+        await rinominaCodicePaziente(prevCode, nextCode);
+      }
       await savePaziente(cur);
+      if (nextCode) {
+        setCur((prev) => (prev ? { ...prev, codice: nextCode, _initialCodice: nextCode, _isNew: false } : prev));
+      }
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
       setDraft(null);
       await loadList();
@@ -179,7 +187,16 @@ export default function AdminPanel({ onLogout }) {
       return;
     }
 
-    const isDuplicate = cur._isNew && list.some((p) => p.codice.trim().toUpperCase() === code);
+    const prevCode = cur._initialCodice ? cur._initialCodice.trim().toUpperCase() : '';
+    const isCodeChanging = !cur._isNew && prevCode && prevCode !== code;
+    const targetAlreadyExists = list.some((p) => p.codice.trim().toUpperCase() === code);
+
+    if (isCodeChanging && targetAlreadyExists) {
+      setMsg(`❌ Impossibile rinominare in "${code}": esiste già un altro paziente con questo codice.`);
+      return;
+    }
+
+    const isDuplicate = cur._isNew && targetAlreadyExists;
     if (isDuplicate) {
       confirmAction({
         title: 'Codice Paziente Già Esistente',
