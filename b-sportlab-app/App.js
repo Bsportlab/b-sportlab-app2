@@ -92,6 +92,7 @@ const [consumedPlateItems, setConsumedPlateItems] = useState({});
 const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
 const [periConsumed, setPeriConsumed] = useState({ intra: false, post: false });
 const [customIntraC, setCustomIntraC] = useState(null);
+const [intraAdjustMode, setIntraAdjustMode] = useState(null);
 const [customFoods, setCustomFoods] = useState([]);
 const dailyLogLoadedKeyRef = useRef(null);
 const customFoodsLoadedKeyRef = useRef(null);
@@ -284,17 +285,20 @@ const lastCloudDailyCoreRef = useRef(null);
             ? { intra: Boolean(chosen.periConsumed.intra), post: Boolean(chosen.periConsumed.post) }
             : { intra: false, post: false };
           const nextIntra = chosen.customIntraC !== undefined && chosen.customIntraC !== null ? String(chosen.customIntraC) : null;
+          const nextAdjustMode = chosen.intraAdjustMode || null;
 
           setDiaryEntries(nextDiary);
           setConsumedPlateItems(nextPlate);
           setPeriConsumed(nextPeri);
           setCustomIntraC(nextIntra);
+          setIntraAdjustMode(nextAdjustMode);
           if (cloudLog && chosen === cloudLog) {
             lastCloudDailyCoreRef.current = JSON.stringify({
               diaryEntries: nextDiary,
               consumedPlateItems: nextPlate,
               periConsumed: nextPeri,
               customIntraC: nextIntra,
+              intraAdjustMode: nextAdjustMode,
             });
           } else {
             lastCloudDailyCoreRef.current = null;
@@ -307,11 +311,13 @@ const lastCloudDailyCoreRef = useRef(null);
         setConsumedPlateItems({});
         setPeriConsumed({ intra: false, post: false });
         setCustomIntraC(null);
+        setIntraAdjustMode(null);
         lastCloudDailyCoreRef.current = JSON.stringify({
           diaryEntries: emptyDiary,
           consumedPlateItems: {},
           periConsumed: { intra: false, post: false },
           customIntraC: null,
+          intraAdjustMode: null,
         });
         dailyLogLoadedKeyRef.current = activeDailyLogKey;
       })
@@ -333,9 +339,10 @@ const lastCloudDailyCoreRef = useRef(null);
         consumedPlateItems,
         periConsumed,
         customIntraC,
+        intraAdjustMode,
       })
     ).catch(() => {});
-  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed, customIntraC]);
+  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode]);
 
   // ─── ALIMENTI PERSONALI PERSISTENTI DEL PAZIENTE ────────────────────────
   const activeCustomFoodsKey = (role === 'patient' && savedCode)
@@ -590,6 +597,7 @@ const lastCloudDailyCoreRef = useRef(null);
         setConsumedPlateItems({});
         setPeriConsumed({ intra: false, post: false });
         setCustomIntraC(null);
+        setIntraAdjustMode(null);
         setCustomFoods([]);
       },
     });
@@ -629,6 +637,7 @@ const handleTogglePeriConsumed = (field, val) => {
 const handleChangeCustomIntra = (val) => {
   if (val === null) {
     setCustomIntraC(null);
+    setIntraAdjustMode(null);
     return;
   }
   const clean = String(val).replace(/[^0-9.,]/g, '');
@@ -784,7 +793,7 @@ const allTargetDays = useMemo(() => {
   // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
   useEffect(() => {
     if (role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
-    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC });
+    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode });
     if (lastCloudDailyCoreRef.current === coreSerialized) return;
 
     const timer = setTimeout(() => {
@@ -797,6 +806,7 @@ const allTargetDays = useMemo(() => {
         consumedPlateItems,
         periConsumed,
         customIntraC,
+        intraAdjustMode,
         target: {
           kcal: targetKcal,
           c: Math.round(daily?.totC || 0),
@@ -814,7 +824,7 @@ const allTargetDays = useMemo(() => {
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed, customIntraC, dietMode, daily]);
+  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode, dietMode, daily]);
 
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
@@ -934,31 +944,6 @@ const allTargetDays = useMemo(() => {
             </Text>
             <Text style={s.wSub}>{t.quizSub}</Text>
           </View>
-
-          {/* Promemoria WhatsApp penultimo giorno (Atleta) */}
-          {normPaz?.metodo === 'ATLETA' && isPenultimateDay && penultimateDay ? (
-            <View style={[s.wBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706', marginBottom: 12 }]}>
-              <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Microciclo'}</Text>
-              <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
-                {lang === 'fr'
-                  ? `Votre programme nutritionnel se termine demain (${penultimateDay.nome}). Prévenez le Dr Baldassarre sur WhatsApp pour préparer le prochain cycle :`
-                  : lang === 'en'
-                  ? `Your nutrition plan ends tomorrow (${penultimateDay.nome}). Message Dr. Baldassarre on WhatsApp to prepare the next cycle:`
-                  : `Domani finisce il tuo piano nutrizionale (${penultimateDay.nome}). Avvisa il Dott. Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
-              </Text>
-              <TouchableOpacity
-                style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 9, marginTop: 0 }]}
-                onPress={() => {
-                  const msg = t?.penultimateWaMsg || 'Ciao Federico Baldassarre, domani finisce il mio piano nutrizionale per B-sportlab. Vorrei accordarmi per il prossimo ciclo.';
-                  Linking.openURL(`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(msg)}`);
-                }}
-              >
-                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 13 }]}>
-                  {t?.notifyWaBtn || '📲 Avvisa il Dottore su WhatsApp'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
 
           {/* Avviso piano scaduto (Atleta) */}
           {normPaz?.metodo === 'ATLETA' && isPlanExpired ? (
@@ -1461,6 +1446,8 @@ const allTargetDays = useMemo(() => {
     allowCustomIntra={Boolean(normPaz?.allow_custom_intra_diario && normPaz?.metodo === 'ATLETA')}
     customIntraC={customIntraC}
     onChangeCustomIntra={handleChangeCustomIntra}
+    intraAdjustMode={intraAdjustMode}
+    onChangeIntraAdjustMode={setIntraAdjustMode}
     customFoods={customFoods}
     onAddCustomFood={handleAddCustomFood}
     onRemoveCustomFood={handleRemoveCustomFood}
@@ -1606,12 +1593,14 @@ const allTargetDays = useMemo(() => {
             </Text>
           </View>
         ) : null}
-        <TourGuidatoModal
-          visible={showTour}
-          onClose={() => setShowTour(false)}
-          paziente={normPaz}
-          lang={lang}
-        />
+        {showTour ? (
+          <TourGuidatoModal
+            visible={showTour}
+            onClose={() => setShowTour(false)}
+            paziente={normPaz}
+            lang={lang}
+          />
+        ) : null}
         <ConfirmModalContainer />
       </View>
     </ErrorBoundary>
