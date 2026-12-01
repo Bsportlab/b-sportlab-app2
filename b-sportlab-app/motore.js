@@ -138,14 +138,19 @@ export const generateAthleteDates = (startDateStr, numDays = 5) => {
   for (let i = 0; i < count; i++) {
     const cur = new Date(baseDate);
     cur.setDate(baseDate.getDate() + i);
+    const isRest = i > 1;
     result.push({
       id: `ath_${Date.now()}_${i}`,
       data: formatDateDMY(cur),
       nome: formatItalianDayLabel(cur),
       kj: i === 0 ? '1500' : i === 1 ? '2000' : '0',
-      intra: { ore: '2', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
-      recovery: { nome: 'Recovery Shake', p: '30', c: '40', f: '2' },
-      target_macro: { p: '140', f: '65', c: '450' },
+      intra: isRest
+        ? { ore: '0', gh_carbo: '0', nome: '' }
+        : { ore: '2', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
+      recovery: isRest
+        ? { nome: '', p: '0', c: '0', f: '0' }
+        : { nome: 'Recovery Shake', p: '30', c: '40', f: '2' },
+      target_macro: { p: '140', f: '65', c: isRest ? '220' : '450' },
       note: '',
     });
   }
@@ -898,31 +903,45 @@ export const calcOne = (r, tC, tP, tF) => {
   const isFruttaC = ['mela', 'pera', 'pesca', 'banana', 'frutti'].some((k) => nomeC.toLowerCase().includes(k));
   const isLatteP = nomeP.toLowerCase().includes('latte');
 
-  // Max bounds to prevent unrealistic single-meal portions (e.g. 500g potatoes)
-  const maxC = isPatata ? 280 : (isFruttaC ? 180 : (cC < 40 ? 250 : 180));
-  const rawGC = cC >= 5 ? Math.max(0, Math.min(maxC, ((tC - vC) / cC) * 100)) : 0;
-  const gC = round5(rawGC);
-  const gCCotto = estimateCookedGrams(gC, nomeC, 'c');
+  // Max bounds to prevent unrealistic single-meal portions while supporting high-carb athletes
+  const maxC = isPatata ? 650 : (isFruttaC ? 250 : (cC < 50 ? 350 : 280));
+  const maxP = isLatteP ? 250 : (pP < 15 ? 280 : 250);
+  const maxF = isOlio ? 25 : (fF < 25 ? 80 : 40);
 
+  // Coupled iterative 3-macro solver (C <-> P <-> F) so pasta/cereals/milk/legumes/nuts count for ALL macros
+  let curC = cC >= 5 ? Math.max(0, Math.min(maxC, ((tC - vC) / cC) * 100)) : 0;
+  let curP = pP >= 2.5 ? Math.max(0, Math.min(maxP, ((tP - vP - (curC / 100) * cP) / pP) * 100)) : 0;
+  let curF = 0;
+
+  for (let iter = 0; iter < 8; iter++) {
+    const remC = tC - vC - ((curP / 100) * pC) - ((curF / 100) * fC);
+    curC = cC >= 5 ? Math.max(0, Math.min(maxC, (remC / cC) * 100)) : 0;
+
+    const remP = tP - vP - ((curC / 100) * cP) - ((curF / 100) * fP);
+    curP = pP >= 2.5 ? Math.max(0, Math.min(maxP, (remP / pP) * 100)) : 0;
+
+    const remF = tF - vF - ((curC / 100) * cF) - ((curP / 100) * pF);
+    if (fF >= 8) {
+      curF = remF <= 1.5 ? 0 : Math.max(5, Math.min(maxF, (remF / fF) * 100));
+    } else {
+      curF = 0;
+    }
+  }
+
+  const gC = curC <= 2 ? 0 : Math.min(maxC, round5(curC));
+  const gCCotto = estimateCookedGrams(gC, nomeC, 'c');
   const protFromC = (gC / 100) * cP;
   const fatFromC = (gC / 100) * cF;
 
-  // For liquid milk clamp to 250ml (~1 cup); otherwise pP < 15 is 250g, pP >= 15 is 220g
-  const maxP = isLatteP ? 250 : (pP < 15 ? 250 : 220);
-  // Lower threshold from pP >= 4 to pP >= 2.5 so milk (pP: 3.4) calculates properly!
-  const rawGP = pP >= 2.5 ? Math.max(0, Math.min(maxP, ((tP - vP - protFromC) / pP) * 100)) : 0;
-  const gP = Math.min(maxP, round5(rawGP));
+  const gP = curP <= 2 ? 0 : Math.min(maxP, round5(curP));
   const gPCotto = estimateCookedGrams(gP, nomeP, 'p');
-
   const carbFromP = (gP / 100) * pC;
   const fatFromP = (gP / 100) * pF;
 
-  const maxF = isOlio ? 20 : (fF < 25 ? 60 : 35);
-  // Min fat: recipes specifying oil get min 5g; nuts/seeds/dark chocolate get min 10g so they never display 0g!
-  const minF = (fF >= 8) ? (isOlio ? 5 : (fF >= 40 ? 10 : 15)) : 0;
-  const idealGF = fF >= 8 ? ((tF - vF - fatFromC - fatFromP) / fF) * 100 : 0;
-  const rawGF = fF >= 8 ? Math.max(minF, Math.min(maxF, idealGF)) : 0;
-  const gF = Math.min(maxF, round5(rawGF));
+  const finalRemF = tF - vF - fatFromC - fatFromP;
+  const gF = (fF >= 8 && finalRemF > 1.5)
+    ? Math.min(maxF, isOlio ? Math.max(3, Math.round((finalRemF / fF) * 100)) : Math.max(5, round5((finalRemF / fF) * 100)))
+    : 0;
   const carbFromF = (gF / 100) * fC;
   const protFromF = (gF / 100) * fP;
 
@@ -1214,7 +1233,48 @@ const MAIN_EXCLUDE_CARBS = new Set([
 const MAIN_EXCLUDE_PROTS = new Set([
   'whey_isolate', 'proteine_vegetali_polvere',
   'latte_intero', 'latte_ps', 'latte_scremato', 'latte_zymil', 'latte_soia', 'latte_avena', 'latte_mandorla',
+  'yogurt_greco_intero', 'yogurt_bianco_magro', 'yogurt_bianco_intero', 'skyr_bianco', 'spalmabile_light',
 ]);
+
+// Limiti realistici per singola porzione in Componi Piatto (es. max 250ml latte, max 250g yogurt, max 80g parmigiano)
+export function getComponiFoodBounds(it) {
+  if (!it) return { minG: 10, maxG: 300 };
+  const id = String(it.id || '');
+  const cat = it.cat;
+
+  if (cat === 'C') {
+    if (id.startsWith('patat')) return { minG: 50, maxG: 950 };
+    if (id === 'gnocchi_patate') return { minG: 80, maxG: 500 };
+    if (id.startsWith('pane_') || id === 'piadina_evo') return { minG: 30, maxG: 400 };
+    return { minG: 15, maxG: 300 };
+  }
+
+  if (cat === 'P') {
+    if (id.startsWith('latte_')) return { minG: 100, maxG: 250 };
+    if (id === 'yogurt_bianco_magro' || id === 'yogurt_bianco_intero') return { minG: 125, maxG: 250 };
+    if (id === 'yogurt_greco_intero' || id === 'skyr_bianco' || id === 'fiocchi_latte') return { minG: 100, maxG: 250 };
+    if (id === 'ricotta_vaccina' || id === 'ricotta_capra' || id === 'caciotta_magra') return { minG: 50, maxG: 200 };
+    if (id === 'spalmabile_light') return { minG: 50, maxG: 150 };
+    if (id === 'parmigiano') return { minG: 15, maxG: 80 };
+    if (id.startsWith('mozzarella_')) return { minG: 50, maxG: 150 };
+    if (id.includes('_scatola') || id === 'piselli_lessati') return { minG: 100, maxG: 300 };
+    if (['lenticchie_secche', 'ceci_secchi', 'fagioli_borlotti_secchi', 'fave_secche'].includes(id)) return { minG: 40, maxG: 120 };
+    if (id === 'edamame' || id === 'lupini') return { minG: 50, maxG: 200 };
+    if (id === 'uova_intere') return { minG: 55, maxG: 220 };
+    if (id === 'whey_isolate' || id === 'proteine_vegetali_polvere') return { minG: 15, maxG: 50 };
+    if (id === 'bresaola' || id.startsWith('prosciutto_')) return { minG: 30, maxG: 150 };
+    return { minG: 20, maxG: 350 };
+  }
+
+  if (cat === 'F') {
+    if (id.startsWith('olio_') || id === 'burro_ghee') return { minG: 3, maxG: 45 };
+    if (id === 'avocado' || id.startsWith('olive_')) return { minG: 30, maxG: 180 };
+    return { minG: 5, maxG: 70 };
+  }
+
+  if (cat === 'FR') return { minG: 60, maxG: 250 };
+  return { minG: 100, maxG: 300 };
+}
 
 export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
   const res = {};
@@ -1367,16 +1427,22 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
 
       const computed = items.map((it) => {
         const cookable = isCookableFood(it);
+        const { minG, maxG } = getComponiFoodBounds(it);
+        const c100 = Number(it.c) || 0;
+        const p100 = Number(it.p) || 0;
+        const f100 = Number(it.f) || 0;
+        const kcal100 = Number(it.kcal) || Math.round(c100 * 4 + p100 * 4 + f100 * 9);
+
         let gCrudo = 0;
         if (cat === 'C') {
-          const per100 = it.c > 0 ? it.c : 70;
-          gCrudo = Math.max(15, round5(t.c / (per100 / 100)));
+          const per100 = c100 > 0 ? c100 : 70;
+          gCrudo = Math.min(maxG, Math.max(minG, round5(t.c / (per100 / 100))));
         } else if (cat === 'P') {
-          const per100 = it.p > 0 ? it.p : 20;
-          gCrudo = Math.max(20, round5(t.p / (per100 / 100)));
+          const per100 = p100 > 0 ? p100 : 20;
+          gCrudo = Math.min(maxG, Math.max(minG, round5(t.p / (per100 / 100))));
         } else if (cat === 'F') {
-          const per100 = it.f > 0 ? it.f : 80;
-          gCrudo = Math.max(5, round5(t.f / (per100 / 100)));
+          const per100 = f100 > 0 ? f100 : 80;
+          gCrudo = Math.min(maxG, Math.max(minG, round5(t.f / (per100 / 100))));
         } else if (cat === 'V') {
           gCrudo = 200;
         } else if (cat === 'FR') {
@@ -1390,15 +1456,22 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
           cat: it.cat,
           isPrimary: Boolean(it.isPrimary),
           isCookable: cookable,
+          isCappedFluid: String(it.id || '').startsWith('latte_'),
+          minG,
+          maxG,
+          c100,
+          p100,
+          f100,
+          kcal100,
           gCrudo,
           gCotto,
           cookedRatio: it.cookedRatio || 1.0,
           cookedLabel: it.cookedLabel || 'cotto',
           servingUnit: it.servingUnit || '',
-          kcal: Math.round(((it.kcal || 100) * gCrudo) / 100),
-          p: Math.round(((it.p || 0) * gCrudo) / 100),
-          c: Math.round(((it.c || 0) * gCrudo) / 100),
-          f: Math.round(((it.f || 0) * gCrudo) / 100),
+          kcal: Math.round((kcal100 * gCrudo) / 100),
+          p: Math.round((p100 * gCrudo) / 100),
+          c: Math.round((c100 * gCrudo) / 100),
+          f: Math.round((f100 * gCrudo) / 100),
         };
       });
 
@@ -1450,4 +1523,234 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
   });
 
   return res;
+}
+
+// ─── SOLUTORE MULTI-MACRO COMPLETO PER COMPONI IL TUO PIATTO (C <-> P <-> F) ──
+export function solveComponiPiattoMeal(mealData, checkedIds = []) {
+  const carboItems = [...(mealData?.carbo?.primary || []), ...(mealData?.carbo?.alternatives || [])];
+  const protItems = [...(mealData?.protein?.primary || []), ...(mealData?.protein?.alternatives || [])];
+  const fatItems = [...(mealData?.fat?.primary || []), ...(mealData?.fat?.alternatives || [])];
+  const fruitItems = [...(mealData?.fruits?.primary || []), ...(mealData?.fruits?.alternatives || [])].filter((x) => x && x.id);
+
+  const allItems = [...carboItems, ...protItems, ...fatItems, ...fruitItems];
+  const target = mealData?.target || { c: 50, p: 25, f: 12 };
+  const tC = Number(target.c) || 0;
+  const tP = Number(target.p) || 0;
+  const tF = Number(target.f) || 0;
+
+  const checkedSet = new Set(checkedIds || []);
+  const checkedC = carboItems.filter((x) => checkedSet.has(x.id));
+  const checkedP = protItems.filter((x) => checkedSet.has(x.id));
+  const checkedF = fatItems.filter((x) => checkedSet.has(x.id));
+  const checkedFR = fruitItems.filter((x) => checkedSet.has(x.id));
+
+  const getDensity = (it) => {
+    const baseG = it.gCrudo > 0 ? it.gCrudo : 100;
+    const c100 = it.c100 !== undefined ? it.c100 : ((Number(it.c) || 0) * 100) / baseG;
+    const p100 = it.p100 !== undefined ? it.p100 : ((Number(it.p) || 0) * 100) / baseG;
+    const f100 = it.f100 !== undefined ? it.f100 : ((Number(it.f) || 0) * 100) / baseG;
+    const kcal100 = it.kcal100 !== undefined ? it.kcal100 : ((Number(it.kcal) || 0) * 100) / baseG;
+    const bounds = (it.minG !== undefined && it.maxG !== undefined)
+      ? { minG: it.minG, maxG: it.maxG }
+      : getComponiFoodBounds(it);
+    return { c100, p100, f100, kcal100, minG: bounds.minG, maxG: bounds.maxG };
+  };
+
+  const sumRaw = (items, gMap) => {
+    let c = 0, p = 0, f = 0, kcal = 0;
+    items.forEach((it) => {
+      const g = gMap[it.id] || 0;
+      if (g <= 0) return;
+      const d = getDensity(it);
+      c += (g * d.c100) / 100;
+      p += (g * d.p100) / 100;
+      f += (g * d.f100) / 100;
+      kcal += (g * d.kcal100) / 100;
+    });
+    return { c, p, f, kcal };
+  };
+
+  const waterFill = (items, macroKey, neededMacro, gMap) => {
+    if (items.length === 0) return;
+    if (neededMacro <= 1.5) {
+      items.forEach((it) => { gMap[it.id] = 0; });
+      return;
+    }
+    const per100Key = macroKey === 'c' ? 'c100' : macroKey === 'p' ? 'p100' : 'f100';
+    const enriched = items.map((it) => {
+      const d = getDensity(it);
+      const val100 = d[per100Key] > 0.2 ? d[per100Key] : 0;
+      return { it, d, val100, maxCapMacro: (d.maxG * val100) / 100 };
+    }).sort((a, b) => a.maxCapMacro - b.maxCapMacro);
+
+    let remaining = neededMacro;
+    let remCount = enriched.length;
+    enriched.forEach((entry) => {
+      if (entry.val100 <= 0) {
+        gMap[entry.it.id] = Math.min(entry.d.maxG, entry.d.minG);
+        remCount -= 1;
+        return;
+      }
+      const share = remaining / Math.max(1, remCount);
+      if (entry.maxCapMacro <= share) {
+        gMap[entry.it.id] = entry.d.maxG;
+        remaining = Math.max(0, remaining - entry.maxCapMacro);
+      } else {
+        const g = Math.max(entry.d.minG, Math.min(entry.d.maxG, (share / entry.val100) * 100));
+        gMap[entry.it.id] = g;
+        remaining = Math.max(0, remaining - (g * entry.val100) / 100);
+      }
+      remCount -= 1;
+    });
+  };
+
+  const workG = {};
+  allItems.forEach((it) => {
+    workG[it.id] = it.gCrudo || 0;
+  });
+
+  // Fissa eventuali frutti selezionati (es. Pre-nanna 60g)
+  checkedFR.forEach((it) => {
+    workG[it.id] = it.gCrudo || 60;
+  });
+
+  const frMacros = sumRaw(checkedFR, workG);
+
+  // Risoluzione accoppiata iterativa sugli alimenti spuntati (C <-> P <-> F)
+  if (checkedC.length > 0 || checkedP.length > 0 || checkedF.length > 0) {
+    for (let iter = 0; iter < 8; iter++) {
+      const mP = sumRaw(checkedP, workG);
+      const mF = sumRaw(checkedF, workG);
+      waterFill(checkedC, 'c', Math.max(0, tC - mP.c - mF.c - frMacros.c), workG);
+
+      const mC = sumRaw(checkedC, workG);
+      const mF2 = sumRaw(checkedF, workG);
+      waterFill(checkedP, 'p', Math.max(0, tP - mC.p - mF2.p - frMacros.p), workG);
+
+      const mC2 = sumRaw(checkedC, workG);
+      const mP2 = sumRaw(checkedP, workG);
+      waterFill(checkedF, 'f', Math.max(0, tF - mC2.f - mP2.f - frMacros.f), workG);
+    }
+  }
+
+  // Arrotondamento pulito degli alimenti spuntati
+  const gramsById = {};
+  const quantizeChecked = (it, raw) => {
+    if (raw <= 0) return 0;
+    const d = getDensity(it);
+    if (it.cat === 'F' && d.maxG <= 45) {
+      return raw < 2 ? 0 : Math.max(d.minG, Math.min(d.maxG, Math.round(raw)));
+    }
+    return Math.max(d.minG, Math.min(d.maxG, round5(raw)));
+  };
+
+  checkedC.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id]); });
+  checkedP.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id]); });
+  checkedF.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id]); });
+  checkedFR.forEach((it) => { gramsById[it.id] = it.gCrudo || 60; });
+
+  const finalC = sumRaw(checkedC, gramsById);
+  const finalP = sumRaw(checkedP, gramsById);
+  const finalF = sumRaw(checkedF, gramsById);
+  const finalFR = sumRaw(checkedFR, gramsById);
+
+  const remCForUnchecked = Math.max(0, tC - finalP.c - finalF.c - finalFR.c);
+  const baseRemP = Math.max(0, tP - finalC.p - finalF.p - finalFR.p);
+  const needsMoreProteinWithChecked = checkedP.length > 0 && finalP.p < (baseRemP - 3);
+  const remPForUnchecked = needsMoreProteinWithChecked ? Math.max(0, baseRemP - finalP.p) : baseRemP;
+  const remFForUnchecked = Math.max(0, tF - finalC.f - finalP.f - finalFR.f);
+
+  const isCarboCovered = (checkedP.length > 0 || checkedF.length > 0 || checkedFR.length > 0) && remCForUnchecked <= 2;
+  const isProtCovered = (checkedC.length > 0 || checkedF.length > 0 || checkedFR.length > 0) && baseRemP <= 1.5;
+  const isFatCovered = (checkedC.length > 0 || checkedP.length > 0 || checkedFR.length > 0) && remFForUnchecked <= 1.5;
+
+  carboItems.forEach((it) => {
+    if (checkedSet.has(it.id)) return;
+    if (isCarboCovered) {
+      gramsById[it.id] = 0;
+    } else {
+      const d = getDensity(it);
+      const per100 = d.c100 > 0 ? d.c100 : 70;
+      gramsById[it.id] = Math.min(d.maxG, Math.max(d.minG, round5(remCForUnchecked / (per100 / 100))));
+    }
+  });
+
+  protItems.forEach((it) => {
+    if (checkedSet.has(it.id)) return;
+    if (isProtCovered || (needsMoreProteinWithChecked && remPForUnchecked <= 1.5)) {
+      gramsById[it.id] = 0;
+    } else {
+      const d = getDensity(it);
+      const per100 = d.p100 > 0 ? d.p100 : 20;
+      gramsById[it.id] = Math.min(d.maxG, Math.max(d.minG, round5(remPForUnchecked / (per100 / 100))));
+    }
+  });
+
+  fatItems.forEach((it) => {
+    if (checkedSet.has(it.id)) return;
+    if (isFatCovered) {
+      gramsById[it.id] = 0;
+    } else {
+      const d = getDensity(it);
+      const per100 = d.f100 > 0 ? d.f100 : 80;
+      if (d.maxG <= 45) {
+        gramsById[it.id] = Math.min(d.maxG, Math.max(d.minG, Math.round(remFForUnchecked / (per100 / 100))));
+      } else {
+        gramsById[it.id] = Math.min(d.maxG, Math.max(d.minG, round5(remFForUnchecked / (per100 / 100))));
+      }
+    }
+  });
+
+  fruitItems.forEach((it) => {
+    if (!checkedSet.has(it.id)) gramsById[it.id] = it.gCrudo || 60;
+  });
+
+  const macrosById = {};
+  const gCottoById = {};
+  allItems.forEach((it) => {
+    const g = gramsById[it.id] !== undefined ? gramsById[it.id] : (it.gCrudo || 0);
+    const d = getDensity(it);
+    macrosById[it.id] = {
+      c: Math.round((d.c100 * g) / 100),
+      p: Math.round((d.p100 * g) / 100),
+      f: Math.round((d.f100 * g) / 100),
+      kcal: Math.round((d.kcal100 * g) / 100),
+    };
+    gCottoById[it.id] = it.isCookable ? round5(g * (it.cookedRatio || 1.0)) : g;
+  });
+
+  const mealTotals = {
+    c: Math.round(finalC.c + finalP.c + finalF.c + finalFR.c),
+    p: Math.round(finalC.p + finalP.p + finalF.p + finalFR.p),
+    f: Math.round(finalC.f + finalP.f + finalF.f + finalFR.f),
+    kcal: Math.round(finalC.kcal + finalP.kcal + finalF.kcal + finalFR.kcal),
+  };
+
+  return {
+    gramsById,
+    gCottoById,
+    macrosById,
+    mealTotals,
+    target: { c: tC, p: tP, f: tF },
+    checkedCount: checkedC.length + checkedP.length + checkedF.length + checkedFR.length,
+    checkedByCat: { C: checkedC, P: checkedP, F: checkedF, FR: checkedFR },
+    needsMoreProteinWithChecked,
+    remaining: {
+      c: Math.round(remCForUnchecked),
+      p: Math.round(remPForUnchecked),
+      f: Math.round(remFForUnchecked),
+    },
+    covered: {
+      carbo: isCarboCovered,
+      protein: isProtCovered,
+      fat: isFatCovered,
+    },
+    crossContribs: {
+      cFromOther: Math.round(finalP.c + finalF.c + finalFR.c),
+      pFromOther: Math.round(finalC.p + finalF.p + finalFR.p),
+      fFromOther: Math.round(finalC.f + finalP.f + finalFR.f),
+      pFromCheckedProt: Math.round(finalP.p),
+      baseRemP: Math.round(baseRemP),
+    },
+  };
 }
