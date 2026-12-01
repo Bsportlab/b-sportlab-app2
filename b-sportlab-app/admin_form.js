@@ -1495,6 +1495,22 @@ export default function AdminForm({
                 <View>
                   <View style={s.row}>
                     <View style={s.col}>
+                      <Text style={s.lbl}>Carbo C (g):</Text>
+                      <TextInput
+                        style={s.inp}
+                        keyboardType="numeric"
+                        value={String(cur.piano_dati?.target_benessere?.c ?? '180')}
+                        onChangeText={(v) => updPiano('target_benessere', 'c', v)}
+                      />
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                        {cKcal} kcal ({cPct}%)
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#64748B' }}>
+                        {M.calcGPerKg(c, startWeight)} g/kg
+                      </Text>
+                    </View>
+
+                    <View style={s.col}>
                       <Text style={s.lbl}>Prot P (g):</Text>
                       <TextInput
                         style={s.inp}
@@ -1525,27 +1541,11 @@ export default function AdminForm({
                         {M.calcGPerKg(f, startWeight)} g/kg
                       </Text>
                     </View>
-
-                    <View style={s.col}>
-                      <Text style={s.lbl}>Carbo C (g):</Text>
-                      <TextInput
-                        style={s.inp}
-                        keyboardType="numeric"
-                        value={String(cur.piano_dati?.target_benessere?.c ?? '180')}
-                        onChangeText={(v) => updPiano('target_benessere', 'c', v)}
-                      />
-                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
-                        {cKcal} kcal ({cPct}%)
-                      </Text>
-                      <Text style={{ fontSize: 10, color: '#64748B' }}>
-                        {M.calcGPerKg(c, startWeight)} g/kg
-                      </Text>
-                    </View>
                   </View>
 
                   <View style={[s.wBox, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0', marginTop: 10 }]}>
                     <Text style={[s.bold, { fontSize: 14, color: '#166534' }]}>
-                      🔥 Totale: {totKcal} kcal/die (P: {pKcal} • L: {fKcal} • C: {cKcal} kcal)
+                      🔥 Totale: {totKcal} kcal/die (C: {cKcal} • P: {pKcal} • L: {fKcal} kcal)
                     </Text>
                     <Text style={[s.txt, { fontSize: 12, color: '#15803D', marginTop: 2 }]}>
                       Bilancio vs Fabbisogno ({bmrLafKcal} kcal):{' '}
@@ -1595,6 +1595,16 @@ export default function AdminForm({
                 <View>
                   <View style={s.row}>
                     <View style={s.col}>
+                      <Text style={s.lbl}>Carbo C (g):</Text>
+                      <TextInput
+                        style={s.inp}
+                        keyboardType="numeric"
+                        value={String(cur.piano_dati?.riposo_fitness?.c ?? '160')}
+                        onChangeText={(v) => updPiano('riposo_fitness', 'c', v)}
+                      />
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
+                    </View>
+                    <View style={s.col}>
                       <Text style={s.lbl}>Prot P (g):</Text>
                       <TextInput
                         style={s.inp}
@@ -1614,24 +1624,14 @@ export default function AdminForm({
                       />
                       <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{fKcal} kcal ({fPct}%)</Text>
                     </View>
-                    <View style={s.col}>
-                      <Text style={s.lbl}>Carbo C (g):</Text>
-                      <TextInput
-                        style={s.inp}
-                        keyboardType="numeric"
-                        value={String(cur.piano_dati?.riposo_fitness?.c ?? '160')}
-                        onChangeText={(v) => updPiano('riposo_fitness', 'c', v)}
-                      />
-                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
-                    </View>
                   </View>
 
                   <View style={[s.wBox, { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', marginTop: 6 }]}>
                     <Text style={[s.bold, { color: '#0F172A', fontSize: 13 }]}>
-                      Riposo: {totKcal} kcal (P: {pKcal} • L: {fKcal} • C: {cKcal} kcal)
+                      Riposo: {totKcal} kcal (C: {cKcal} • P: {pKcal} • L: {fKcal} kcal)
                     </Text>
                     <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                      P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} • C: {M.calcGPerKg(c, startWeight)} g/kg
+                      C: {M.calcGPerKg(c, startWeight)} • P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} g/kg
                     </Text>
                   </View>
                 </View>
@@ -1693,6 +1693,16 @@ export default function AdminForm({
                     {/* Macro Inputs per questo giorno di allenamento */}
                     <View style={[s.row, { marginTop: 8 }]}>
                       <View style={s.col}>
+                        <Text style={s.lbl}>Carbo C (g):</Text>
+                        <TextInput
+                          style={s.inp}
+                          keyboardType="numeric"
+                          value={String(w.c !== undefined ? w.c : c)}
+                          onChangeText={(v) => handleUpdWorkout(w.id, 'c', v)}
+                        />
+                        <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
+                      </View>
+                      <View style={s.col}>
                         <Text style={s.lbl}>Prot P (g):</Text>
                         <TextInput
                           style={s.inp}
@@ -1711,16 +1721,6 @@ export default function AdminForm({
                           onChangeText={(v) => handleUpdWorkout(w.id, 'f', v)}
                         />
                         <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{fKcal} kcal ({fPct}%)</Text>
-                      </View>
-                      <View style={s.col}>
-                        <Text style={s.lbl}>Carbo C (g):</Text>
-                        <TextInput
-                          style={s.inp}
-                          keyboardType="numeric"
-                          value={String(w.c !== undefined ? w.c : c)}
-                          onChangeText={(v) => handleUpdWorkout(w.id, 'c', v)}
-                        />
-                        <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
                       </View>
                     </View>
 
@@ -1743,7 +1743,7 @@ export default function AdminForm({
                         </TouchableOpacity>
                       </View>
                       <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 2 }}>
-                        P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} • C: {M.calcGPerKg(c, startWeight)} g/kg • Acqua: +500ml
+                        C: {M.calcGPerKg(c, startWeight)} • P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} g/kg • Acqua: +500ml
                       </Text>
                     </View>
                   </View>
@@ -1805,18 +1805,28 @@ export default function AdminForm({
                 const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
                 const kj = safeNum(g.kj) || 0;
                 const totKcalEst = Math.round((b * c) + kj);
+                const hasWorkoutDay = kj > 0;
 
                 const ore = safeNum(g.intra?.ore) || 0;
                 const gh = safeNum(g.intra?.gh_carbo) || 0;
-                const intraC = Math.round(ore * gh);
+                const rawIntraC = Math.round(ore * gh);
+                const rawIntraKcal = rawIntraC * 4;
 
-                // Calcolo post workout
-                const postP = safeNum(g.recovery?.p || 30);
-                const postC = safeNum(g.recovery?.c || 40);
-                const postF = safeNum(g.recovery?.f || 2);
+                // Calcolo post workout (allineato 100% a motore.js: nessun fallback fantasma quando impostato a 0)
+                const rawPostP = (g.recovery?.p !== undefined && g.recovery?.p !== '') ? safeNum(g.recovery.p) : 0;
+                const rawPostC = (g.recovery?.c !== undefined && g.recovery?.c !== '') ? safeNum(g.recovery.c) : 0;
+                const rawPostF = (g.recovery?.f !== undefined && g.recovery?.f !== '') ? safeNum(g.recovery.f) : 0;
+                const rawPostKcal = Math.round((rawPostP * 4) + (rawPostC * 4) + (rawPostF * 9));
+
+                // In motore.js Intra & Post si applicano nei giorni di allenamento (kJ > 0)
+                const intraC = hasWorkoutDay ? rawIntraC : 0;
+                const intraKcal = intraC * 4;
+                const postP = hasWorkoutDay ? rawPostP : 0;
+                const postC = hasWorkoutDay ? rawPostC : 0;
+                const postF = hasWorkoutDay ? rawPostF : 0;
                 const postKcal = Math.round((postP * 4) + (postC * 4) + (postF * 9));
 
-                // Macro target
+                // Macro target giornata
                 const totP = safeNum(g.target_macro?.p) || Math.round(startWeight * 1.8);
                 const totF = safeNum(g.target_macro?.f) || Math.round(startWeight * 0.9);
                 const totC = safeNum(g.target_macro?.c) || Math.max(100, Math.round((totKcalEst - (totP * 4) - (totF * 9)) / 4));
@@ -1827,6 +1837,78 @@ export default function AdminForm({
                 const pPct = totKcalMacro > 0 ? Math.round((pKcal / totKcalMacro) * 100) : 0;
                 const fPct = totKcalMacro > 0 ? Math.round((fKcal / totKcalMacro) * 100) : 0;
                 const cPct = totKcalMacro > 0 ? Math.round((cKcal / totKcalMacro) * 100) : 0;
+
+                // Ripartizione automatica esatta per ciascun pasto (con Pre-nanna)
+                const pnCust = g.pasti_custom?.['Pre-nanna'];
+                const pnC = pnCust?.c !== undefined && pnCust?.c !== '' ? safeNum(pnCust.c) : 7;
+                const pnP = pnCust?.p !== undefined && pnCust?.p !== '' ? safeNum(pnCust.p) : 0;
+                const pnF = pnCust?.f !== undefined && pnCust?.f !== '' ? safeNum(pnCust.f) : 0;
+
+                const remAutoP = Math.max(0, totP - postP - pnP);
+                const remAutoF = Math.max(0, totF - postF - pnF);
+                const remAutoC = Math.max(0, totC - intraC - postC - pnC);
+                const targetPeriC = Math.round(startWeight * 2.0);
+                const maxPeriEach = hasWorkoutDay ? Math.min(targetPeriC, Math.floor(remAutoC / 2)) : 0;
+                const remRemainingC = hasWorkoutDay ? Math.max(0, remAutoC - (maxPeriEach * 2)) : 0;
+                const remSnackC = Math.round(remRemainingC * 0.35);
+                const remCenaC = Math.max(0, remRemainingC - remSnackC);
+
+                const autoWeightsP = { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 };
+                const autoWeightsF = { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 };
+                const autoWeightsC = { Colazione: 0.25, Pranzo: 0.35, Merenda: 0.15, Cena: 0.25 };
+
+                const dayAutoMealTargets = {};
+                M.MEALS.forEach((m) => {
+                  const pVal = Math.round(remAutoP * autoWeightsP[m]);
+                  const fVal = Math.round(remAutoF * autoWeightsF[m]);
+                  let cVal = 0;
+                  if (hasWorkoutDay) {
+                    if (m === 'Colazione' || m === 'Pranzo') cVal = maxPeriEach;
+                    else if (m === 'Merenda') cVal = remSnackC;
+                    else if (m === 'Cena') cVal = remCenaC;
+                  } else {
+                    cVal = Math.round(remAutoC * autoWeightsC[m]);
+                  }
+                  const kcalVal = (pVal * 4) + (fVal * 9) + (cVal * 4);
+                  dayAutoMealTargets[m] = { p: pVal, f: fVal, c: cVal, kcal: kcalVal };
+                });
+                dayAutoMealTargets['Pre-nanna'] = { p: pnP, f: pnF, c: pnC, kcal: (pnP * 4) + (pnF * 9) + (pnC * 4) };
+
+                const hasAnyCustomInDay = Object.keys(g.pasti_custom || {}).some(
+                  (k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f
+                );
+
+                // Somma macro dei 5 pasti solidi + Bici (Intra) + Post-Workout vs Target Giornata
+                const athleteMealsList = M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
+                const effMealsMap = {};
+                let sumMealsC = 0;
+                let sumMealsP = 0;
+                let sumMealsF = 0;
+                athleteMealsList.forEach((mName) => {
+                  const at = dayAutoMealTargets[mName] || { p: 0, c: 0, f: 0 };
+                  const cm = g.pasti_custom?.[mName] || {};
+                  const mC = (cm.c !== undefined && cm.c !== null && cm.c !== '') ? safeNum(cm.c) : at.c;
+                  const mP = (cm.p !== undefined && cm.p !== null && cm.p !== '') ? safeNum(cm.p) : at.p;
+                  const mF = (cm.f !== undefined && cm.f !== null && cm.f !== '') ? safeNum(cm.f) : at.f;
+                  effMealsMap[mName] = { c: mC, p: mP, f: mF, kcal: (mP * 4) + (mC * 4) + (mF * 9), isCustom: Boolean(cm.c || cm.p || cm.f) };
+                  sumMealsC += mC;
+                  sumMealsP += mP;
+                  sumMealsF += mF;
+                });
+                const sumMealsKcal = (sumMealsP * 4) + (sumMealsC * 4) + (sumMealsF * 9);
+
+                const effDayC = sumMealsC + intraC + postC;
+                const effDayP = sumMealsP + postP;
+                const effDayF = sumMealsF + postF;
+                const effDayKcal = sumMealsKcal + intraKcal + postKcal;
+
+                const diffC = effDayC - totC;
+                const diffP = effDayP - totP;
+                const diffF = effDayF - totF;
+                const diffKcal = effDayKcal - totKcalMacro;
+                const hasPeriSupplements = (intraC > 0 || postC > 0 || postP > 0 || postF > 0);
+                const isCloseToTarget = Math.abs(diffC) <= 5 && Math.abs(diffP) <= 3 && Math.abs(diffF) <= 3;
+                const isPeriCarboOverflow = (intraC + postC + pnC) > totC;
 
                 const isDupOpen = dupSourceIdx === idx;
 
@@ -1913,33 +1995,48 @@ export default function AdminForm({
                       </View>
                     </View>
 
-                    {/* Intestazione Peri-Workout con Tasto Azzeramento Rapido */}
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 2 }}>
+                    {/* Intestazione Strategia Bici & Recovery con Tasto Azzeramento / Stato Riposo */}
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
                       <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
-                        ⚡ Strategia Peri-Workout:
+                        ⚡ Strategia in Bici &amp; Post-Workout:
                       </Text>
-                      <TouchableOpacity
-                        style={{
-                          backgroundColor: '#FEF2F2',
-                          borderColor: '#FCA5A5',
-                          borderWidth: 1,
-                          borderRadius: 6,
-                          paddingHorizontal: 8,
-                          paddingVertical: 3,
-                        }}
-                        onPress={() => handleResetPeriWorkout(idx)}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626' }}>
-                          🔄 Azzera Intra & Post
-                        </Text>
-                      </TouchableOpacity>
+                      {hasWorkoutDay ? (
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: '#FEF2F2',
+                            borderColor: '#FCA5A5',
+                            borderWidth: 1,
+                            borderRadius: 6,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                          }}
+                          onPress={() => handleResetPeriWorkout(idx)}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626' }}>
+                            🔄 Azzera Intra &amp; Post
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View style={{ backgroundColor: '#F1F5F9', borderColor: '#CBD5E1', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#64748B' }}>
+                            🛌 Riposo (kJ = 0): Bici/Recovery esclusi
+                          </Text>
+                        </View>
+                      )}
                     </View>
 
-                    {/* 2. Intra-Workout (nella borraccia) */}
-                    <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FCD34D', borderRadius: 8, padding: 10, marginTop: 8 }}>
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309', marginBottom: 4 }}>
-                        🚴 Intra-Workout (nella borraccia):
-                      </Text>
+                    {/* 2. Intra-Workout (in bici) */}
+                    <View style={{ backgroundColor: hasWorkoutDay ? '#FFFBEB' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkoutDay ? '#FCD34D' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 4, opacity: hasWorkoutDay ? 1 : 0.72 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309' }}>
+                          🚴 Intra-Workout (in bici / borraccia):
+                        </Text>
+                        <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#FDE68A' }}>
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>
+                            {intraC}g C • {intraKcal} kcal {hasWorkoutDay ? `(${M.calcGPerKg(intraC, startWeight)} g/kg)` : '(inattivo)'}
+                          </Text>
+                        </View>
+                      </View>
                       <View style={s.row}>
                         <View style={{ flex: 1 }}>
                           <Text style={s.lbl}>Ore allenamento:</Text>
@@ -1960,18 +2057,25 @@ export default function AdminForm({
                           />
                         </View>
                       </View>
-                      {intraC > 0 ? (
-                        <Text style={{ fontSize: 11, color: '#92400E', fontWeight: 'bold', marginTop: 4 }}>
-                          🍶 Totale borraccia: {intraC}g carboidrati ({g.intra?.nome || 'Maltodestrine/Gel'})
+                      {rawIntraC > 0 ? (
+                        <Text style={{ fontSize: 11, color: hasWorkoutDay ? '#92400E' : '#64748B', fontWeight: 'bold', marginTop: 4 }}>
+                          🍶 Borraccia: {rawIntraC}g Carbo ({rawIntraKcal} kcal) — {g.intra?.nome || 'Maltodestrine/Gel'}{!hasWorkoutDay ? ' (⚠️ imposta kJ > 0 per conteggiarlo)' : ''}
                         </Text>
                       ) : null}
                     </View>
 
-                    {/* 3. Post-Workout Recovery Shake con Scelta Grammi P, C, F e Preset */}
-                    <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10, marginTop: 8 }}>
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', marginBottom: 4 }}>
-                        🥤 Post-Workout Recovery (Carboidrati & Proteine):
-                      </Text>
+                    {/* 3. Post-Workout Recovery Shake */}
+                    <View style={{ backgroundColor: hasWorkoutDay ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkoutDay ? '#86EFAC' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 8, opacity: hasWorkoutDay ? 1 : 0.72 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                          🥤 Post-Workout Recovery:
+                        </Text>
+                        <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                            {postC}C • {postP}P • {postF}L (~{postKcal} kcal){!hasWorkoutDay && (rawPostP + rawPostC > 0) ? ' [inattivo]' : ''}
+                          </Text>
+                        </View>
+                      </View>
 
                       {/* Preset rapidi per il recovery */}
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 4 }}>
@@ -2001,44 +2105,62 @@ export default function AdminForm({
 
                       <View style={s.row}>
                         <View style={s.col}>
-                          <Text style={s.lbl}>Prot Recovery (g):</Text>
+                          <Text style={s.lbl}>Carbo C (g):</Text>
                           <TextInput
                             style={s.inp}
                             keyboardType="numeric"
-                            value={String(g.recovery?.p ?? '30')}
-                            onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery', 'p', v)}
-                          />
-                        </View>
-                        <View style={s.col}>
-                          <Text style={s.lbl}>Carbo Recovery (g):</Text>
-                          <TextInput
-                            style={s.inp}
-                            keyboardType="numeric"
-                            value={String(g.recovery?.c ?? '40')}
+                            value={String(g.recovery?.c ?? '0')}
                             onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery', 'c', v)}
                           />
                         </View>
                         <View style={s.col}>
-                          <Text style={s.lbl}>Grassi (g):</Text>
+                          <Text style={s.lbl}>Prot P (g):</Text>
                           <TextInput
                             style={s.inp}
                             keyboardType="numeric"
-                            value={String(g.recovery?.f ?? '2')}
+                            value={String(g.recovery?.p ?? '0')}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery', 'p', v)}
+                          />
+                        </View>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Grassi L (g):</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.recovery?.f ?? '0')}
                             onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery', 'f', v)}
                           />
                         </View>
                       </View>
-                      <Text style={{ fontSize: 11, color: '#15803D', fontWeight: 'bold', marginTop: 4 }}>
-                        Apporto Shake: ~{postKcal} kcal ({postP}g P • {postC}g C • {postF}g L)
-                      </Text>
                     </View>
 
-                    {/* 4. Target Macro Dottore con Dettaglio Kcal per Macro e Totale */}
-                    <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 10, marginTop: 8 }}>
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 4 }}>
-                        🎯 Target Macro Giornata:
-                      </Text>
+                    {/* 4. Cruscotto Unificato: Target Giornata + Bilancio Completo (Pasti + Bici + Post-WO) */}
+                    <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1.5, borderColor: '#93C5FD', borderRadius: 8, padding: 10, marginTop: 8 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1D4ED8' }}>
+                          🎯 Target &amp; Conteggio Completo Giornata:
+                        </Text>
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1E40AF' }}>
+                          Target: {totKcalMacro} kcal (Stimato kJ: ~{totKcalEst} kcal)
+                        </Text>
+                      </View>
+
                       <View style={s.row}>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Carbo C (g):</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.target_macro?.c ?? totC)}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'target_macro', 'c', v)}
+                          />
+                          <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                            {cKcal} kcal ({cPct}%)
+                          </Text>
+                          <Text style={{ fontSize: 10, color: '#64748B' }}>
+                            {M.calcGPerKg(totC, startWeight)} g/kg
+                          </Text>
+                        </View>
                         <View style={s.col}>
                           <Text style={s.lbl}>Prot P (g):</Text>
                           <TextInput
@@ -2069,148 +2191,133 @@ export default function AdminForm({
                             {M.calcGPerKg(totF, startWeight)} g/kg
                           </Text>
                         </View>
-                        <View style={s.col}>
-                          <Text style={s.lbl}>Carbo C (g):</Text>
-                          <TextInput
-                            style={s.inp}
-                            keyboardType="numeric"
-                            value={String(g.target_macro?.c ?? totC)}
-                            onChangeText={(v) => handleUpdAthleteNested(idx, 'target_macro', 'c', v)}
-                          />
-                          <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
-                            {cKcal} kcal ({cPct}%)
+                      </View>
+
+                      {/* Tabella Bilancio Sempre Visibile: 5 Pasti + Bici + Recovery = Totale vs Target */}
+                      <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: (diffC === 0 && diffP === 0 && diffF === 0) ? '#22C55E' : isCloseToTarget ? '#86EFAC' : '#F59E0B', borderRadius: 8, padding: 9, marginTop: 8 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 4 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A' }}>
+                            📊 Ripartizione Grammi &amp; Kcal (Pasti + Bici + Post-WO):
                           </Text>
-                          <Text style={{ fontSize: 10, color: '#64748B' }}>
-                            {M.calcGPerKg(totC, startWeight)} g/kg
-                          </Text>
+                          <View style={{ backgroundColor: isCloseToTarget ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                            <Text style={{ fontSize: 10, fontWeight: 'bold', color: isCloseToTarget ? '#166534' : '#92400E' }}>
+                              {(diffC === 0 && diffP === 0 && diffF === 0) ? '✅ 100% In Target' : isCloseToTarget ? '✅ In Target' : `⚠️ Δ ${diffC >= 0 ? '+' : ''}${diffC}C • ${diffP >= 0 ? '+' : ''}${diffP}P • ${diffF >= 0 ? '+' : ''}${diffF}L`}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Righe Tabella Compatta */}
+                        <View style={{ borderTopWidth: 1, borderColor: '#E2E8F0', paddingTop: 4, gap: 4 }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text style={{ fontSize: 11, fontWeight: '600', color: '#334155', flex: 1.4 }}>🍽️ 5 Pasti Solidi</Text>
+                            <Text style={{ fontSize: 11, color: '#0F172A', flex: 1.5, textAlign: 'right' }}>
+                              {sumMealsC}C • {sumMealsP}P • {sumMealsF}L
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#0369A1', width: 68, textAlign: 'right' }}>
+                              {sumMealsKcal} kcal
+                            </Text>
+                          </View>
+
+                          {hasWorkoutDay || rawIntraC > 0 ? (
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: '#B45309', flex: 1.4 }}>🚴 In Bici (Intra)</Text>
+                              <Text style={{ fontSize: 11, color: '#92400E', flex: 1.5, textAlign: 'right' }}>
+                                {intraC}C • 0P • 0L
+                              </Text>
+                              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309', width: 68, textAlign: 'right' }}>
+                                {intraKcal} kcal
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          {hasWorkoutDay || rawPostP + rawPostC > 0 ? (
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: '#15803D', flex: 1.4 }}>🥤 Post-Workout</Text>
+                              <Text style={{ fontSize: 11, color: '#166534', flex: 1.5, textAlign: 'right' }}>
+                                {postC}C • {postP}P • {postF}L
+                              </Text>
+                              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D', width: 68, textAlign: 'right' }}>
+                                {postKcal} kcal
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderColor: '#CBD5E1', paddingTop: 4, marginTop: 2 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A', flex: 1.4 }}>Totale vs Target</Text>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: isCloseToTarget ? '#166534' : '#B45309', flex: 1.5, textAlign: 'right' }}>
+                              {effDayC}/{totC}C • {effDayP}/{totP}P • {effDayF}/{totF}L
+                            </Text>
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1D4ED8', width: 68, textAlign: 'right' }}>
+                              {effDayKcal} kcal
+                            </Text>
+                          </View>
+                        </View>
+
+                        {isPeriCarboOverflow ? (
+                          <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 6, padding: 6, marginTop: 6 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#B91C1C' }}>
+                              ⚠️ Attenzione: Bici ({intraC}g) + Post ({postC}g) + Pre-nanna ({pnC}g) = {intraC + postC + pnC}g superano il Target Carbo ({totC}g)! Aumenta il Target Carbo C o riduci Intra/Post.
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {/* Pillole rapide per ogni pasto (Grammi + Kcal insieme) */}
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+                          {athleteMealsList.map((mName) => {
+                            const em = effMealsMap[mName];
+                            return (
+                              <View key={mName} style={{ backgroundColor: em.isCustom ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: em.isCustom ? '#86EFAC' : '#E2E8F0', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 3 }}>
+                                <Text style={{ fontSize: 10, color: '#0F172A' }}>
+                                  <Text style={{ fontWeight: 'bold' }}>{mName}:</Text> {em.c}C • {em.p}P • {em.f}L <Text style={{ color: '#0369A1', fontWeight: 'bold' }}>({em.kcal} kcal)</Text>
+                                </Text>
+                              </View>
+                            );
+                          })}
                         </View>
                       </View>
 
-                      <View style={[s.wBox, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0', marginTop: 8 }]}>
-                        <Text style={[s.bold, { fontSize: 13, color: '#166534' }]}>
-                          🔥 Totale Macro Giornata: {totKcalMacro} kcal (P: {pKcal} • L: {fKcal} • C: {cKcal} kcal)
-                        </Text>
-                        <Text style={{ fontSize: 11, color: '#15803D', marginTop: 1 }}>
-                          Fabbisogno Stimato con kJ: ~{totKcalEst} kcal
-                        </Text>
-                      </View>
-
                       {/* 5. Tendina / Dropdown Macro per Singolo Pasto */}
-                      {(() => {
-                        // Calcolo ripartizione automatica esatta per ciascun pasto
-                        const pnCust = g.pasti_custom?.['Pre-nanna'];
-                        const pnC = pnCust?.c !== undefined && pnCust?.c !== '' ? safeNum(pnCust.c) : 7;
-                        const pnP = pnCust?.p !== undefined && pnCust?.p !== '' ? safeNum(pnCust.p) : 0;
-                        const pnF = pnCust?.f !== undefined && pnCust?.f !== '' ? safeNum(pnCust.f) : 0;
-
-                        const remAutoP = Math.max(0, totP - postP - pnP);
-                        const remAutoF = Math.max(0, totF - postF - pnF);
-                        const remAutoC = Math.max(0, totC - intraC - postC - pnC);
-                        const hasWorkoutDay = kj > 0;
-                        const targetPeriC = Math.round(startWeight * 2.0);
-                        const maxPeriEach = hasWorkoutDay ? Math.min(targetPeriC, Math.floor(remAutoC / 2)) : 0;
-                        const remRemainingC = hasWorkoutDay ? Math.max(0, remAutoC - (maxPeriEach * 2)) : 0;
-                        // Ripartizione carbo: nei giorni di allenamento, dopo i pasti peri-workout (Colazione e Pranzo),
-                        // la Merenda riceve meno carboidrati rispetto alla Cena (35% Merenda, 65% Cena dei carbo rimanenti)
-                        const remSnackC = Math.round(remRemainingC * 0.35);
-                        const remCenaC = Math.max(0, remRemainingC - remSnackC);
-
-                        const autoWeightsP = { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 };
-                        const autoWeightsF = { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 };
-                        const autoWeightsC = { Colazione: 0.25, Pranzo: 0.35, Merenda: 0.15, Cena: 0.25 };
-
-                        const dayAutoMealTargets = {};
-                        M.MEALS.forEach((m) => {
-                          const pVal = Math.round(remAutoP * autoWeightsP[m]);
-                          const fVal = Math.round(remAutoF * autoWeightsF[m]);
-                          let cVal = 0;
-                          if (hasWorkoutDay) {
-                            if (m === 'Colazione' || m === 'Pranzo') cVal = maxPeriEach;
-                            else if (m === 'Merenda') cVal = remSnackC;
-                            else if (m === 'Cena') cVal = remCenaC;
-                          } else {
-                            cVal = Math.round(remAutoC * autoWeightsC[m]);
-                          }
-                          const kcalVal = (pVal * 4) + (fVal * 9) + (cVal * 4);
-                          dayAutoMealTargets[m] = { p: pVal, f: fVal, c: cVal, kcal: kcalVal };
-                        });
-                        dayAutoMealTargets['Pre-nanna'] = { p: pnP, f: pnF, c: pnC, kcal: (pnP * 4) + (pnF * 9) + (pnC * 4) };
-
-                        const hasAnyCustomInDay = Object.keys(g.pasti_custom || {}).some(
-                          (k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f
-                        );
-
-                        // Calcolo in tempo reale della somma macro dei pasti vs target giornata
-                        const athleteMealsList = M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
-                        let sumMealsC = 0;
-                        let sumMealsP = 0;
-                        let sumMealsF = 0;
-                        athleteMealsList.forEach((mName) => {
-                          const at = dayAutoMealTargets[mName] || { p: 0, c: 0, f: 0 };
-                          const cm = g.pasti_custom?.[mName] || {};
-                          const mC = (cm.c !== undefined && cm.c !== null && cm.c !== '') ? safeNum(cm.c) : at.c;
-                          const mP = (cm.p !== undefined && cm.p !== null && cm.p !== '') ? safeNum(cm.p) : at.p;
-                          const mF = (cm.f !== undefined && cm.f !== null && cm.f !== '') ? safeNum(cm.f) : at.f;
-                          sumMealsC += mC;
-                          sumMealsP += mP;
-                          sumMealsF += mF;
-                        });
-                        const sumMealsKcal = (sumMealsP * 4) + (sumMealsC * 4) + (sumMealsF * 9);
-
-                        const effDayC = sumMealsC + intraC + postC;
-                        const effDayP = sumMealsP + postP;
-                        const effDayF = sumMealsF + postF;
-                        const effDayKcal = (effDayP * 4) + (effDayC * 4) + (effDayF * 9);
-
-                        const diffC = effDayC - totC;
-                        const diffP = effDayP - totP;
-                        const diffF = effDayF - totF;
-                        const diffKcal = effDayKcal - totKcalMacro;
-                        const hasPeriSupplements = (intraC > 0 || postC > 0 || postP > 0 || postF > 0);
-                        const isCloseToTarget = Math.abs(diffC) <= 5 && Math.abs(diffP) <= 3 && Math.abs(diffF) <= 3;
-
-                        return (
-                          <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 8, overflow: 'hidden' }}>
-                            <TouchableOpacity
-                              style={{
-                                flexDirection: 'row',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                padding: 10,
-                                backgroundColor: openMealCustomDayIdx === idx ? '#F1F5F9' : '#FFFFFF',
-                              }}
-                              onPress={() => setOpenMealCustomDayIdx(openMealCustomDayIdx === idx ? null : idx)}
-                            >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
-                                  🍽️ Personalizza Macro per Pasto (Opzionale)
+                      <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 8, overflow: 'hidden' }}>
+                        <TouchableOpacity
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: 10,
+                            backgroundColor: openMealCustomDayIdx === idx ? '#F1F5F9' : '#FFFFFF',
+                          }}
+                          onPress={() => setOpenMealCustomDayIdx(openMealCustomDayIdx === idx ? null : idx)}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                              🍽️ Personalizza Macro per Pasto (Opzionale)
+                            </Text>
+                            {hasAnyCustomInDay ? (
+                              <View style={{ backgroundColor: isCloseToTarget ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                <Text style={{ fontSize: 10, fontWeight: 'bold', color: isCloseToTarget ? '#166534' : '#92400E' }}>
+                                  ✏️ Personalizzato ({effDayC}C • {effDayP}P • {effDayF}F {diffC === 0 && diffP === 0 && diffF === 0 ? '• ✅ In target' : `• Δ: ${diffC >= 0 ? '+' : ''}${diffC}C`})
                                 </Text>
-                                {hasAnyCustomInDay ? (
-                                  <View style={{ backgroundColor: isCloseToTarget ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: isCloseToTarget ? '#166534' : '#92400E' }}>
-                                      ✏️ Personalizzato ({effDayC}C • {effDayP}P • {effDayF}F {diffC === 0 && diffP === 0 && diffF === 0 ? '• ✅ In target' : `• Δ: ${diffC >= 0 ? '+' : ''}${diffC}C`})
-                                    </Text>
-                                  </View>
-                                ) : (
-                                  <View style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#0369A1' }}>Valori Auto (✅ In target)</Text>
-                                  </View>
-                                )}
                               </View>
-                              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#64748B' }}>
-                                {openMealCustomDayIdx === idx ? '▲ Chiudi' : '▼ Apri'}
-                              </Text>
-                            </TouchableOpacity>
+                            ) : (
+                              <View style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#0369A1' }}>Valori Auto (✅ In target)</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#64748B' }}>
+                            {openMealCustomDayIdx === idx ? '▲ Chiudi' : '▼ Apri'}
+                          </Text>
+                        </TouchableOpacity>
 
-                            {openMealCustomDayIdx === idx ? (
-                              <View style={{ padding: 10, borderTopWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
-                                {/* Riepilogo Valori Calcolati per la Giornata */}
-                                <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 10, marginBottom: 10 }}>
-                                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E40AF', marginBottom: 4 }}>
-                                    💡 Ripartizione Automatica Calcolata per {g.nome} ({totKcalMacro} kcal totali):
-                                  </Text>
-                                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                                    {(M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']).map((mName) => {
+                        {openMealCustomDayIdx === idx ? (
+                          <View style={{ padding: 10, borderTopWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
+                            {/* Azioni rapide precompilazione/ripristino */}
+                            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E40AF', marginBottom: 4 }}>
+                                💡 Ripartizione Automatica Calcolata per {g.nome} (al netto di {intraC}g C in bici e {postC}C/{postP}P recovery):
+                              </Text>
+                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                                {athleteMealsList.map((mName) => {
                                       const at = dayAutoMealTargets[mName];
                                       const isCust = Boolean(g.pasti_custom?.[mName]?.c || g.pasti_custom?.[mName]?.p || g.pasti_custom?.[mName]?.f);
                                       return (
@@ -2331,7 +2438,7 @@ export default function AdminForm({
                                       </Text>
                                       {hasPeriSupplements && (intraC + postC > 0) ? (
                                         <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
-                                          (Pasti: {sumMealsC}g + Shake: {intraC + postC}g)
+                                          Pasti {sumMealsC}g{intraC > 0 ? ` + Bici ${intraC}g` : ''}{postC > 0 ? ` + Post ${postC}g` : ''}
                                         </Text>
                                       ) : null}
                                     </View>
@@ -2360,7 +2467,7 @@ export default function AdminForm({
                                       </Text>
                                       {hasPeriSupplements && postP > 0 ? (
                                         <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
-                                          (Pasti: {sumMealsP}g + Shake: {postP}g)
+                                          Pasti {sumMealsP}g + Post {postP}g
                                         </Text>
                                       ) : null}
                                     </View>
@@ -2389,7 +2496,7 @@ export default function AdminForm({
                                       </Text>
                                       {hasPeriSupplements && postF > 0 ? (
                                         <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
-                                          (Pasti: {sumMealsF}g + Shake: {postF}g)
+                                          Pasti {sumMealsF}g + Post {postF}g
                                         </Text>
                                       ) : null}
                                     </View>
@@ -2589,8 +2696,6 @@ export default function AdminForm({
                               </View>
                             ) : null}
                           </View>
-                        );
-                      })()}
 
                       {/* 6. Nota Giornaliera al Paziente (Specifica per questo giorno) */}
                       <View style={{ backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 8, padding: 10, marginTop: 8 }}>
