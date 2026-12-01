@@ -1758,7 +1758,17 @@ export default function AdminForm({
         {metodo === 'ATLETA' ? (
           <View style={{ marginTop: 4 }}>
             <TouchableOpacity
-              onPress={() => updPianoRoot('allow_custom_intra_diario', !Boolean(cur.piano_dati?.allow_custom_intra_diario))}
+              onPress={() => {
+                const nextVal = !Boolean(cur.piano_dati?.allow_custom_intra_diario);
+                setCur((prev) => ({
+                  ...prev,
+                  allow_custom_intra_diario: nextVal,
+                  piano_dati: {
+                    ...(prev?.piano_dati || {}),
+                    allow_custom_intra_diario: nextVal,
+                  },
+                }));
+              }}
               activeOpacity={0.8}
               style={{
                 marginBottom: 10,
@@ -3064,6 +3074,12 @@ export default function AdminForm({
         const effIntraVal = (dayLog?.customIntraC !== undefined && dayLog?.customIntraC !== null && dayLog?.customIntraC !== '')
           ? Math.round(parseFloat(String(dayLog.customIntraC).replace(',', '.')) || 0)
           : baseIntraTarget;
+        const effIntraDelta = effIntraVal - baseIntraTarget;
+        const effIntraAdjust = (dayLog?.periConsumed?.intra && dayLog?.intraAdjustMode === 'duration_changed' && dayLog?.customIntraC !== null && effIntraDelta !== 0)
+          ? effIntraDelta
+          : 0;
+        const dayTargetC = Math.max(0, Math.round((dayLog?.target?.c || 0) + effIntraAdjust));
+        const dayTargetKcal = Math.max(0, Math.round((dayLog?.target?.kcal || 0) + (effIntraAdjust * 4)));
 
         return (
           <View style={s.card}>
@@ -3099,14 +3115,14 @@ export default function AdminForm({
                       📅 {activeDiaryDate} • {dayLog.dietMode || 'DIARIO'}
                     </Text>
                     <Text style={{ fontSize: 11, color: '#CBD5E1', fontWeight: 'bold' }}>
-                      {Math.round(consKcal)} / {Math.round(dayLog.target?.kcal || 0)} kcal
+                      {Math.round(consKcal)} / {dayTargetKcal} kcal
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
                       <Text style={{ fontSize: 10, color: '#FBBF24', fontWeight: 'bold' }}>CARBO</Text>
                       <Text style={{ fontSize: 12, color: '#FFF', fontWeight: 'bold' }}>
-                        {Math.round(consC)}g / {Math.round(dayLog.target?.c || 0)}g
+                        {Math.round(consC)}g / {dayTargetC}g
                       </Text>
                     </View>
                     <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
@@ -3128,8 +3144,15 @@ export default function AdminForm({
                 {(baseIntraTarget > 0 || dayLog.customIntraC !== null || dayLog.periConsumed?.intra || dayLog.periConsumed?.post) ? (
                   <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 8, padding: 8, marginBottom: 10, gap: 4 }}>
                     <Text style={{ fontSize: 11.5, color: '#92400E', fontWeight: '600' }}>
-                      {dayLog.periConsumed?.intra ? '☑️' : '⚪'} 🚴 Intra-Workout: {effIntraVal}g C {dayLog.customIntraC !== null && effIntraVal !== baseIntraTarget ? `(piano: ${baseIntraTarget}g)` : ''}
+                      {dayLog.periConsumed?.intra ? '☑️' : '⚪'} 🚴 Intra-Workout: {effIntraVal}g C {dayLog.customIntraC !== null && effIntraDelta !== 0 ? `(piano: ${baseIntraTarget}g)` : ''}
                     </Text>
+                    {dayLog.customIntraC !== null && effIntraDelta !== 0 && dayLog.intraAdjustMode ? (
+                      <Text style={{ fontSize: 10.5, color: '#0F766E', fontWeight: 'bold' }}>
+                        {dayLog.intraAdjustMode === 'duration_changed'
+                          ? (effIntraDelta < 0 ? '⏱️ Allenamento accorciato (target ridotto)' : '⏱️ Allenamento più lungo del previsto (target aumentato)')
+                          : '🚴 Durata uguale (target invariato)'}
+                      </Text>
+                    ) : null}
                     {(dayLog.target?.postC > 0 || dayLog.target?.postP > 0 || dayLog.periConsumed?.post) ? (
                       <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: '600' }}>
                         {dayLog.periConsumed?.post ? '☑️' : '⚪'} 🥤 Post-Workout: {dayLog.target?.postC || 0}C • {dayLog.target?.postP || 0}P • {dayLog.target?.postF || 0}G
