@@ -1487,15 +1487,30 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
 
       // Ordinamento opzioni primarie per il pasto
       let sorted = [...computed];
+      const sortByPriority = (arr, priorityIds) => {
+        const idxOf = (id) => {
+          const i = priorityIds.indexOf(id);
+          return i === -1 ? 999 : i;
+        };
+        arr.sort((a, b) => idxOf(a.id) - idxOf(b.id));
+      };
       if (m === 'Colazione') {
-        const topBkfC = ['avena_fiocchi', 'fette_biscottate', 'pane_integrale', 'gallette_riso'];
-        const topBkfP = ['yogurt_greco_intero', 'albume', 'uova_intere', 'bresaola'];
-        const topBkfF = ['burro_arachidi', 'burro_mandorle', 'mandorle', 'cioccolato_85'];
-        sorted.sort((a, b) => {
-          const aTop = (topBkfC.includes(a.id) || topBkfP.includes(a.id) || topBkfF.includes(a.id)) ? 1 : 0;
-          const bTop = (topBkfC.includes(b.id) || topBkfP.includes(b.id) || topBkfF.includes(b.id)) ? 1 : 0;
-          return bTop - aTop;
-        });
+        const prioBkfC = [
+          'avena_fiocchi', 'corn_flakes', 'muesli_frutta', 'granola_avena',
+          'muesli_cioccolato', 'frosties_cornflakes', 'rice_crispies_choco', 'barchette_cioccolato',
+          'farina_avena', 'crusca_avena',
+          'fette_biscottate', 'fette_biscottate_int', 'pane_bauletto_integrale', 'pane_integrale', 'pane_segale',
+          'gallette_riso', 'gallette_mais', 'gallette_farro',
+        ];
+        const prioBkfP = [
+          'yogurt_greco_intero', 'latte_ps', 'latte_soia', 'skyr_bianco',
+          'yogurt_bianco_magro', 'yogurt_bianco_intero',
+          'latte_zymil', 'latte_intero', 'latte_scremato', 'latte_avena', 'latte_mandorla',
+          'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
+        ];
+        const prioBkfF = ['burro_arachidi', 'burro_mandorle', 'mandorle', 'cioccolato_85'];
+        const prioList = cat === 'C' ? prioBkfC : cat === 'P' ? prioBkfP : prioBkfF;
+        sortByPriority(sorted, prioList);
       } else if (m === 'Merenda') {
         const topSnkC = ['gallette_riso', 'pane_bauletto_integrale', 'crackers_integrali', 'fette_biscottate_int'];
         const topSnkP = ['yogurt_greco_intero', 'fiocchi_latte', 'bresaola', 'whey_isolate'];
