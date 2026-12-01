@@ -79,7 +79,9 @@ export default function App() {
   const [shopDay, setShopDay] = useState(initialDay);
   const [favs, setFavs] = useState([]);
 const [consumedPlateItems, setConsumedPlateItems] = useState({});
-const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], Pranzo: [], Merenda: [], Cena: [] });
+const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+const [periConsumed, setPeriConsumed] = useState({ intra: false, post: false });
+const dailyLogLoadedKeyRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
@@ -224,6 +226,70 @@ const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], Pranzo: [], Me
       M.saveLocal({ lang, savedCode, pantry, bad, weekPlan, favs });
     }
   }, [lang, savedCode, pantry, bad, weekPlan, favs, loaded]);
+
+  // ─── MEMORIZZAZIONE GIORNALIERA DIARIO LIBERO & COMPONI PIATTO ─────────
+  const todayIsoKey = M.formatIsoDate(new Date());
+  const activeDailyLogKey = (role === 'patient' && savedCode)
+    ? `@bsportlab_daily_log_${savedCode.trim().toUpperCase()}_${todayIsoKey}`
+    : null;
+
+  useEffect(() => {
+    let active = true;
+    if (!activeDailyLogKey) {
+      dailyLogLoadedKeyRef.current = null;
+      return () => { active = false; };
+    }
+    dailyLogLoadedKeyRef.current = null;
+    AsyncStorage.getItem(activeDailyLogKey)
+      .then((raw) => {
+        if (!active) return;
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              const d = parsed.diaryEntries || {};
+              setDiaryEntries({
+                Colazione: Array.isArray(d.Colazione) ? d.Colazione : [],
+                Pranzo: Array.isArray(d.Pranzo) ? d.Pranzo : [],
+                Merenda: Array.isArray(d.Merenda) ? d.Merenda : [],
+                Cena: Array.isArray(d.Cena) ? d.Cena : [],
+                'Pre-nanna': Array.isArray(d['Pre-nanna']) ? d['Pre-nanna'] : [],
+              });
+              setConsumedPlateItems(parsed.consumedPlateItems && typeof parsed.consumedPlateItems === 'object' ? parsed.consumedPlateItems : {});
+              setPeriConsumed(parsed.periConsumed && typeof parsed.periConsumed === 'object'
+                ? { intra: Boolean(parsed.periConsumed.intra), post: Boolean(parsed.periConsumed.post) }
+                : { intra: false, post: false });
+              dailyLogLoadedKeyRef.current = activeDailyLogKey;
+              return;
+            }
+          } catch (err) {
+            console.warn('Errore parsing diario giornaliero:', err);
+          }
+        }
+        setDiaryEntries({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+        setConsumedPlateItems({});
+        setPeriConsumed({ intra: false, post: false });
+        dailyLogLoadedKeyRef.current = activeDailyLogKey;
+      })
+      .catch(() => {
+        if (!active) return;
+        dailyLogLoadedKeyRef.current = activeDailyLogKey;
+      });
+    return () => { active = false; };
+  }, [activeDailyLogKey]);
+
+  useEffect(() => {
+    if (!activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
+    AsyncStorage.setItem(
+      activeDailyLogKey,
+      JSON.stringify({
+        date: todayIsoKey,
+        diaryEntries,
+        consumedPlateItems,
+        periConsumed,
+      })
+    ).catch(() => {});
+  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed]);
 
   // ─── SINCRONIZZAZIONE AUTOMATICA SILENZIOSA (LATO PAZIENTE) ───
   const [silentUpdateMsg, setSilentUpdateMsg] = useState('');
@@ -402,10 +468,14 @@ const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], Pranzo: [], Me
       cancelText: t?.confirmCancelBtn || 'Annulla',
       isDestructive: true,
       onConfirm: () => {
+        dailyLogLoadedKeyRef.current = null;
         setRole(null);
         setPaziente(null);
         setPassInput('');
         setQuizDone(false);
+        setDiaryEntries({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+        setConsumedPlateItems({});
+        setPeriConsumed({ intra: false, post: false });
       },
     });
   };
@@ -431,6 +501,13 @@ const handleRemoveDiaryEntry = (mealKey, entryId) => {
   setDiaryEntries((prev) => ({
     ...prev,
     [mealKey]: (prev[mealKey] || []).filter((x) => x.id !== entryId),
+  }));
+};
+
+const handleTogglePeriConsumed = (field, val) => {
+  setPeriConsumed((prev) => ({
+    ...prev,
+    [field]: val !== undefined ? Boolean(val) : !prev[field],
   }));
 };
   const todayDMY = useMemo(() => M.formatDateDMY(new Date()), []);
@@ -1193,6 +1270,8 @@ const allTargetDays = useMemo(() => {
     onAddEntry={handleAddDiaryEntry}
     onRemoveEntry={handleRemoveDiaryEntry}
     consumedPlateItems={consumedPlateItems}
+    periConsumed={periConsumed}
+    onTogglePeri={handleTogglePeriConsumed}
     weekPlan={weekPlan}
     shopDay={shopDay}
     flt={flt}
