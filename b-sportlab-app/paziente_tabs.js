@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Text, View, TextInput, TouchableOpacity, Linking, ScrollView, Share, Platform } from 'react-native';
+import { Text, View, TextInput, TouchableOpacity, Linking, ScrollView, Share, Platform, Modal } from 'react-native';
 import { s } from './stile';
 import * as M from './motore';
 import { searchAlimenti, ALIMENTI_DB } from './alimenti_db';
@@ -3170,6 +3170,12 @@ export function DiarioLiberoView({
   consumedPlateItems = {},
   periConsumed: controlledPeriConsumed,
   onTogglePeri,
+  allowCustomIntra = false,
+  customIntraC = null,
+  onChangeCustomIntra,
+  customFoods = [],
+  onAddCustomFood,
+  onRemoveCustomFood,
   weekPlan = {},
   shopDay = 'Lun',
   flt = [],
@@ -3184,6 +3190,12 @@ export function DiarioLiberoView({
   const [isCookedChoice, setIsCookedChoice] = useState(false);
   const [localIntraConsumed, setLocalIntraConsumed] = useState(false);
   const [localPostConsumed, setLocalPostConsumed] = useState(false);
+  const [showCreateCustomFood, setShowCreateCustomFood] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customC, setCustomC] = useState('');
+  const [customP, setCustomP] = useState('');
+  const [customF, setCustomF] = useState('');
+  const [customError, setCustomError] = useState('');
 
   const intraConsumed = controlledPeriConsumed ? Boolean(controlledPeriConsumed.intra) : localIntraConsumed;
   const postConsumed = controlledPeriConsumed ? Boolean(controlledPeriConsumed.post) : localPostConsumed;
@@ -3196,10 +3208,16 @@ export function DiarioLiberoView({
     else setLocalPostConsumed(val);
   };
 
-  const intraC = daily?.hasWorkout ? (daily?.intraC || 0) : 0;
+  const baseIntraC = daily?.hasWorkout ? (daily?.intraC || 0) : 0;
+  const isCustomIntraActive = allowCustomIntra && customIntraC !== null;
+  const parsedCustomIntra = isCustomIntraActive
+    ? (customIntraC === '' ? 0 : Math.max(0, Math.round(parseFloat(String(customIntraC).replace(',', '.')) || 0)))
+    : baseIntraC;
+  const intraC = isCustomIntraActive ? parsedCustomIntra : baseIntraC;
   const intraP = daily?.hasWorkout ? (daily?.intraP || 0) : 0;
   const intraF = daily?.hasWorkout ? (daily?.intraF || 0) : 0;
   const intraKcal = (intraC * 4) + (intraP * 4) + (intraF * 9);
+  const intraDelta = intraC - baseIntraC;
 
   const postC = daily?.hasWorkout ? (daily?.postC || 0) : 0;
   const postP = daily?.hasWorkout ? (daily?.postP || 0) : 0;
@@ -3285,12 +3303,100 @@ export function DiarioLiberoView({
 
   const searchResults = useMemo(() => {
     if (!query || query.trim().length < 2) return [];
-    return searchAlimenti(query, {
+    const norm = (str) => String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const tokens = norm(query).split(/\s+/).filter(Boolean);
+    const matchingCustom = (customFoods || []).filter((cf) => {
+      const hay = norm(cf.nome);
+      return tokens.every((tk) => hay.includes(tk));
+    });
+    const dbHits = searchAlimenti(query, {
       glutenFree: flt.includes('gf'),
       dairyFree: flt.includes('lf'),
       vegetarian: flt.includes('veg'),
     });
-  }, [query, flt]);
+    return [...matchingCustom, ...dbHits];
+  }, [query, flt, customFoods]);
+
+  const selectFoodForMeal = (item) => {
+    setSelectedFood(item);
+    setIsCookedChoice(false);
+    setShowCreateCustomFood(false);
+    setCustomError('');
+    const mTarget = daily?.mealTargets?.[activeMealSearch] || { c: 50, p: 30, f: 15 };
+    const mEntries = diaryEntries[activeMealSearch] || [];
+    let curC = 0, curP = 0;
+    mEntries.forEach((e) => { curC += e.c || 0; curP += e.p || 0; });
+
+    let suggested = 100;
+    if (item.cat === 'C' && item.c > 0) {
+      const remC = Math.max(20, mTarget.c - curC);
+      suggested = Math.round(remC / (item.c / 100));
+      suggested = Math.max(30, Math.min(220, suggested));
+    } else if (item.cat === 'P' && item.p > 0) {
+      const remP = Math.max(15, mTarget.p - curP);
+      suggested = Math.round(remP / (item.p / 100));
+      suggested = Math.max(50, Math.min(250, suggested));
+    } else if (item.cat === 'F') {
+      suggested = String(item.id || '').includes('olio') ? 10 : 25;
+    } else if (item.cat === 'V') {
+      suggested = 200;
+    } else if (item.cat === 'FR') {
+      suggested = 150;
+    }
+    setGramsInput(String(suggested));
+  };
+
+  const parsedCustomNum = (val) => {
+    const n = parseFloat(String(val || '0').replace(',', '.'));
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : NaN;
+  };
+
+  const liveCustomC = Number.isFinite(parsedCustomNum(customC)) ? parsedCustomNum(customC) : 0;
+  const liveCustomP = Number.isFinite(parsedCustomNum(customP)) ? parsedCustomNum(customP) : 0;
+  const liveCustomF = Number.isFinite(parsedCustomNum(customF)) ? parsedCustomNum(customF) : 0;
+  const liveCustomKcal = Math.round((liveCustomC * 4) + (liveCustomP * 4) + (liveCustomF * 9));
+
+  const handleSaveCustomFood = () => {
+    const trimmed = String(customName || '').trim();
+    if (trimmed.length < 2) {
+      setCustomError(lang === 'fr' ? 'Entrez le nom de l’aliment (min. 2 lettres).' : lang === 'en' ? 'Enter food name (min 2 chars).' : 'Inserisci il nome dell’alimento (min. 2 caratteri).');
+      return;
+    }
+    const cVal = customC === '' ? 0 : parsedCustomNum(customC);
+    const pVal = customP === '' ? 0 : parsedCustomNum(customP);
+    const fVal = customF === '' ? 0 : parsedCustomNum(customF);
+    if (!Number.isFinite(cVal) || !Number.isFinite(pVal) || !Number.isFinite(fVal)) {
+      setCustomError(lang === 'fr' ? 'Valeurs nutritionnelles non valides.' : lang === 'en' ? 'Invalid macro values.' : 'Inserisci valori numerici validi per i macro.');
+      return;
+    }
+    if (cVal === 0 && pVal === 0 && fVal === 0) {
+      setCustomError(lang === 'fr' ? 'Saisissez au moins un macronutriment (> 0g).' : lang === 'en' ? 'Enter at least one macro (> 0g).' : 'Inserisci almeno un macronutriente (> 0g per 100g).');
+      return;
+    }
+    if ((cVal + pVal + fVal) > 105) {
+      setCustomError(lang === 'fr' ? 'La somme C+P+L dépasse 100g pour 100g de produit.' : lang === 'en' ? 'Sum of C+P+F exceeds 100g per 100g.' : 'La somma C+P+G supera i 100g su 100g di prodotto.');
+      return;
+    }
+    const cat = cVal >= pVal && cVal >= fVal ? 'C' : (pVal >= cVal && pVal >= fVal ? 'P' : 'F');
+    const newFood = {
+      id: `custom_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      nome: trimmed,
+      cat,
+      c: cVal,
+      p: pVal,
+      f: fVal,
+      kcal: Math.round((cVal * 4) + (pVal * 4) + (fVal * 9)),
+      isCustom: true,
+    };
+    onAddCustomFood && onAddCustomFood(newFood);
+    setCustomName('');
+    setCustomC('');
+    setCustomP('');
+    setCustomF('');
+    setCustomError('');
+    setShowCreateCustomFood(false);
+    selectFoodForMeal(newFood);
+  };
 
   const handleConfirmAdd = () => {
     if (!selectedFood || !activeMealSearch) return;
@@ -3364,19 +3470,15 @@ export function DiarioLiberoView({
       </View>
 
       {/* ─── SPUNTA INTRA (BICI) & POST-WORKOUT IN DIARIO LIBERO ────────────── */}
-      {(intraC > 0 || postC > 0 || postP > 0) ? (
+      {(intraC > 0 || baseIntraC > 0 || postC > 0 || postP > 0 || allowCustomIntra) ? (
         <View style={[s.card, { backgroundColor: '#FFFBEB', borderColor: '#FCD34D', marginBottom: 14, padding: 10 }]}>
           <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#92400E', marginBottom: 6 }}>
             🚴 {lang === 'fr' ? 'Nutrition Entraînement (Incluse dans votre objectif)' : lang === 'en' ? 'Training Nutrition (Included in your daily target)' : 'Nutrizione Allenamento (Inclusa nel target giornata)'}:
           </Text>
           <View style={{ gap: 6 }}>
-            {intraC > 0 ? (
-              <TouchableOpacity
-                onPress={() => setIntraConsumed(!intraConsumed)}
+            {(intraC > 0 || baseIntraC > 0 || allowCustomIntra) ? (
+              <View
                 style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
                   backgroundColor: intraConsumed ? '#DCFCE7' : '#FFFFFF',
                   borderWidth: 1,
                   borderColor: intraConsumed ? '#16A34A' : '#FDE68A',
@@ -3384,13 +3486,69 @@ export function DiarioLiberoView({
                   padding: 8,
                 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
-                  {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.intraNome || 'In Bici (Borraccia / Gel)'}
-                </Text>
-                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309' }}>
-                  {intraC}g C • {intraKcal} kcal
-                </Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setIntraConsumed(!intraConsumed)}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', flex: 1 }}>
+                    {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.intraNome || 'In Bici (Borraccia / Gel)'}
+                  </Text>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309' }}>
+                    {intraC}g C • {intraKcal} kcal
+                  </Text>
+                </TouchableOpacity>
+                {allowCustomIntra ? (
+                  <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#FDE68A' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#78350F' }}>
+                        {lang === 'fr' ? 'Glucides réels (g):' : lang === 'en' ? 'Actual bike carbs (g):' : 'Carbo reali in bici (g):'}
+                      </Text>
+                      <TextInput
+                        value={isCustomIntraActive ? String(customIntraC) : String(baseIntraC)}
+                        onChangeText={(txt) => onChangeCustomIntra && onChangeCustomIntra(txt)}
+                        keyboardType="numeric"
+                        placeholder={String(baseIntraC)}
+                        style={{
+                          width: 64,
+                          paddingHorizontal: 8,
+                          paddingVertical: 4,
+                          borderRadius: 6,
+                          borderWidth: 1,
+                          borderColor: '#D97706',
+                          backgroundColor: '#FFFFFF',
+                          fontSize: 12,
+                          fontWeight: 'bold',
+                          color: '#0F172A',
+                          textAlign: 'center',
+                        }}
+                      />
+                      {isCustomIntraActive ? (
+                        <TouchableOpacity
+                          onPress={() => onChangeCustomIntra && onChangeCustomIntra(null)}
+                          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#E2E8F0' }}
+                        >
+                          <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#334155' }}>
+                            ↺ {lang === 'fr' ? `Plan (${baseIntraC}g)` : lang === 'en' ? `Plan (${baseIntraC}g)` : `Piano (${baseIntraC}g)`}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                    {intraDelta !== 0 ? (
+                      <Text style={{ fontSize: 10, color: intraDelta > 0 ? '#B45309' : '#0F766E', marginTop: 4, fontWeight: '600' }}>
+                        {lang === 'fr'
+                          ? `Écart vs plan (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g C (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`
+                          : lang === 'en'
+                          ? `Delta vs plan (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g C (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`
+                          : `Differenza vs piano (${baseIntraC}g): ${intraDelta > 0 ? '+' : ''}${intraDelta}g C (${intraDelta > 0 ? '+' : ''}${intraDelta * 4} kcal)`}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
             ) : null}
             {(postC > 0 || postP > 0 || postF > 0) ? (
               <TouchableOpacity
@@ -3456,6 +3614,8 @@ export function DiarioLiberoView({
                   setActiveMealSearch(m);
                   setQuery('');
                   setSelectedFood(null);
+                  setShowCreateCustomFood(false);
+                  setCustomError('');
                 }}
                 style={{ backgroundColor: '#0F172A', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6 }}
               >
@@ -3575,75 +3735,208 @@ export function DiarioLiberoView({
       })}
 
       {/* ─── MODALE DI RICERCA ALIMENTI CREA ─────────────────────────────────── */}
-      {activeMealSearch ? (
+      <Modal
+        visible={Boolean(activeMealSearch)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { setActiveMealSearch(null); setShowCreateCustomFood(false); setCustomError(''); }}
+      >
         <View
           style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
+            flex: 1,
             backgroundColor: 'rgba(0,0,0,0.6)',
             justifyContent: 'center',
             alignItems: 'center',
             padding: 16,
-            zIndex: 9999,
           }}
         >
           <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16, width: '100%', maxWidth: 440, maxHeight: '90%' }}>
             <View style={s.rowBet}>
               <Text style={[s.bold, { fontSize: 15 }]}>{lang === 'fr' ? 'Ajouter à' : lang === 'en' ? 'Add to' : 'Aggiungi a'} {t.meals[activeMealSearch] || activeMealSearch}</Text>
-              <TouchableOpacity onPress={() => setActiveMealSearch(null)}>
+              <TouchableOpacity onPress={() => { setActiveMealSearch(null); setShowCreateCustomFood(false); setCustomError(''); }}>
                 <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#64748B' }}>✕</Text>
               </TouchableOpacity>
             </View>
 
             {/* Barra di ricerca */}
-            <TextInput
-              style={[s.tInp, { marginTop: 10, outlineStyle: 'none' }]}
-              placeholder={t.searchFoodPh || "Cerca alimento (es. latte, muesli, avena, pollo)..."}
-              value={query}
-              onChangeText={setQuery}
-              autoFocus
-            />
+            {!showCreateCustomFood ? (
+              <TextInput
+                style={[s.tInp, { marginTop: 10, outlineStyle: 'none' }]}
+                placeholder={t.searchFoodPh || "Cerca alimento (es. latte, muesli, avena, pollo)..."}
+                value={query}
+                onChangeText={setQuery}
+                autoFocus
+              />
+            ) : null}
+
+            {/* Pulsante Crea Alimento Personale */}
+            {!selectedFood && !showCreateCustomFood ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setCustomName(query.trim());
+                  setCustomC('');
+                  setCustomP('');
+                  setCustomF('');
+                  setCustomError('');
+                  setShowCreateCustomFood(true);
+                }}
+                style={{
+                  marginTop: 6,
+                  marginBottom: 8,
+                  paddingVertical: 7,
+                  paddingHorizontal: 10,
+                  borderRadius: 8,
+                  backgroundColor: '#EFF6FF',
+                  borderWidth: 1,
+                  borderColor: '#93C5FD',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>
+                  ➕ {lang === 'fr' ? 'Créer un aliment personnel (valeurs /100g)' : lang === 'en' ? 'Create personal food (per 100g)' : 'Crea alimento personale (valori su 100g)'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {/* Form Creazione Alimento Personale */}
+            {showCreateCustomFood && !selectedFood ? (
+              <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 12, marginTop: 10 }}>
+                <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A', marginBottom: 8 }}>
+                  ⭐ {lang === 'fr' ? 'Nouvel aliment personnel (pour 100g)' : lang === 'en' ? 'New personal food (per 100g)' : 'Nuovo alimento personale (per 100g)'}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: '#475569', marginBottom: 3 }}>
+                  {lang === 'fr' ? 'Nom du produit' : lang === 'en' ? 'Product name' : 'Nome alimento / prodotto'}
+                </Text>
+                <TextInput
+                  style={[s.inp, { marginBottom: 8, outlineStyle: 'none' }]}
+                  placeholder={lang === 'fr' ? 'Ex. Barre énergétique...' : lang === 'en' ? 'E.g. Energy bar...' : 'Es. Barretta Enervit, Gel, Biscotto...'}
+                  value={customName}
+                  onChangeText={setCustomName}
+                />
+                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#B45309', marginBottom: 2 }}>
+                      {lang === 'fr' ? 'Glucides /100g' : lang === 'en' ? 'Carbs /100g' : 'Carbo /100g'}
+                    </Text>
+                    <TextInput
+                      style={[s.inp, { textAlign: 'center', outlineStyle: 'none' }]}
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={customC}
+                      onChangeText={setCustomC}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 2 }}>
+                      {lang === 'fr' ? 'Prot. /100g' : lang === 'en' ? 'Prot. /100g' : 'Prot. /100g'}
+                    </Text>
+                    <TextInput
+                      style={[s.inp, { textAlign: 'center', outlineStyle: 'none' }]}
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={customP}
+                      onChangeText={setCustomP}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#047857', marginBottom: 2 }}>
+                      {lang === 'fr' ? 'Lip. /100g' : lang === 'en' ? 'Fat /100g' : 'Grassi /100g'}
+                    </Text>
+                    <TextInput
+                      style={[s.inp, { textAlign: 'center', outlineStyle: 'none' }]}
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={customF}
+                      onChangeText={setCustomF}
+                    />
+                  </View>
+                </View>
+                <View style={{ backgroundColor: '#FEF3C7', padding: 6, borderRadius: 6, marginBottom: 8, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#92400E' }}>
+                    {lang === 'fr' ? 'Énergie calculée :' : lang === 'en' ? 'Calculated energy:' : 'Energia calcolata:'} {liveCustomKcal} kcal / 100g
+                  </Text>
+                </View>
+                {customError ? (
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626', marginBottom: 8 }}>
+                    ⚠️ {customError}
+                  </Text>
+                ) : null}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => { setShowCreateCustomFood(false); setCustomError(''); }}
+                    style={{ flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: '#E2E8F0', alignItems: 'center' }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                      {lang === 'fr' ? 'Annuler' : lang === 'en' ? 'Cancel' : 'Annulla'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleSaveCustomFood}
+                    style={{ flex: 2, paddingVertical: 10, borderRadius: 8, backgroundColor: '#16A34A', alignItems: 'center' }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}>
+                      ✓ {lang === 'fr' ? 'Enregistrer et Utiliser' : lang === 'en' ? 'Save & Use' : 'Salva e Usa'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+
+            {/* Lista rapida Alimenti Personali salvati (quando query < 2) */}
+            {!showCreateCustomFood && !selectedFood && query.trim().length < 2 && (customFoods || []).length > 0 ? (
+              <ScrollView style={{ maxHeight: 200, marginBottom: 10 }}>
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 4 }}>
+                  ⭐ {lang === 'fr' ? 'Vos aliments personnels :' : lang === 'en' ? 'Your personal foods:' : 'I tuoi alimenti personali salvati:'}
+                </Text>
+                {customFoods.map((item) => (
+                  <View
+                    key={item.id}
+                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7, borderBottomWidth: 1, borderColor: '#F1F5F9' }}
+                  >
+                    <TouchableOpacity onPress={() => selectFoodForMeal(item)} style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0F172A' }}>⭐ {item.nome}</Text>
+                      <Text style={{ fontSize: 10.5, color: '#64748B' }}>
+                        100g: {item.kcal} kcal | C {item.c}g | P {item.p}g | G {item.f}g
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => onRemoveCustomFood && onRemoveCustomFood(item.id)}
+                      style={{ paddingHorizontal: 6, paddingVertical: 4 }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#EF4444' }}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </ScrollView>
+            ) : null}
+
+            {/* Messaggio nessun risultato */}
+            {!showCreateCustomFood && !selectedFood && query.trim().length >= 2 && searchResults.length === 0 ? (
+              <Text style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', textAlign: 'center', paddingVertical: 12 }}>
+                {lang === 'fr'
+                  ? 'Aucun aliment trouvé. Touchez "Créer un aliment personnel" ci-dessus !'
+                  : lang === 'en'
+                  ? 'No foods found. Tap "Create personal food" above!'
+                  : 'Nessun alimento trovato nel database. Tocca "Crea alimento personale" qui sopra!'}
+              </Text>
+            ) : null}
 
             {/* Risultati ricerca */}
-            {searchResults.length > 0 && !selectedFood ? (
+            {!showCreateCustomFood && searchResults.length > 0 && !selectedFood ? (
               <ScrollView style={{ maxHeight: 200, marginBottom: 10 }}>
                 {searchResults.map((item) => (
                   <TouchableOpacity
                     key={item.id}
-                    onPress={() => {
-                      setSelectedFood(item);
-                      setIsCookedChoice(false);
-                      const mTarget = daily?.mealTargets?.[activeMealSearch] || { c: 50, p: 30, f: 15 };
-                      const mEntries = diaryEntries[activeMealSearch] || [];
-                      let curC = 0, curP = 0;
-                      mEntries.forEach((e) => { curC += e.c || 0; curP += e.p || 0; });
-
-                      let suggested = 100;
-                      if (item.cat === 'C' && item.c > 0) {
-                        const remC = Math.max(20, mTarget.c - curC);
-                        suggested = Math.round(remC / (item.c / 100));
-                        suggested = Math.max(30, Math.min(220, suggested));
-                      } else if (item.cat === 'P' && item.p > 0) {
-                        const remP = Math.max(15, mTarget.p - curP);
-                        suggested = Math.round(remP / (item.p / 100));
-                        suggested = Math.max(50, Math.min(250, suggested));
-                      } else if (item.cat === 'F') {
-                        suggested = item.id.includes('olio') ? 10 : 25;
-                      } else if (item.cat === 'V') {
-                        suggested = 200;
-                      } else if (item.cat === 'FR') {
-                        suggested = 150;
-                      }
-                      setGramsInput(String(suggested));
-                    }}
+                    onPress={() => selectFoodForMeal(item)}
                     style={{ paddingVertical: 8, borderBottomWidth: 1, borderColor: '#F1F5F9' }}
                   >
-                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0F172A' }}>{item.nome}</Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0F172A' }}>
+                      {item.isCustom ? '⭐ ' : ''}{item.nome}
+                    </Text>
                     <Text style={{ fontSize: 10.5, color: '#64748B' }}>
-                      100g: {item.kcal} kcal | P {item.p}g | C {item.c}g | G {item.f}g
+                      100g: {item.kcal} kcal | C {item.c}g | P {item.p}g | G {item.f}g
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -3700,7 +3993,7 @@ export function DiarioLiberoView({
             ) : null}
           </View>
         </View>
-      ) : null}
+      </Modal>
     </View>
   );
 }
