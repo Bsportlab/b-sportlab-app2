@@ -1055,7 +1055,7 @@ mealsList.forEach((m) => {
     mData.carbo.primary.forEach((it) => {
       const cottoTxt = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${it.cookedLabel})` : '';
       const unitTxt = it.servingUnit ? ` [${it.servingUnit}]` : '';
-      lines.push(`    - ${it.nome}: ${it.gCrudo}g a crudo${cottoTxt}${unitTxt}`);
+      lines.push(`    - ${it.nome}: ${it.gCrudo}g a crudo${cottoTxt} (${it.c}C • ${it.p}P • ${it.f}G)${unitTxt}`);
     });
   }
   if (mData.protein?.primary?.length > 0) {
@@ -1063,13 +1063,26 @@ mealsList.forEach((m) => {
     mData.protein.primary.forEach((it) => {
       const cottoTxt = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${it.cookedLabel})` : '';
       const unitTxt = it.servingUnit ? ` [${it.servingUnit}]` : '';
-      lines.push(`    - ${it.nome}: ${it.gCrudo}g a crudo${cottoTxt}${unitTxt}`);
+      lines.push(`    - ${it.nome}: ${it.gCrudo}g a crudo${cottoTxt} (${it.c}C • ${it.p}P • ${it.f}G)${unitTxt}`);
     });
   }
   if (mData.fat?.primary?.length > 0) {
-    const fats = mData.fat.primary.map((it) => `${it.nome} ${it.gCrudo}g${it.servingUnit ? ` (${it.servingUnit})` : ''}`).join(' / ');
+    const fats = mData.fat.primary.map((it) => `${it.nome} ${it.gCrudo}g (${it.c}C • ${it.p}P • ${it.f}G)`).join(' / ');
     lines.push(`  • Grassi / Condimento: ${fats}`);
-    lines.push(`    (Compensazione automatica: se si sceglie yogurt greco intero, uova o salmone, la porzione di condimento viene scalata o azzerata)`);
+  }
+  if (M.solveComponiPiattoMeal && mData.carbo?.primary?.[0] && mData.protein?.primary?.[0]) {
+    const sampleIds = [mData.carbo.primary[0].id, mData.protein.primary[0].id, mData.fat?.primary?.[0]?.id].filter(Boolean);
+    const ex = M.solveComponiPiattoMeal(mData, sampleIds);
+    const parts = sampleIds
+      .map((sid) => {
+        const found = [mData.carbo.primary[0], mData.protein.primary[0], mData.fat?.primary?.[0]].find((x) => x && x.id === sid);
+        const g = ex.gramsById[sid] || 0;
+        return g > 0 && found ? `${found.nome} ${g}g` : null;
+      })
+      .filter(Boolean);
+    if (parts.length > 0) {
+      lines.push(`  => Esempio piatto bilanciato (macro totali): ${parts.join(' + ')} [= ${ex.mealTotals.c}C • ${ex.mealTotals.p}P • ${ex.mealTotals.f}G]`);
+    }
   }
   if (mData.veggies?.primary?.length > 0) {
     lines.push(`  • Verdure: ~200g a piacere crude o cotte (zucchine, insalata, finocchi...)`);
@@ -1185,7 +1198,7 @@ mealsListPdf.forEach((m) => {
     const cStr = mData.carbo.primary
       .map((it) => {
         const cotto = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${it.cookedLabel})` : '';
-        return `${it.nome}: ${it.gCrudo}g crudo${cotto}`;
+        return `${it.nome}: ${it.gCrudo}g${cotto} [${it.c}C/${it.p}P/${it.f}G]`;
       })
       .join('  |  ');
     addWrappedText(`* Carboidrati (1 a scelta): ${cStr}`, 8.5, false, [0.15, 0.15, 0.15], 84);
@@ -1195,7 +1208,7 @@ mealsListPdf.forEach((m) => {
     const pStr = mData.protein.primary
       .map((it) => {
         const cotto = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${it.cookedLabel})` : '';
-        return `${it.nome}: ${it.gCrudo}g crudo${cotto}`;
+        return `${it.nome}: ${it.gCrudo}g${cotto} [${it.c}C/${it.p}P/${it.f}G]`;
       })
       .join('  |  ');
     addWrappedText(`* Proteine (1 a scelta): ${pStr}`, 8.5, false, [0.15, 0.15, 0.15], 84);
@@ -1203,10 +1216,24 @@ mealsListPdf.forEach((m) => {
 
   if (mData.fat?.primary?.length > 0) {
     const fStr = mData.fat.primary
-      .map((it) => `${it.nome}: ${it.gCrudo}g${it.servingUnit ? ` (${it.servingUnit})` : ''}`)
+      .map((it) => `${it.nome}: ${it.gCrudo}g [${it.c}C/${it.p}P/${it.f}G]`)
       .join('  |  ');
     addWrappedText(`* Grassi / Condimento: ${fStr}`, 8.5, false, [0.2, 0.2, 0.2], 84);
-    addWrappedText(`  [Nota: con yogurt greco intero, uova o salmone la quota olio/frutta secca si riduce in automatico]`, 7.5, false, [0.35, 0.45, 0.35], 84);
+  }
+
+  if (M.solveComponiPiattoMeal && mData.carbo?.primary?.[0] && mData.protein?.primary?.[0]) {
+    const sampleIds = [mData.carbo.primary[0].id, mData.protein.primary[0].id, mData.fat?.primary?.[0]?.id].filter(Boolean);
+    const ex = M.solveComponiPiattoMeal(mData, sampleIds);
+    const parts = sampleIds
+      .map((sid) => {
+        const found = [mData.carbo.primary[0], mData.protein.primary[0], mData.fat?.primary?.[0]].find((x) => x && x.id === sid);
+        const g = ex.gramsById[sid] || 0;
+        return g > 0 && found ? `${found.nome} ${g}g` : null;
+      })
+      .filter(Boolean);
+    if (parts.length > 0) {
+      addWrappedText(`  => Piatto combinato bilanciato: ${parts.join(' + ')} (Tot: ${ex.mealTotals.c}C, ${ex.mealTotals.p}P, ${ex.mealTotals.f}G)`, 7.5, true, [0.1, 0.45, 0.2], 84);
+    }
   }
 
   if (mData.veggies?.primary?.length > 0) {
@@ -2734,17 +2761,20 @@ export function ComponiPiattoView({
     'Pre-nanna': '🫐',
   };
 
-  const renderPlateItem = (m, item, isPrimary = true, overrideGrams = null) => {
+  const renderPlateItem = (m, item, isPrimary = true, solved = null) => {
     const isChecked = Boolean(consumedItems[`${m}_${item.id}`]);
     const shortCooked = item.cookedLabel ? item.cookedLabel.split('/')[0].split('(')[0].trim() : (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto');
-    const displayG = overrideGrams !== null ? overrideGrams : item.gCrudo;
-    const isZeroFatCovered = item.cat === 'F' && overrideGrams === 0;
+    const displayG = solved?.gramsById?.[item.id] !== undefined ? solved.gramsById[item.id] : item.gCrudo;
+    const effCotto = solved?.gCottoById?.[item.id] !== undefined ? solved.gCottoById[item.id] : item.gCotto;
+    const effMacros = solved?.macrosById?.[item.id] || { c: item.c || 0, p: item.p || 0, f: item.f || 0, kcal: item.kcal || 0 };
+    const isZeroCovered = displayG === 0;
+    const itemWithSolved = { ...item, gCrudo: displayG, gCotto: effCotto, c: effMacros.c, p: effMacros.p, f: effMacros.f, kcal: effMacros.kcal };
 
     return (
       <TouchableOpacity
         key={item.id}
-        disabled={isFixedMode}
-        onPress={() => onToggleConsumed && onToggleConsumed(m, item.id, item)}
+        disabled={isFixedMode || isZeroCovered}
+        onPress={() => onToggleConsumed && onToggleConsumed(m, item.id, itemWithSolved)}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
@@ -2752,43 +2782,59 @@ export function ComponiPiattoView({
           paddingVertical: 7,
           paddingHorizontal: 10,
           borderRadius: 8,
-          backgroundColor: isChecked ? '#DCFCE7' : (isPrimary ? '#FFFFFF' : '#FFFDF5'),
+          backgroundColor: isChecked ? '#DCFCE7' : (isZeroCovered ? '#F8FAFC' : (isPrimary ? '#FFFFFF' : '#FFFDF5')),
           marginBottom: 4,
           borderWidth: 1,
-          borderColor: isChecked ? '#16A34A' : (isPrimary ? '#E2E8F0' : '#FDE68A'),
+          borderColor: isChecked ? '#16A34A' : (isZeroCovered ? '#E2E8F0' : (isPrimary ? '#E2E8F0' : '#FDE68A')),
+          opacity: isZeroCovered && !isChecked ? 0.72 : 1,
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, marginRight: 8 }}>
           {!isFixedMode ? (
-            <Text style={{ fontSize: 16 }}>{isChecked ? '☑️' : '⚪'}</Text>
+            <Text style={{ fontSize: 16 }}>{isChecked ? '☑️' : (isZeroCovered ? '✅' : '⚪')}</Text>
           ) : (
             <Text style={{ color: '#64748B', fontSize: 14 }}>•</Text>
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0F172A' }}>
+            <Text style={{ fontSize: 13.5, fontWeight: '700', color: isZeroCovered ? '#64748B' : '#0F172A' }}>
               {item.nome}
             </Text>
-            {item.cat === 'P' && (item.f >= 4) ? (
-              <Text style={{ fontSize: 10.5, color: '#B45309', fontWeight: '600', marginTop: 1 }}>
-                💧 Apporta ~{item.f}g grassi buoni (compensa il condimento)
+            {isZeroCovered ? (
+              <Text style={{ fontSize: 10.5, color: '#16A34A', fontWeight: '600', marginTop: 1 }}>
+                ✅ {lang === 'fr' ? 'Déjà couvert par les aliments sélectionnés' : lang === 'en' ? 'Already covered by selected foods' : 'Già coperto dagli altri alimenti selezionati'}
               </Text>
-            ) : item.servingUnit ? (
-              <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
-                {item.servingUnit}
-              </Text>
-            ) : null}
+            ) : (
+              <View style={{ marginTop: 1 }}>
+                <Text style={{ fontSize: 10.5, color: '#475569', fontWeight: '600' }}>
+                  {item.isCappedFluid ? '🥛 Max 1 tazza (250ml) • ' : '⚖️ '}{effMacros.c}g C • {effMacros.p}g P • {effMacros.f}g G
+                </Text>
+                {item.cat === 'P' && effMacros.f >= 4 ? (
+                  <Text style={{ fontSize: 10, color: '#B45309', fontWeight: '600', marginTop: 1 }}>
+                    💧 Apporta ~{effMacros.f}g grassi buoni (compensa il condimento)
+                  </Text>
+                ) : item.cat === 'C' && effMacros.p >= 6 ? (
+                  <Text style={{ fontSize: 10, color: '#1D4ED8', fontWeight: '600', marginTop: 1 }}>
+                    💪 Apporta ~{effMacros.p}g proteine{effMacros.f >= 4 ? ` e ~${effMacros.f}g grassi` : ''} (scala le altre fonti)
+                  </Text>
+                ) : item.servingUnit ? (
+                  <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 1 }}>
+                    {item.servingUnit}
+                  </Text>
+                ) : null}
+              </View>
+            )}
           </View>
         </View>
 
         <View style={{ alignItems: 'flex-end', flexShrink: 0, minWidth: 64 }}>
-          <View style={{ backgroundColor: isChecked ? '#BBF7D0' : (isZeroFatCovered ? '#E2E8F0' : '#F1F5F9'), paddingVertical: 2, paddingHorizontal: 7, borderRadius: 5 }}>
-            <Text style={{ fontSize: 12.5, fontWeight: '800', color: isZeroFatCovered ? '#64748B' : '#0F172A' }}>
-              {isZeroFatCovered ? '0g (coperto)' : `${displayG}g`}{!isZeroFatCovered && item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}
+          <View style={{ backgroundColor: isChecked ? '#BBF7D0' : (isZeroCovered ? '#E2E8F0' : '#F1F5F9'), paddingVertical: 2, paddingHorizontal: 7, borderRadius: 5 }}>
+            <Text style={{ fontSize: 12.5, fontWeight: '800', color: isZeroCovered ? '#64748B' : '#0F172A' }}>
+              {isZeroCovered ? (lang === 'fr' ? '0g (couvert)' : lang === 'en' ? '0g (covered)' : '0g (coperto)') : `${displayG}g`}{!isZeroCovered && item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}
             </Text>
           </View>
-          {!isZeroFatCovered && item.isCookable && item.gCotto !== item.gCrudo ? (
+          {!isZeroCovered && item.isCookable && effCotto !== displayG ? (
             <Text style={{ fontSize: 11, color: '#0284C7', fontWeight: '600', marginTop: 2 }}>
-              ~{Math.round(displayG * (item.cookedRatio || 1.0))}g {shortCooked}
+              ~{effCotto}g {shortCooked}
             </Text>
           ) : null}
         </View>
@@ -2804,20 +2850,24 @@ export function ComponiPiattoView({
         const target = mealData.target || {};
         const isPeri = mealData.isPeriWorkout;
 
-        // ─── STRATEGIA C: COMPENSAZIONE DINAMICA AUTOMATICA DEI GRASSI ───────
-        const allProteins = [...(mealData.protein?.primary || []), ...(mealData.protein?.alternatives || [])];
-        const checkedProtein = allProteins.find((it) => Boolean(consumedItems[`${m}_${it.id}`]));
-        const fatFromProt = checkedProtein ? (checkedProtein.f || 0) : 0;
-        const baseFatTarget = target.f || 12;
-        const remainingFatTarget = Math.max(0, baseFatTarget - fatFromProt);
-        const isFatFullyCovered = Boolean(checkedProtein && fatFromProt >= baseFatTarget);
-        const isFatPartiallyCovered = Boolean(checkedProtein && fatFromProt > 0 && fatFromProt < baseFatTarget);
+        // ─── RICALCOLO MULTI-MACRO COMPLETO (C <-> P <-> F) ─────────────────
+        const prefix = `${m}_`;
+        const mealCheckedIds = Object.keys(consumedItems || {})
+          .filter((k) => k.startsWith(prefix) && consumedItems[k])
+          .map((k) => k.slice(prefix.length));
+        const solved = M.solveComponiPiattoMeal
+          ? M.solveComponiPiattoMeal(mealData, mealCheckedIds)
+          : null;
 
-        const getFatScaledGrams = (fatItem) => {
-          if (!checkedProtein || fatFromProt <= 0) return fatItem.gCrudo;
-          if (isFatFullyCovered) return 0;
-          return Math.max(3, Math.round((fatItem.gCrudo * remainingFatTarget) / Math.max(1, baseFatTarget)));
-        };
+        const baseFatTarget = target.f || 12;
+        const baseCarbTarget = target.c || 0;
+        const baseProtTarget = target.p || 0;
+        const remainingFatTarget = solved ? solved.remaining.f : baseFatTarget;
+        const isFatFullyCovered = solved ? solved.covered.fat : false;
+        const fatFromOthers = solved ? solved.crossContribs.fFromOther : 0;
+        const isFatPartiallyCovered = !isFatFullyCovered && fatFromOthers >= 2;
+        const carbFromOthers = solved ? solved.crossContribs.cFromOther : 0;
+        const protFromOthers = solved ? solved.crossContribs.pFromOther : 0;
 
         return (
           <View
@@ -2844,6 +2894,22 @@ export function ComponiPiattoView({
               </View>
             </View>
 
+            {/* Totale Live degli Alimenti Spuntati nel Pasto */}
+            {solved && solved.checkedCount > 0 ? (
+              <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 6, paddingVertical: 5, paddingHorizontal: 8, marginTop: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                  🍽️ Selezionato: C {solved.mealTotals.c}/{baseCarbTarget}g • P {solved.mealTotals.p}/{baseProtTarget}g • G {solved.mealTotals.f}/{baseFatTarget}g
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>
+                  ~{solved.mealTotals.kcal} kcal
+                </Text>
+              </View>
+            ) : !isFixedMode && m !== 'Pre-nanna' ? (
+              <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 4 }}>
+                💡 {lang === 'fr' ? 'Cochez vos choix : chaque aliment compte pour tous les macros (pâtes, céréales, lait) et ajuste le reste du repas.' : lang === 'en' ? 'Tap your picks: every food counts for all macros (pasta, cereals, milk) and auto-adjusts the rest of the meal.' : 'Spunta gli alimenti: ogni alimento conta per tutti i macro (pasta, cereali, latte) e ricalcola il resto del pasto.'}
+              </Text>
+            ) : null}
+
             {/* Banner Peri-Workout per Atleta se applicabile */}
             {isPeri ? (
               <View
@@ -2866,10 +2932,32 @@ export function ComponiPiattoView({
             {/* 1. CARBOIDRATI */}
             {mealData.carbo?.primary?.length > 0 ? (
               <View style={{ marginTop: 10 }}>
-                <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#B45309', marginBottom: 5 }}>
-                  {lang === 'fr' ? '🌾 GLUCIDES (choisissez 1 option) :' : lang === 'en' ? '🌾 CARBOHYDRATES (choose 1 option):' : '🌾 CARBOIDRATI (scegli 1 opzione):'}
-                </Text>
-                {mealData.carbo.primary.map((item) => renderPlateItem(m, item, true))}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#B45309' }}>
+                    {lang === 'fr' ? '🌾 GLUCIDES (choisissez 1 option) :' : lang === 'en' ? '🌾 CARBOHYDRATES (choose 1 option):' : '🌾 CARBOIDRATI (scegli 1 opzione):'}
+                  </Text>
+                  {solved && (solved.covered.carbo || carbFromOthers >= 3) ? (
+                    <View style={{ backgroundColor: solved.covered.carbo ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: solved.covered.carbo ? '#166534' : '#92400E' }}>
+                        {solved.covered.carbo ? '✅ Coperti' : `⚖️ Scalati a ~${solved.remaining.c}g`}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                {solved?.covered?.carbo ? (
+                  <View style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 7, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534' }}>
+                      ✅ Quota carboidrati già coperta dagli altri alimenti selezionati (~{carbFromOthers}g C su {baseCarbTarget}g)!
+                    </Text>
+                  </View>
+                ) : carbFromOthers >= 3 ? (
+                  <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D', borderRadius: 8, padding: 7, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11, color: '#92400E', fontWeight: '600' }}>
+                      ⚖️ Latte/legumi/frutta secca apportano già ~{carbFromOthers}g C → porzioni carbo scalate a ~{solved.remaining.c}g C.
+                    </Text>
+                  </View>
+                ) : null}
+                {mealData.carbo.primary.map((item) => renderPlateItem(m, item, true, solved))}
 
                 {/* Espansione Altre Alternative */}
                 {mealData.carbo.alternatives.length > 0 ? (
@@ -2884,7 +2972,7 @@ export function ComponiPiattoView({
                     </TouchableOpacity>
                     {expandedCats[`${m}_C`] ? (
                       <View style={{ backgroundColor: '#FFFBEB', padding: 6, borderRadius: 8, marginTop: 4 }}>
-                        {mealData.carbo.alternatives.map((item) => renderPlateItem(m, item, false))}
+                        {mealData.carbo.alternatives.map((item) => renderPlateItem(m, item, false, solved))}
                       </View>
                     ) : null}
                   </View>
@@ -2895,10 +2983,38 @@ export function ComponiPiattoView({
             {/* 2. PROTEINE */}
             {mealData.protein?.primary?.length > 0 ? (
               <View style={{ marginTop: 10 }}>
-                <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E40AF', marginBottom: 5 }}>
-                  {lang === 'fr' ? '🥩 PROTÉINES (choisissez 1 option) :' : lang === 'en' ? '🥩 PROTEIN (choose 1 option):' : '🥩 PROTEINE (scegli 1 opzione):'}
-                </Text>
-                {mealData.protein.primary.map((item) => renderPlateItem(m, item, true))}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E40AF' }}>
+                    {lang === 'fr' ? '🥩 PROTÉINES (choisissez 1 option) :' : lang === 'en' ? '🥩 PROTEIN (choose 1 option):' : '🥩 PROTEINE (scegli 1 opzione):'}
+                  </Text>
+                  {solved && (solved.covered.protein || protFromOthers >= 3) ? (
+                    <View style={{ backgroundColor: solved.covered.protein ? '#DCFCE7' : '#DBEAFE', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: solved.covered.protein ? '#166534' : '#1E40AF' }}>
+                        {solved.covered.protein ? '✅ Coperte' : `⚖️ Scalate a ~${solved.remaining.p}g`}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                {solved?.covered?.protein ? (
+                  <View style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 7, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534' }}>
+                      ✅ Quota proteica già coperta (~{protFromOthers}g P da pasta/cereali/grassi su {baseProtTarget}g)! Non occorre aggiungere altra proteina.
+                    </Text>
+                  </View>
+                ) : solved?.needsMoreProteinWithChecked ? (
+                  <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 7, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11, color: '#1E40AF', fontWeight: '600' }}>
+                      🥛 La scelta selezionata apporta ~{solved.crossContribs.pFromCheckedProt}g P (su {solved.crossContribs.baseRemP}g necessari): puoi spuntare una seconda fonte proteica (dosi già scalate ai ~{solved.remaining.p}g P residui).
+                    </Text>
+                  </View>
+                ) : protFromOthers >= 3 ? (
+                  <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 7, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11, color: '#1E40AF', fontWeight: '600' }}>
+                      ⚖️ Pasta/cereali/frutta secca apportano già ~{protFromOthers}g P → porzioni proteiche scalate a ~{solved.remaining.p}g P.
+                    </Text>
+                  </View>
+                ) : null}
+                {mealData.protein.primary.map((item) => renderPlateItem(m, item, true, solved))}
 
                 {/* Espansione Altre Alternative */}
                 {mealData.protein.alternatives.length > 0 ? (
@@ -2913,7 +3029,7 @@ export function ComponiPiattoView({
                     </TouchableOpacity>
                     {expandedCats[`${m}_P`] ? (
                       <View style={{ backgroundColor: '#EFF6FF', padding: 6, borderRadius: 8, marginTop: 4 }}>
-                        {mealData.protein.alternatives.map((item) => renderPlateItem(m, item, false))}
+                        {mealData.protein.alternatives.map((item) => renderPlateItem(m, item, false, solved))}
                       </View>
                     ) : null}
                   </View>
@@ -2928,29 +3044,29 @@ export function ComponiPiattoView({
                   <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#15803D' }}>
                     {lang === 'fr' ? '🫒 BONS LIPIDES (assaisonnement / collation) :' : lang === 'en' ? '🫒 HEALTHY FATS (dressing / snack):' : '🫒 GRASSI BUONI (condimento / spuntino):'}
                   </Text>
-                  {checkedProtein && fatFromProt > 0 ? (
+                  {fatFromOthers >= 2 || isFatFullyCovered ? (
                     <View style={{ backgroundColor: isFatFullyCovered ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
                       <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: isFatFullyCovered ? '#166534' : '#92400E' }}>
-                        {isFatFullyCovered ? '✅ Coperto da proteina' : `⚖️ Scalato a ~${remainingFatTarget}g`}
+                        {isFatFullyCovered ? '✅ Coperti dal pasto' : `⚖️ Scalati a ~${remainingFatTarget}g`}
                       </Text>
                     </View>
                   ) : null}
                 </View>
 
-                {/* Banner Strategia C: Compensazione Dinamica */}
+                {/* Banner Compensazione Dinamica Grassi (da Proteine + Cereali/Muesli/Pasta) */}
                 {isFatFullyCovered ? (
                   <View style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8, marginBottom: 8 }}>
                     <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
-                      ✅ {lang === 'fr' ? 'Quota de lipides déjà couverte !' : lang === 'en' ? 'Fat target already covered!' : 'Quota grassi già coperta dalla fonte proteica!'}
+                      ✅ {lang === 'fr' ? 'Quota de lipides déjà couverte !' : lang === 'en' ? 'Fat target already covered!' : 'Quota grassi già coperta dagli alimenti selezionati!'}
                     </Text>
                     <Text style={{ fontSize: 11, color: '#15803D', marginTop: 1 }}>
-                      {checkedProtein.nome} apporta già ~{fatFromProt}g di grassi buoni (target pasto: {baseFatTarget}g). Non occorre aggiungere olio extravergine o frutta secca extra.
+                      Gli alimenti selezionati apportano già ~{fatFromOthers}g di grassi (target pasto: {baseFatTarget}g). Non occorre aggiungere olio o frutta secca extra.
                     </Text>
                   </View>
                 ) : isFatPartiallyCovered ? (
                   <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D', borderRadius: 8, padding: 8, marginBottom: 8 }}>
                     <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#92400E' }}>
-                      ⚖️ {checkedProtein.nome} apporta già ~{fatFromProt}g di grassi.
+                      ⚖️ Gli alimenti selezionati apportano già ~{fatFromOthers}g di grassi.
                     </Text>
                     <Text style={{ fontSize: 11, color: '#B45309', marginTop: 1 }}>
                       Quota condimento residua ricalcolata in automatico a ~{remainingFatTarget}g per rispettare il target:
@@ -2958,7 +3074,7 @@ export function ComponiPiattoView({
                   </View>
                 ) : null}
 
-                {mealData.fat.primary.map((item) => renderPlateItem(m, item, true, getFatScaledGrams(item)))}
+                {mealData.fat.primary.map((item) => renderPlateItem(m, item, true, solved))}
 
                 {/* Espansione Altre Alternative */}
                 {mealData.fat.alternatives.length > 0 ? (
@@ -2973,7 +3089,7 @@ export function ComponiPiattoView({
                     </TouchableOpacity>
                     {expandedCats[`${m}_F`] ? (
                       <View style={{ backgroundColor: '#F0FDF4', padding: 6, borderRadius: 8, marginTop: 4 }}>
-                        {mealData.fat.alternatives.map((item) => renderPlateItem(m, item, false, getFatScaledGrams(item)))}
+                        {mealData.fat.alternatives.map((item) => renderPlateItem(m, item, false, solved))}
                       </View>
                     ) : null}
                   </View>
@@ -3058,13 +3174,25 @@ export function DiarioLiberoView({
   const [selectedFood, setSelectedFood] = useState(null);
   const [gramsInput, setGramsInput] = useState('100');
   const [isCookedChoice, setIsCookedChoice] = useState(false);
+  const [intraConsumed, setIntraConsumed] = useState(false);
+  const [postConsumed, setPostConsumed] = useState(false);
+
+  const intraC = daily?.hasWorkout ? (daily?.intraC || 0) : 0;
+  const intraP = daily?.hasWorkout ? (daily?.intraP || 0) : 0;
+  const intraF = daily?.hasWorkout ? (daily?.intraF || 0) : 0;
+  const intraKcal = (intraC * 4) + (intraP * 4) + (intraF * 9);
+
+  const postC = daily?.hasWorkout ? (daily?.postC || 0) : 0;
+  const postP = daily?.hasWorkout ? (daily?.postP || 0) : 0;
+  const postF = daily?.hasWorkout ? (daily?.postF || 0) : 0;
+  const postKcal = (postC * 4) + (postP * 4) + (postF * 9);
 
   // Pasti scelti dal Ricettario nella giornata attiva (memoizzato per stabilità dei riferimenti di useMemo)
   const todayRecipes = useMemo(() => {
     return weekPlan?.[shopDay] || {};
   }, [weekPlan, shopDay]);
 
-  // Calcolo totale macro consumati
+  // Calcolo totale macro consumati (Pasti + Intra Bici + Post-Workout se spuntati)
   const consumedTotals = useMemo(() => {
     let kcal = 0;
     let p = 0;
@@ -3098,11 +3226,25 @@ export function DiarioLiberoView({
       const hasPlate = Object.values(consumedPlateItems || {}).some((it) => it.meal === mealKey);
       if (!hasDiary && !hasPlate) {
         kcal += recipe.kcal || 0;
-        p += recipe.gP || 0;
-        c += recipe.gC || 0;
-        f += recipe.gF || 0;
+        p += (recipe.totP !== undefined ? recipe.totP : recipe.gP) || 0;
+        c += (recipe.totC !== undefined ? recipe.totC : recipe.gC) || 0;
+        f += (recipe.totF !== undefined ? recipe.totF : recipe.gF) || 0;
       }
     });
+
+    // 4. Intra-Workout (Bici) & Post-Workout Recovery se spuntati
+    if (intraConsumed && intraC > 0) {
+      kcal += intraKcal;
+      p += intraP;
+      c += intraC;
+      f += intraF;
+    }
+    if (postConsumed && (postC > 0 || postP > 0 || postF > 0)) {
+      kcal += postKcal;
+      p += postP;
+      c += postC;
+      f += postF;
+    }
 
     return {
       kcal: Math.round(kcal),
@@ -3110,12 +3252,12 @@ export function DiarioLiberoView({
       c: Math.round(c),
       f: Math.round(f),
     };
-  }, [diaryEntries, consumedPlateItems, todayRecipes]);
+  }, [diaryEntries, consumedPlateItems, todayRecipes, intraConsumed, postConsumed, intraC, intraP, intraF, intraKcal, postC, postP, postF, postKcal]);
 
-  const targetKcal = daily?.kcalGiorno || 2000;
   const targetP = daily?.totP || 140;
   const targetC = daily?.totC || 200;
   const targetF = daily?.totF || 60;
+  const targetKcal = Math.round((targetP * 4) + (targetC * 4) + (targetF * 9)) || daily?.kcalGiorno || 2000;
 
   const remKcal = Math.max(0, targetKcal - consumedTotals.kcal);
   const remP = Math.max(0, targetP - consumedTotals.p);
@@ -3202,6 +3344,61 @@ export function DiarioLiberoView({
         </View>
       </View>
 
+      {/* ─── SPUNTA INTRA (BICI) & POST-WORKOUT IN DIARIO LIBERO ────────────── */}
+      {(intraC > 0 || postC > 0 || postP > 0) ? (
+        <View style={[s.card, { backgroundColor: '#FFFBEB', borderColor: '#FCD34D', marginBottom: 14, padding: 10 }]}>
+          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#92400E', marginBottom: 6 }}>
+            🚴 {lang === 'fr' ? 'Nutrition Entraînement (Incluse dans votre objectif)' : lang === 'en' ? 'Training Nutrition (Included in your daily target)' : 'Nutrizione Allenamento (Inclusa nel target giornata)'}:
+          </Text>
+          <View style={{ gap: 6 }}>
+            {intraC > 0 ? (
+              <TouchableOpacity
+                onPress={() => setIntraConsumed(!intraConsumed)}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  backgroundColor: intraConsumed ? '#DCFCE7' : '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: intraConsumed ? '#16A34A' : '#FDE68A',
+                  borderRadius: 6,
+                  padding: 8,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
+                  {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.intraNome || 'In Bici (Borraccia / Gel)'}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309' }}>
+                  {intraC}g C • {intraKcal} kcal
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            {(postC > 0 || postP > 0 || postF > 0) ? (
+              <TouchableOpacity
+                onPress={() => setPostConsumed(!postConsumed)}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  backgroundColor: postConsumed ? '#DCFCE7' : '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: postConsumed ? '#16A34A' : '#86EFAC',
+                  borderRadius: 6,
+                  padding: 8,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
+                  {postConsumed ? '☑️' : '⚪'} 🥤 {daily?.postNome || 'Recovery Post-Workout'}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>
+                  {postC}C • {postP}P • {postF}G • {postKcal} kcal
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
       {/* ─── REGISTRAZIONE PASTI DEL GIORNO ─────────────────────────────────── */}
       {((daily?.metodo === 'ATLETA' || daily?.mealTargets?.['Pre-nanna']) ? (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']) : M.MEALS).map((m) => {
         const mealTarget = daily?.mealTargets?.[m] || { p: 30, c: 50, f: 15, isPeriWorkout: false };
@@ -3218,9 +3415,9 @@ export function DiarioLiberoView({
         plateConsumedForMeal.forEach((p) => { mKcal += p.kcal || 0; mP += p.p || 0; mC += p.c || 0; mF += p.f || 0; });
         if (isRecipeActive && recipeForMeal) {
           mKcal += recipeForMeal.kcal || 0;
-          mP += recipeForMeal.gP || 0;
-          mC += recipeForMeal.gC || 0;
-          mF += recipeForMeal.gF || 0;
+          mP += (recipeForMeal.totP !== undefined ? recipeForMeal.totP : recipeForMeal.gP) || 0;
+          mC += (recipeForMeal.totC !== undefined ? recipeForMeal.totC : recipeForMeal.gC) || 0;
+          mF += (recipeForMeal.totF !== undefined ? recipeForMeal.totF : recipeForMeal.gF) || 0;
         }
 
         const isOverC = m !== 'Cena' && mealTarget.c > 0 && mC > Math.round(mealTarget.c * 1.15);
@@ -3287,7 +3484,7 @@ export function DiarioLiberoView({
                   </Text>
                 </View>
                 <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 2 }}>
-                  P {recipeForMeal.gP}g | C {recipeForMeal.gC}g | G {recipeForMeal.gF}g
+                  P {recipeForMeal.totP !== undefined ? recipeForMeal.totP : recipeForMeal.gP}g | C {recipeForMeal.totC !== undefined ? recipeForMeal.totC : recipeForMeal.gC}g | G {recipeForMeal.totF !== undefined ? recipeForMeal.totF : recipeForMeal.gF}g
                 </Text>
               </View>
             ) : null}
