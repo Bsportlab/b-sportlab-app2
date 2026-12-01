@@ -1204,7 +1204,7 @@ export const ALIMENTI_DB = [
     nome: "Yogurt greco intero naturale (~9-10% grassi)",
     cat: "P",
     isPrimary: true,
-    kcal: 115,
+    kcal: 136,
     p: 9.0,
     c: 3.8,
     f: 9.5,
