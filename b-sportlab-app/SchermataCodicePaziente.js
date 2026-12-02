@@ -252,6 +252,7 @@ export default function SchermataCodicePaziente({
         <Text style={styles.contactHint}>{txt.contactHint}</Text>
 
         <TextInput
+          nativeID="wa-message"
           value={displayedWaMessage}
           onChangeText={handleWaChange}
           placeholder={txt.waPlaceholder}
