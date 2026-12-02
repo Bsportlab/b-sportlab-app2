@@ -109,19 +109,31 @@ export async function signOutDoctor() {
   }
 }
 
+let restoreSessionPromise = null;
+
 export async function restoreSession() {
-  const session = await getSession();
-  if (!session?.access_token) return null;
+  if (restoreSessionPromise) return restoreSessionPromise;
 
-  // Verifica che il token sia ancora valido
-  const res = await fetch(`${cleanUrl}/auth/v1/user`, {
-    headers: makeHeaders(session.access_token),
-  });
+  restoreSessionPromise = (async () => {
+    const session = await getSession();
+    if (!session?.access_token) return null;
 
-  if (res.ok) return session;
+    // Verifica che il token sia ancora valido
+    const res = await fetch(`${cleanUrl}/auth/v1/user`, {
+      headers: makeHeaders(session.access_token),
+    });
 
-  // Token scaduto → prova refresh
-  return await refreshDoctorToken();
+    if (res.ok) return session;
+
+    // Token scaduto → prova refresh
+    return await refreshDoctorToken();
+  })();
+
+  try {
+    return await restoreSessionPromise;
+  } finally {
+    restoreSessionPromise = null;
+  }
 }
 
 // ─── API Dati Pazienti ─────────────────────────────────
