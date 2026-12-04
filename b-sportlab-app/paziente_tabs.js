@@ -789,12 +789,13 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
 }
 
 // ─── PERI-WORKOUT CARD PER ATLETA ────────────────────────────────────────────
-export function PeriWorkoutCard({ daily, lang = 'it' }) {
+export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false, customRecovery = null, onChangeCustomRecovery = null }) {
   const t = UI[lang] || UI.it;
+  const [editingRec, setEditingRec] = useState(false);
   if (!daily || daily.metodo !== 'ATLETA' || !daily.hasWorkout) return null;
 
   const hasIntra = Boolean(daily.intraC > 0 || daily.intraNome);
-  const hasRecovery = Boolean(daily.postC > 0 || daily.postP > 0 || daily.postNome);
+  const hasRecovery = Boolean(daily.postC > 0 || daily.postP > 0 || daily.postNome || allowSelfRecovery);
 
   if (!hasIntra && !hasRecovery) return null;
 
@@ -853,16 +854,87 @@ export function PeriWorkoutCard({ daily, lang = 'it' }) {
           }}
         >
           <View style={s.rowBet}>
-            <Text style={[s.bold, { color: '#15803D' }]}>
+            <Text style={[s.bold, { color: '#15803D', flex: 1, marginRight: 8 }]}>
               {t.recoveryTitle || '🥤 Post-Workout Immediato (Recovery Shake)'}
             </Text>
             <Text style={{ fontWeight: 'bold', color: '#166534', fontSize: 13 }}>
-              P: {daily.postP}g | C: {daily.postC}g
+              P: {daily.postP}g | C: {daily.postC}g{daily.postF > 0 ? ` | G: ${daily.postF}g` : ''}
             </Text>
           </View>
           <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
             {daily.postNome || 'Recovery Shake'}: {lang === 'fr' ? 'à consommer dans les 30 minutes suivant l’entraînement.' : lang === 'en' ? 'consume within 30 minutes of finishing workout.' : 'assumere entro 30 minuti dal termine dell’allenamento.'}
           </Text>
+
+          {allowSelfRecovery && onChangeCustomRecovery ? (
+            <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderColor: '#DCFCE7' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <TouchableOpacity onPress={() => setEditingRec(!editingRec)} activeOpacity={0.7}>
+                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#15803D' }}>
+                    {editingRec
+                      ? '▴ Chiudi modifica dosi'
+                      : (customRecovery ? '✏️ Modifica dosi abituali (personalizzate)' : '✏️ Modifica dosi Recovery Shake')}
+                  </Text>
+                </TouchableOpacity>
+                {customRecovery ? (
+                  <TouchableOpacity
+                    onPress={() => onChangeCustomRecovery(null)}
+                    style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: '#E2E8F0' }}
+                  >
+                    <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#334155' }}>
+                      ↺ Piano ({daily.basePostP || 0}P/{daily.basePostC || 0}C)
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              {editingRec ? (
+                <View style={{ marginTop: 8 }}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {[
+                      ['p', 'Proteine (g)', String(customRecovery?.p ?? daily.postP ?? 0)],
+                      ['c', 'Carbo (g)', String(customRecovery?.c ?? daily.postC ?? 0)],
+                      ['f', 'Grassi (g)', String(customRecovery?.f ?? daily.postF ?? 0)],
+                    ].map(([field, lbl, val]) => (
+                      <View key={field} style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#166534', marginBottom: 3 }}>{lbl}</Text>
+                        <TextInput
+                          nativeID={`self-recovery-${field}`}
+                          keyboardType="numeric"
+                          value={val}
+                          onChangeText={(txtVal) => {
+                            const digits = String(txtVal).replace(/[^0-9]/g, '');
+                            const maxV = field === 'p' ? 100 : field === 'c' ? 150 : 50;
+                            const nextNum = digits === '' ? '' : String(Math.max(0, Math.min(maxV, parseInt(digits, 10) || 0)));
+                            onChangeCustomRecovery({
+                              p: customRecovery?.p ?? String(daily.postP ?? 0),
+                              c: customRecovery?.c ?? String(daily.postC ?? 0),
+                              f: customRecovery?.f ?? String(daily.postF ?? 0),
+                              [field]: nextNum,
+                            });
+                          }}
+                          style={{
+                            backgroundColor: '#F8FAFC',
+                            borderWidth: 1,
+                            borderColor: '#86EFAC',
+                            borderRadius: 6,
+                            paddingVertical: 5,
+                            paddingHorizontal: 6,
+                            fontSize: 13,
+                            fontWeight: 'bold',
+                            color: '#0F172A',
+                            textAlign: 'center',
+                          }}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                  <Text style={{ fontSize: 10.5, color: '#475569', marginTop: 5 }}>
+                    La scelta resta memorizzata per i tuoi prossimi allenamenti e ricalcola i pasti della giornata.
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       ) : null}
 
