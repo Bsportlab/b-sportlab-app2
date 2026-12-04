@@ -38,6 +38,7 @@ export default function AdminForm({
   onBack,
   onSave,
   onDelete,
+  onNewPlanForExisting,
   existingCodes = [],
   isNew = false,
   initialCodice = '',
@@ -923,9 +924,48 @@ export default function AdminForm({
         <Text style={{ color: LIME_TEXT, fontWeight: 'bold', fontSize: 14 }}>← Torna all’elenco pazienti</Text>
       </TouchableOpacity>
 
-      <Text style={[s.sec, { fontSize: 20, marginBottom: 12 }]}>
+      <Text style={[s.sec, { fontSize: 20, marginBottom: 8 }]}>
         {cur.codice ? `Scheda Paziente: ${cur.codice}` : 'Nuovo Paziente'}
       </Text>
+
+      {Boolean(cur.patient_id) && (
+        <View style={{ backgroundColor: '#F1F5F9', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 10, alignSelf: 'flex-start' }}>
+          <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>
+            🔗 ID Paziente collegato: {cur.patient_id}
+          </Text>
+        </View>
+      )}
+
+      {!isNew && onNewPlanForExisting && (
+        <View style={[s.card, { borderWidth: 1.5, borderColor: '#0EA5E9', backgroundColor: '#F0F9FF', marginBottom: 14, padding: 12 }]}>
+          <View style={[s.rowBet, { flexWrap: 'wrap', gap: 10 }]}>
+            <View style={{ flex: 1, minWidth: 210 }}>
+              <Text style={{ fontSize: 13.5, fontWeight: 'bold', color: '#0369A1' }}>
+                Prepara un nuovo piano senza sovrascrivere quello attivo
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#0C4A6E', marginTop: 2 }}>
+                Genera un nuovo codice dalle iniziali del paziente mantenendo anagrafica, visite, diario peso e alimenti personali.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={{ backgroundColor: '#0284C7', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8 }}
+              onPress={() => {
+                confirmAction({
+                  title: 'Crea nuovo piano con nuovo codice',
+                  message: `Vuoi creare un nuovo piano collegato a questo paziente con un codice generato automaticamente? Il piano attuale (${cur.codice}) resterà attivo e invariato.`,
+                  confirmText: 'Crea Nuovo Piano',
+                  cancelText: 'Annulla',
+                  onConfirm: onNewPlanForExisting,
+                });
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 12.5 }}>
+                📋 Nuovo Piano (nuovo codice)
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {/* ─── 1. SELEZIONE MODELLO CLINICO (I 3 PROFILI) ─────────────────── */}
       <View style={[s.card, { borderWidth: 2, borderColor: LIME_DARK }]}>
