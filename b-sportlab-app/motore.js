@@ -517,7 +517,7 @@ export const cleanWeekPlanByFilters = (weekPlan, flt = [], bad = '') => {
   return next;
 };
 
-export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], athleteDayIndex = null, fitnessWorkoutId = null, overrideKj = null } = {}) => {
+export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], athleteDayIndex = null, fitnessWorkoutId = null, overrideKj = null, overrideRecovery = null } = {}) => {
   const normPaz = normalizePaziente(paziente);
   const peso = toNum(normPaz.peso_visita) || 70;
   const piano = normPaz.piano_dati || {};
@@ -738,6 +738,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     }
 
     hasWorkout = kjOggi > 0;
+    let basePostP = 0;
+    let basePostC = 0;
+    let basePostF = 0;
     if (hasWorkout) {
       const ore = toNum(curAthleteDay?.intra?.ore) || 0;
       const ghCarbo = toNum(curAthleteDay?.intra?.gh_carbo) || 0;
@@ -746,9 +749,18 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       intraF = toNum(curAthleteDay?.intra?.f) || 0;
       intraNome = curAthleteDay?.intra?.nome || 'Maltodestrine / Gel (in borraccia)';
 
-      postP = toNum(curAthleteDay?.recovery?.p) || 0;
-      postC = toNum(curAthleteDay?.recovery?.c) || 0;
-      postF = toNum(curAthleteDay?.recovery?.f) || 0;
+      basePostP = toNum(curAthleteDay?.recovery?.p) || 0;
+      basePostC = toNum(curAthleteDay?.recovery?.c) || 0;
+      basePostF = toNum(curAthleteDay?.recovery?.f) || 0;
+      if (overrideRecovery && typeof overrideRecovery === 'object') {
+        postP = overrideRecovery.p !== undefined && overrideRecovery.p !== '' ? Math.max(0, Math.min(100, Math.round(toNum(overrideRecovery.p)))) : basePostP;
+        postC = overrideRecovery.c !== undefined && overrideRecovery.c !== '' ? Math.max(0, Math.min(150, Math.round(toNum(overrideRecovery.c)))) : basePostC;
+        postF = overrideRecovery.f !== undefined && overrideRecovery.f !== '' ? Math.max(0, Math.min(50, Math.round(toNum(overrideRecovery.f)))) : basePostF;
+      } else {
+        postP = basePostP;
+        postC = basePostC;
+        postF = basePostF;
+      }
       postNome = curAthleteDay?.recovery?.nome || 'Recovery Shake';
     }
 
@@ -864,6 +876,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       postP,
       postC,
       postF,
+      basePostP,
+      basePostC,
+      basePostF,
       postNome,
       curAthleteDay,
       gPerKg: {
