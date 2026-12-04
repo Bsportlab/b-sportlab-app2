@@ -27,7 +27,7 @@ import { confirmAction, ConfirmModalContainer } from './confirm';
 import AdminPanel from './admin';
 import SchermataCodicePaziente from './SchermataCodicePaziente';
 import { RecipeCard, WeightTab, PrefsTab, FavsTab, ShopTab, SupplementsPanel, PeriWorkoutCard, ProfileTab, ComponiPiattoView, DiarioLiberoView, TipsTab } from './paziente_tabs';
-import { TourGuidatoModal, TOUR_STORAGE_KEY } from './tour_guidato';
+import { TourGuidatoModal, getTourStorageKey } from './tour_guidato';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LANGS, UI } from './lingue';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -94,10 +94,12 @@ const [periConsumed, setPeriConsumed] = useState({ intra: false, post: false });
 const [customIntraC, setCustomIntraC] = useState(null);
 const [intraAdjustMode, setIntraAdjustMode] = useState(null);
 const [customAthleteKjMap, setCustomAthleteKjMap] = useState({});
+const [customRecovery, setCustomRecovery] = useState(null);
 const [customFoods, setCustomFoods] = useState([]);
 const dailyLogLoadedKeyRef = useRef(null);
 const customFoodsLoadedKeyRef = useRef(null);
 const selfKjLoadedKeyRef = useRef(null);
+const selfRecoveryLoadedKeyRef = useRef(null);
 const lastCloudDailyCoreRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [showTour, setShowTour] = useState(false);
@@ -450,6 +452,53 @@ const lastCloudDailyCoreRef = useRef(null);
     AsyncStorage.setItem(activeSelfKjKey, JSON.stringify(customAthleteKjMap)).catch(() => {});
   }, [activeSelfKjKey, customAthleteKjMap]);
 
+  // ─── MEMORIZZAZIONE DOSI ABITUALI RECOVERY SHAKE (ATLETA AUTONOMO) ──────
+  const activeSelfRecoveryKey = (role === 'patient' && savedCode)
+    ? `@bsportlab_self_recovery_${savedCode.trim().toUpperCase()}`
+    : null;
+
+  useEffect(() => {
+    let active = true;
+    if (!activeSelfRecoveryKey) {
+      selfRecoveryLoadedKeyRef.current = null;
+      return () => { active = false; };
+    }
+    selfRecoveryLoadedKeyRef.current = null;
+    AsyncStorage.getItem(activeSelfRecoveryKey)
+      .then((raw) => {
+        if (!active) return;
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              setCustomRecovery(parsed);
+            } else {
+              setCustomRecovery(null);
+            }
+          } catch {
+            setCustomRecovery(null);
+          }
+        } else {
+          setCustomRecovery(null);
+        }
+        selfRecoveryLoadedKeyRef.current = activeSelfRecoveryKey;
+      })
+      .catch(() => {
+        if (!active) return;
+        selfRecoveryLoadedKeyRef.current = activeSelfRecoveryKey;
+      });
+    return () => { active = false; };
+  }, [activeSelfRecoveryKey]);
+
+  useEffect(() => {
+    if (!activeSelfRecoveryKey || selfRecoveryLoadedKeyRef.current !== activeSelfRecoveryKey) return;
+    if (customRecovery === null) {
+      AsyncStorage.removeItem(activeSelfRecoveryKey).catch(() => {});
+    } else {
+      AsyncStorage.setItem(activeSelfRecoveryKey, JSON.stringify(customRecovery)).catch(() => {});
+    }
+  }, [activeSelfRecoveryKey, customRecovery]);
+
   // ─── SINCRONIZZAZIONE AUTOMATICA SILENZIOSA (LATO PAZIENTE) ───
   const [silentUpdateMsg, setSilentUpdateMsg] = useState('');
   const lastSyncCheckRef = useRef(0);
@@ -564,7 +613,7 @@ const lastCloudDailyCoreRef = useRef(null);
 
   useEffect(() => {
     if (role === 'patient' && paziente?.codice) {
-      AsyncStorage.getItem(TOUR_STORAGE_KEY)
+      AsyncStorage.getItem(getTourStorageKey(paziente.codice))
         .then((done) => {
           if (!done) {
             setShowTour(true);
@@ -635,17 +684,20 @@ const lastCloudDailyCoreRef = useRef(null);
         dailyLogLoadedKeyRef.current = null;
         customFoodsLoadedKeyRef.current = null;
         selfKjLoadedKeyRef.current = null;
+        selfRecoveryLoadedKeyRef.current = null;
         lastCloudDailyCoreRef.current = null;
         setRole(null);
         setPaziente(null);
         setPassInput('');
         setQuizDone(false);
+        setShowTour(false);
         setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
         setConsumedPlateItems({});
         setPeriConsumed({ intra: false, post: false });
         setCustomIntraC(null);
         setIntraAdjustMode(null);
         setCustomAthleteKjMap({});
+        setCustomRecovery(null);
         setCustomFoods([]);
       },
     });
@@ -811,8 +863,9 @@ const allTargetDays = useMemo(() => {
         : null,
       fitnessWorkoutId,
       overrideKj: activeOverrideKj,
+      overrideRecovery: (normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta) ? customRecovery : null,
     });
-  }, [paziente, normPaz, dayType, dayName, slot1, slot2, activeAthleteDay, athleteDays, fitnessWorkoutId, activeOverrideKj]);
+  }, [paziente, normPaz, dayType, dayName, slot1, slot2, activeAthleteDay, athleteDays, fitnessWorkoutId, activeOverrideKj, customRecovery]);
 
   const plateMealsForDaily = useMemo(() => {
     if (!daily) return {};
@@ -873,7 +926,7 @@ const allTargetDays = useMemo(() => {
   // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
   useEffect(() => {
     if (role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
-    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode, customKj: activeOverrideKj });
+    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode, customKj: activeOverrideKj, customRecovery });
     if (lastCloudDailyCoreRef.current === coreSerialized) return;
 
     const timer = setTimeout(() => {
@@ -889,6 +942,7 @@ const allTargetDays = useMemo(() => {
         intraAdjustMode,
         customKj: activeOverrideKj !== null && activeOverrideKj !== '' ? Number(activeOverrideKj) : null,
         baseKj: normPaz?.metodo === 'ATLETA' ? (M.toNum(activeAthleteDay?.kj) || 0) : 0,
+        customRecovery: (normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta && customRecovery) ? customRecovery : null,
         target: {
           kcal: targetKcal,
           c: Math.round(daily?.totC || 0),
@@ -1492,7 +1546,13 @@ const allTargetDays = useMemo(() => {
             </View>
 
             {/* Card Peri-Workout per Atleta */}
-            <PeriWorkoutCard daily={daily} lang={lang} />
+            <PeriWorkoutCard
+              daily={daily}
+              lang={lang}
+              allowSelfRecovery={Boolean(normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta)}
+              customRecovery={customRecovery}
+              onChangeCustomRecovery={setCustomRecovery}
+            />
 
             {/* Protocollo Integratori (richiudibile) */}
             <SupplementsPanel paziente={normPaz} daily={daily} lang={lang} />
