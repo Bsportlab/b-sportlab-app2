@@ -1797,6 +1797,47 @@ export default function AdminForm({
                 </Text>
               </View>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => {
+                const nextVal = !Boolean(cur.piano_dati?.allow_self_kj_atleta);
+                setCur((prev) => ({
+                  ...prev,
+                  allow_self_kj_atleta: nextVal,
+                  piano_dati: {
+                    ...(prev?.piano_dati || {}),
+                    allow_self_kj_atleta: nextVal,
+                  },
+                }));
+              }}
+              activeOpacity={0.8}
+              style={{
+                marginBottom: 10,
+                padding: 10,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: cur.piano_dati?.allow_self_kj_atleta ? '#16A34A' : '#E2E8F0',
+                backgroundColor: cur.piano_dati?.allow_self_kj_atleta ? '#F0FDF4' : '#F8FAFC',
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: cur.piano_dati?.allow_self_kj_atleta ? '#166534' : '#334155' }}>
+                  ⚡ Consenti modifica kJ allenamento in autonomia (max 7000 kJ)
+                </Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                  L’atleta può inserire o correggere i kJ di ogni giornata (es. settimana Lun–Dom) ricalcolando calorie e carboidrati senza modificare la tua scheda.
+                </Text>
+              </View>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: cur.piano_dati?.allow_self_kj_atleta ? '#16A34A' : '#CBD5E1' }}>
+                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#FFF' }}>
+                  {cur.piano_dati?.allow_self_kj_atleta ? '✅ ABILITATO' : '🔒 DISABILITATO'}
+                </Text>
+              </View>
+            </TouchableOpacity>
             <View style={{ marginTop: 8 }}>
               <Text style={[s.bold, { color: LIME_TEXT }]}>📅 Creazione Microciclo a Date Reali:</Text>
               <View style={s.row}>
@@ -1826,6 +1867,40 @@ export default function AdminForm({
               >
                 <Text style={[s.sBtnTxt, { color: LIME_TEXT }]}>
                   📅 Genera / Ricalcola Microciclo ({athNumDays} giorni)
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[s.sBtn, { backgroundColor: '#F0FDF4', borderColor: '#16A34A', marginTop: 6 }]}
+                onPress={() => {
+                  const weekLabels = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+                  const startD = M.parseDMY(athStartDate || M.formatDateDMY(new Date()));
+                  const weekDays = weekLabels.map((lbl, idx) => {
+                    const d = new Date(startD.getTime());
+                    d.setDate(d.getDate() + idx);
+                    return {
+                      id: `ath_week_${idx + 1}_${Date.now()}`,
+                      data: M.formatDateDMY(d),
+                      nome: lbl,
+                      kj: '0',
+                      intra: { ore: '0', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
+                      recovery: { nome: 'Recovery Shake', p: '30', c: '40', f: '2' },
+                      nota_giorno: '',
+                      mostra_nota_giorno: true,
+                      pasti_custom: {},
+                    };
+                  });
+                  setCur((prev) => ({
+                    ...prev,
+                    piano_dati: {
+                      ...(prev?.piano_dati || {}),
+                      giorni_atleta: weekDays,
+                    },
+                  }));
+                }}
+              >
+                <Text style={[s.sBtnTxt, { color: '#166534' }]}>
+                  🗓️ Genera Settimana Lun–Dom (0 kJ, ideale per autonomia)
                 </Text>
               </TouchableOpacity>
             </View>
@@ -3139,6 +3214,15 @@ export default function AdminForm({
                     </View>
                   </View>
                 </View>
+
+                {/* kJ modificati in autonomia dall'atleta */}
+                {dayLog?.customKj !== undefined && dayLog?.customKj !== null && dayLog?.customKj !== '' ? (
+                  <View style={{ backgroundColor: '#ECFCCB', borderWidth: 1, borderColor: '#84CC16', borderRadius: 8, padding: 8, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 11.5, color: '#3F6212', fontWeight: 'bold' }}>
+                      ⚡ kJ allenamento modificati dall’atleta: {dayLog.customKj} kJ{dayLog.baseKj !== undefined ? ` (piano: ${dayLog.baseKj} kJ)` : ''}
+                    </Text>
+                  </View>
+                ) : null}
 
                 {/* Peri-Workout del giorno */}
                 {(baseIntraTarget > 0 || dayLog.customIntraC !== null || dayLog.periConsumed?.intra || dayLog.periConsumed?.post) ? (
