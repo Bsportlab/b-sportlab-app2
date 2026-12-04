@@ -191,8 +191,15 @@ export const normalizePaziente = (p) => {
   if (rawMetodo === 'ON_OFF') metodo = 'FITNESS';
   if (rawMetodo === 'KJ') metodo = 'ATLETA';
 
+  const resolvedPatientId = String(
+    p.patient_id ||
+      piano.patient_id ||
+      (p.codice ? `PAT_${String(p.codice).trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}` : '')
+  ).trim();
+
   return {
     ...p,
+    patient_id: resolvedPatientId,
     metodo,
     modalita_uso: p.modalita_uso || piano.modalita_uso || 'LIBERA',
     _rawMetodo: rawMetodo,
@@ -220,6 +227,7 @@ export const normalizePaziente = (p) => {
     visite_antropometriche: Array.isArray(p.visite_antropometriche) ? p.visite_antropometriche : (Array.isArray(piano.visite_antropometriche) ? piano.visite_antropometriche : []),
     piano_dati: {
       ...piano,
+      patient_id: resolvedPatientId,
       metodo,
       modalita_uso: p.modalita_uso || piano.modalita_uso || 'LIBERA',
       mostra_macro: piano.mostra_macro !== false,
@@ -276,6 +284,46 @@ export const normalizePaziente = (p) => {
     diario_peso: Array.isArray(p.diario_peso) ? p.diario_peso : [],
   };
 };
+
+export function generaNuovoCodicePiano(paziente = {}, existingCodes = []) {
+  const ana = paziente?.anagrafica || paziente?.piano_dati?.anagrafica || {};
+  const cleanLetters = (s) =>
+    String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z]/g, '')
+      .toUpperCase();
+
+  const nomeL = cleanLetters(ana.nome);
+  const cognomeL = cleanLetters(ana.cognome);
+  let prefix = '';
+  if (nomeL && cognomeL) {
+    prefix = `${nomeL[0]}${cognomeL[0]}`;
+  } else if (nomeL.length >= 2) {
+    prefix = nomeL.slice(0, 2);
+  } else if (cognomeL.length >= 2) {
+    prefix = cognomeL.slice(0, 2);
+  } else {
+    const codeL = cleanLetters(paziente?.codice);
+    prefix = codeL.slice(0, 2) || 'BS';
+  }
+
+  const used = new Set(
+    (Array.isArray(existingCodes) ? existingCodes : []).map((c) => String(c || '').trim().toUpperCase())
+  );
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  for (let attempt = 0; attempt < 100; attempt++) {
+    let suffix = '';
+    for (let i = 0; i < 4; i++) {
+      suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const candidate = `${prefix}-${suffix}`;
+    if (!used.has(candidate)) return candidate;
+  }
+
+  return `${prefix}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+}
 
 export const SUPERMARKET_AISLES = [
   { id: 'produce', order: 1 },
