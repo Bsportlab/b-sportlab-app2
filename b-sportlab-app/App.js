@@ -771,7 +771,25 @@ const handleRemoveCustomFood = (foodId) => {
   });
 };
   const todayDMY = useMemo(() => M.formatDateDMY(new Date()), []);
-  const athleteDays = useMemo(() => normPaz?.piano_dati?.giorni_atleta || [], [normPaz]);
+  const athleteDays = useMemo(() => {
+    const rawDays = normPaz?.piano_dati?.giorni_atleta || [];
+    if (normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta || rawDays.length === 0) {
+      return rawDays;
+    }
+    const now = new Date();
+    const weekdayIdx = now.getDay() === 0 ? 6 : now.getDay() - 1;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekdayIdx);
+    const weekNames = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+    return rawDays.map((g, idx) => {
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
+      return {
+        ...g,
+        id: g.id || `ath_week_${idx + 1}`,
+        data: M.formatDateDMY(d),
+        nome: g.nome || weekNames[idx % 7],
+      };
+    });
+  }, [normPaz]);
 
   const activeAthleteDay = useMemo(() => {
     if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0) return null;
@@ -811,15 +829,15 @@ const allTargetDays = useMemo(() => {
   }, [normPaz?.metodo, athleteDays]);
 
   const isPenultimateDay = useMemo(() => {
-    if (!penultimateDay) return false;
+    if (!penultimateDay || normPaz?.allow_self_kj_atleta) return false;
     return todayDMY === penultimateDay.data || activeAthleteDay?.id === penultimateDay.id;
-  }, [penultimateDay, todayDMY, activeAthleteDay]);
+  }, [penultimateDay, todayDMY, activeAthleteDay, normPaz?.allow_self_kj_atleta]);
 
   const isPlanExpired = useMemo(() => {
-    if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0) return false;
+    if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0 || normPaz?.allow_self_kj_atleta) return false;
     const lastDay = athleteDays[athleteDays.length - 1];
     return M.isDateAfter(todayDMY, lastDay.data);
-  }, [normPaz?.metodo, athleteDays, todayDMY]);
+  }, [normPaz?.metodo, athleteDays, todayDMY, normPaz?.allow_self_kj_atleta]);
 
   const activeAthleteDayKey = normPaz?.metodo === 'ATLETA' && activeAthleteDay
     ? (activeAthleteDay.id || activeAthleteDay.data || null)
@@ -1424,9 +1442,26 @@ const allTargetDays = useMemo(() => {
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-          <TouchableOpacity onPress={() => setQuizDone(false)}>
-            <Text style={[s.saveBadge, { color: '#FFFFFF', backgroundColor: '#1E293B', borderColor: '#334155', paddingHorizontal: 8, paddingVertical: 5, fontSize: 11 }]}>
-              {normPaz?.metodo === 'BENESSERE' ? (lang === 'fr' ? 'Prép' : 'Prep') : (lang === 'fr' ? 'Journée' : lang === 'en' ? 'Day' : 'Giorno')}
+          <TouchableOpacity
+            onPress={() => setQuizDone(false)}
+            activeOpacity={0.8}
+            style={{
+              backgroundColor: '#1E293B',
+              borderWidth: 1.5,
+              borderColor: '#A3E635',
+              borderRadius: 8,
+              paddingHorizontal: 9,
+              paddingVertical: 5,
+            }}
+          >
+            <Text style={{ color: '#A3E635', fontWeight: '800', fontSize: 11 }}>
+              {!isFixedMode
+                ? (normPaz?.metodo === 'BENESSERE'
+                    ? (lang === 'fr' ? '⚙︎ Mode' : lang === 'en' ? '⚙︎ Mode' : '⚙︎ Modalità')
+                    : (lang === 'fr' ? '📅 Jour / Mode' : lang === 'en' ? '📅 Day / Mode' : '📅 Giorno / Modalità'))
+                : (normPaz?.metodo === 'BENESSERE'
+                    ? (lang === 'fr' ? '⚙︎ Prép' : '⚙︎ Prep')
+                    : (lang === 'fr' ? '📅 Changer Jour' : lang === 'en' ? '📅 Change Day' : '📅 Cambia Giorno'))}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={handleLogout}>
