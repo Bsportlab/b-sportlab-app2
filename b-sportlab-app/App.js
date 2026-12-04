@@ -89,13 +89,15 @@ export default function App() {
   const [shopDay, setShopDay] = useState(initialDay);
   const [favs, setFavs] = useState([]);
 const [consumedPlateItems, setConsumedPlateItems] = useState({});
-const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
 const [periConsumed, setPeriConsumed] = useState({ intra: false, post: false });
 const [customIntraC, setCustomIntraC] = useState(null);
 const [intraAdjustMode, setIntraAdjustMode] = useState(null);
+const [customAthleteKjMap, setCustomAthleteKjMap] = useState({});
 const [customFoods, setCustomFoods] = useState([]);
 const dailyLogLoadedKeyRef = useRef(null);
 const customFoodsLoadedKeyRef = useRef(null);
+const selfKjLoadedKeyRef = useRef(null);
 const lastCloudDailyCoreRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [showTour, setShowTour] = useState(false);
@@ -275,6 +277,7 @@ const lastCloudDailyCoreRef = useRef(null);
           const d = chosen.diaryEntries || {};
           const nextDiary = {
             Colazione: Array.isArray(d.Colazione) ? d.Colazione : [],
+            'Spuntino mattina': Array.isArray(d['Spuntino mattina']) ? d['Spuntino mattina'] : [],
             Pranzo: Array.isArray(d.Pranzo) ? d.Pranzo : [],
             Merenda: Array.isArray(d.Merenda) ? d.Merenda : [],
             Cena: Array.isArray(d.Cena) ? d.Cena : [],
@@ -306,7 +309,7 @@ const lastCloudDailyCoreRef = useRef(null);
           dailyLogLoadedKeyRef.current = activeDailyLogKey;
           return;
         }
-        const emptyDiary = { Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] };
+        const emptyDiary = { Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] };
         setDiaryEntries(emptyDiary);
         setConsumedPlateItems({});
         setPeriConsumed({ intra: false, post: false });
@@ -403,6 +406,49 @@ const lastCloudDailyCoreRef = useRef(null);
     if (!activeCustomFoodsKey || customFoodsLoadedKeyRef.current !== activeCustomFoodsKey) return;
     AsyncStorage.setItem(activeCustomFoodsKey, JSON.stringify(customFoods)).catch(() => {});
   }, [activeCustomFoodsKey, customFoods]);
+
+  // ─── MEMORIZZAZIONE kJ AUTONOMI PER ATLETA ────────────────────────────────
+  const activeSelfKjKey = (role === 'patient' && savedCode)
+    ? `@bsportlab_self_kj_${savedCode.trim().toUpperCase()}`
+    : null;
+
+  useEffect(() => {
+    let active = true;
+    if (!activeSelfKjKey) {
+      selfKjLoadedKeyRef.current = null;
+      return () => { active = false; };
+    }
+    selfKjLoadedKeyRef.current = null;
+    AsyncStorage.getItem(activeSelfKjKey)
+      .then((raw) => {
+        if (!active) return;
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              setCustomAthleteKjMap(parsed);
+            } else {
+              setCustomAthleteKjMap({});
+            }
+          } catch {
+            setCustomAthleteKjMap({});
+          }
+        } else {
+          setCustomAthleteKjMap({});
+        }
+        selfKjLoadedKeyRef.current = activeSelfKjKey;
+      })
+      .catch(() => {
+        if (!active) return;
+        selfKjLoadedKeyRef.current = activeSelfKjKey;
+      });
+    return () => { active = false; };
+  }, [activeSelfKjKey]);
+
+  useEffect(() => {
+    if (!activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
+    AsyncStorage.setItem(activeSelfKjKey, JSON.stringify(customAthleteKjMap)).catch(() => {});
+  }, [activeSelfKjKey, customAthleteKjMap]);
 
   // ─── SINCRONIZZAZIONE AUTOMATICA SILENZIOSA (LATO PAZIENTE) ───
   const [silentUpdateMsg, setSilentUpdateMsg] = useState('');
@@ -588,16 +634,18 @@ const lastCloudDailyCoreRef = useRef(null);
       onConfirm: () => {
         dailyLogLoadedKeyRef.current = null;
         customFoodsLoadedKeyRef.current = null;
+        selfKjLoadedKeyRef.current = null;
         lastCloudDailyCoreRef.current = null;
         setRole(null);
         setPaziente(null);
         setPassInput('');
         setQuizDone(false);
-        setDiaryEntries({ Colazione: [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+        setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
         setConsumedPlateItems({});
         setPeriConsumed({ intra: false, post: false });
         setCustomIntraC(null);
         setIntraAdjustMode(null);
+        setCustomAthleteKjMap({});
         setCustomFoods([]);
       },
     });
@@ -721,6 +769,37 @@ const allTargetDays = useMemo(() => {
     return M.isDateAfter(todayDMY, lastDay.data);
   }, [normPaz?.metodo, athleteDays, todayDMY]);
 
+  const activeAthleteDayKey = normPaz?.metodo === 'ATLETA' && activeAthleteDay
+    ? (activeAthleteDay.id || activeAthleteDay.data || null)
+    : null;
+  const activeOverrideKj = (
+    normPaz?.metodo === 'ATLETA' &&
+    normPaz?.allow_self_kj_atleta &&
+    activeAthleteDayKey &&
+    customAthleteKjMap[activeAthleteDayKey] !== undefined
+  )
+    ? customAthleteKjMap[activeAthleteDayKey]
+    : null;
+
+  const handleChangeAthleteKj = (dayKey, rawVal) => {
+    if (!dayKey) return;
+    if (rawVal === null) {
+      setCustomAthleteKjMap((prev) => {
+        const next = { ...prev };
+        delete next[dayKey];
+        return next;
+      });
+      return;
+    }
+    const digits = String(rawVal).replace(/[^0-9]/g, '');
+    if (digits === '') {
+      setCustomAthleteKjMap((prev) => ({ ...prev, [dayKey]: '' }));
+      return;
+    }
+    const clamped = Math.max(0, Math.min(7000, parseInt(digits, 10) || 0));
+    setCustomAthleteKjMap((prev) => ({ ...prev, [dayKey]: String(clamped) }));
+  };
+
   const daily = useMemo(() => {
     if (!paziente) return null;
     return M.computeDailyTargets(paziente, {
@@ -731,8 +810,9 @@ const allTargetDays = useMemo(() => {
         ? athleteDays.findIndex((g) => g.id === activeAthleteDay.id)
         : null,
       fitnessWorkoutId,
+      overrideKj: activeOverrideKj,
     });
-  }, [paziente, normPaz, dayType, dayName, slot1, slot2, activeAthleteDay, athleteDays, fitnessWorkoutId]);
+  }, [paziente, normPaz, dayType, dayName, slot1, slot2, activeAthleteDay, athleteDays, fitnessWorkoutId, activeOverrideKj]);
 
   const plateMealsForDaily = useMemo(() => {
     if (!daily) return {};
@@ -793,7 +873,7 @@ const allTargetDays = useMemo(() => {
   // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
   useEffect(() => {
     if (role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
-    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode });
+    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode, customKj: activeOverrideKj });
     if (lastCloudDailyCoreRef.current === coreSerialized) return;
 
     const timer = setTimeout(() => {
@@ -807,6 +887,8 @@ const allTargetDays = useMemo(() => {
         periConsumed,
         customIntraC,
         intraAdjustMode,
+        customKj: activeOverrideKj !== null && activeOverrideKj !== '' ? Number(activeOverrideKj) : null,
+        baseKj: normPaz?.metodo === 'ATLETA' ? (M.toNum(activeAthleteDay?.kj) || 0) : 0,
         target: {
           kcal: targetKcal,
           c: Math.round(daily?.totC || 0),
@@ -913,8 +995,8 @@ const allTargetDays = useMemo(() => {
     );
   } else if (!quizDone) {
     screenContent = (
-      <SafeAreaView style={[s.bg, { backgroundColor: BG_WHITE, flex: 1, minHeight: 0 }]}>
-        <View style={s.top}>
+      <SafeAreaView style={[s.bg, { backgroundColor: '#F8FAFC', flex: 1, minHeight: 0 }]}>
+        <View style={[s.top, { backgroundColor: '#0F172A', borderBottomColor: '#1E293B' }]}>
           <Image
             source={require('./assets/logo.png')}
             style={s.topLogo}
@@ -922,18 +1004,18 @@ const allTargetDays = useMemo(() => {
           />
           <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-              <Text style={s.brand}>B-sportlab</Text>
-              <View style={{ backgroundColor: profileBadge.bg, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                <Text style={{ fontSize: 10, fontWeight: 'bold', color: profileBadge.col }}>{profileBadge.lbl}</Text>
+              <Text style={[s.brand, { color: '#FFFFFF' }]}>B-sportlab</Text>
+              <View style={{ backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#A3E635', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#A3E635' }}>{profileBadge.lbl}</Text>
               </View>
             </View>
-            <Text style={s.doc} numberOfLines={1}>
-              {patientName ? `Ciao ${patientName}! • ${paziente.codice}` : `${t.patientLbl}: ${paziente.codice}`}
+            <Text style={[s.doc, { color: '#94A3B8' }]} numberOfLines={1}>
+              {patientName ? `${patientName} • ${paziente.codice}` : `${t.patientLbl}: ${paziente.codice}`}
             </Text>
           </View>
           <View style={{ flexShrink: 0 }}>
             <TouchableOpacity onPress={handleLogout}>
-              <Text style={[s.saveBadge, { color: LIME_TEXT, borderColor: LIME_DARK, paddingHorizontal: 8, paddingVertical: 5, fontSize: 11 }]}>{t.changeBtn}</Text>
+              <Text style={[s.saveBadge, { color: '#0F172A', backgroundColor: '#A3E635', borderColor: '#A3E635', paddingHorizontal: 10, paddingVertical: 6, fontSize: 11 }]}>{t.changeBtn}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1048,11 +1130,48 @@ const allTargetDays = useMemo(() => {
                     >
                       <Text style={[s.cTxt, active && s.cTxtAct, { fontWeight: 'bold' }]}>
                         📅 {g.data} • {g.nome}
+                        {normPaz?.allow_self_kj_atleta
+                          ? ` (${customAthleteKjMap[g.id || g.data] !== undefined && customAthleteKjMap[g.id || g.data] !== '' ? customAthleteKjMap[g.id || g.data] : (g.kj || 0)} kJ)`
+                          : ''}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
+
+              {/* Modifica kJ in autonomia per Atleta (max 7000 kJ) */}
+              {normPaz?.allow_self_kj_atleta && activeAthleteDay ? (
+                <View style={{ marginTop: 12, padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1' }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
+                      ⚡ kJ allenamento ({activeAthleteDay.nome || activeAthleteDay.data}) — max 7000
+                    </Text>
+                    {activeOverrideKj !== null ? (
+                      <TouchableOpacity
+                        onPress={() => handleChangeAthleteKj(activeAthleteDayKey, null)}
+                        style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: '#E2E8F0' }}
+                      >
+                        <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#334155' }}>
+                          ↺ Piano ({M.toNum(activeAthleteDay.kj) || 0} kJ)
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                  <TextInput
+                    nativeID="athlete-self-kj-prequiz"
+                    keyboardType="numeric"
+                    placeholder={String(M.toNum(activeAthleteDay.kj) || 0)}
+                    value={activeOverrideKj !== null ? String(activeOverrideKj) : String(M.toNum(activeAthleteDay.kj) || 0)}
+                    onChangeText={(v) => handleChangeAthleteKj(activeAthleteDayKey, v)}
+                    style={[s.inp, { backgroundColor: '#FFFFFF', borderColor: '#94A3B8', fontSize: 15, paddingVertical: 7 }]}
+                  />
+                  <Text style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
+                    {Number(activeOverrideKj !== null && activeOverrideKj !== '' ? activeOverrideKj : (M.toNum(activeAthleteDay.kj) || 0)) > 0
+                      ? 'Giornata con allenamento: target e pasti aggiornati automaticamente.'
+                      : 'Giornata di riposo (0 kJ): incluso Spuntino mattina.'}
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Banner Promemoria Rinnovo Microciclo (mostrato solo qui all'apertura del giorno) */}
               {isPenultimateDay && penultimateDay ? (
@@ -1099,9 +1218,9 @@ const allTargetDays = useMemo(() => {
                   s.card,
                   {
                     borderLeftWidth: 4,
-                    borderColor: '#0284C7',
+                    borderColor: '#0F172A',
                     marginBottom: 8,
-                    backgroundColor: dietMode === 'PIATTO' ? '#F0F9FF' : '#FFFFFF',
+                    backgroundColor: dietMode === 'PIATTO' ? '#F8FAFC' : '#FFFFFF',
                   },
                 ]}
                 onPress={() => {
@@ -1169,9 +1288,9 @@ const allTargetDays = useMemo(() => {
                   s.card,
                   {
                     borderLeftWidth: 4,
-                    borderColor: '#8B5CF6',
+                    borderColor: '#475569',
                     marginBottom: 8,
-                    backgroundColor: dietMode === 'DIARIO' ? '#F5F3FF' : '#FFFFFF',
+                    backgroundColor: dietMode === 'DIARIO' ? '#F8FAFC' : '#FFFFFF',
                   },
                 ]}
                 onPress={() => {
@@ -1232,8 +1351,8 @@ const allTargetDays = useMemo(() => {
       );
 
     screenContent = (
-    <SafeAreaView style={[s.bg, { backgroundColor: BG_WHITE, flex: 1, minHeight: 0 }]}>
-      <View style={s.top}>
+    <SafeAreaView style={[s.bg, { backgroundColor: '#F8FAFC', flex: 1, minHeight: 0 }]}>
+      <View style={[s.top, { backgroundColor: '#0F172A', borderBottomColor: '#1E293B' }]}>
         <Image
           source={require('./assets/logo.png')}
           style={s.topLogo}
@@ -1241,23 +1360,23 @@ const allTargetDays = useMemo(() => {
         />
         <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-            <Text style={s.brand}>B-sportlab</Text>
-            <View style={{ backgroundColor: profileBadge.bg, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-              <Text style={{ fontSize: 10, fontWeight: 'bold', color: profileBadge.col }}>{profileBadge.lbl}</Text>
+            <Text style={[s.brand, { color: '#FFFFFF' }]}>B-sportlab</Text>
+            <View style={{ backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#A3E635', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+              <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#A3E635' }}>{profileBadge.lbl}</Text>
             </View>
           </View>
-          <Text style={s.doc} numberOfLines={1}>
-            {patientName ? (lang === 'fr' ? `Bonjour ${patientName} ! • ${paziente.codice}` : lang === 'en' ? `Hi ${patientName}! • ${paziente.codice}` : `Ciao ${patientName}! • ${paziente.codice}`) : `${t.patientLbl}: ${paziente.codice}`}
+          <Text style={[s.doc, { color: '#94A3B8' }]} numberOfLines={1}>
+            {patientName ? `${patientName} • ${paziente.codice}` : `${t.patientLbl}: ${paziente.codice}`}
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <TouchableOpacity onPress={() => setQuizDone(false)}>
-            <Text style={[s.saveBadge, { color: LIME_TEXT, borderColor: LIME_DARK, paddingHorizontal: 8, paddingVertical: 5, fontSize: 11 }]}>
-              {normPaz?.metodo === 'BENESSERE' ? (lang === 'fr' ? '🔄 Prép' : lang === 'en' ? '🔄 Prep' : '🔄 Prep') : (lang === 'fr' ? '🔄 Journée' : lang === 'en' ? '🔄 Day' : '🔄 Giorno')}
+            <Text style={[s.saveBadge, { color: '#FFFFFF', backgroundColor: '#1E293B', borderColor: '#334155', paddingHorizontal: 8, paddingVertical: 5, fontSize: 11 }]}>
+              {normPaz?.metodo === 'BENESSERE' ? (lang === 'fr' ? 'Prép' : 'Prep') : (lang === 'fr' ? 'Journée' : lang === 'en' ? 'Day' : 'Giorno')}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={handleLogout}>
-            <Text style={[s.saveBadge, { color: LIME_TEXT, borderColor: LIME_DARK, paddingHorizontal: 8, paddingVertical: 5, fontSize: 11 }]}>{t.exitBtn}</Text>
+            <Text style={[s.saveBadge, { color: '#0F172A', backgroundColor: '#A3E635', borderColor: '#A3E635', paddingHorizontal: 8, paddingVertical: 5, fontSize: 11 }]}>{t.exitBtn}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -1280,18 +1399,6 @@ const allTargetDays = useMemo(() => {
       <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 120 }]}>
         {tab === 'calc' ? (
           <View>
-            {/* Banner Benvenuto Personalizzato con Nome Paziente */}
-            {patientName ? (
-              <View style={{ marginBottom: 12, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: '#F0FDF4', borderRadius: 10, borderWidth: 1, borderColor: '#86EFAC' }}>
-                <Text style={{ fontSize: 16, fontWeight: '800', color: '#166534' }}>
-                  👋 {lang === 'fr' ? 'Bonjour' : lang === 'en' ? 'Hi' : 'Ciao'} {patientName}!
-                </Text>
-                <Text style={{ fontSize: 12, color: '#15803D', marginTop: 2 }}>
-                  {lang === 'fr' ? 'Bienvenue dans votre programme nutritionnel personnalisé B-sportlab.' : lang === 'en' ? 'Welcome to your personalized B-sportlab nutrition plan.' : 'Benvenuto nel tuo piano nutrizionale personalizzato B-sportlab.'}
-                </Text>
-              </View>
-            ) : null}
-
             {paziente.note_dottore && normPaz?.mostra_note_dottore !== false ? (
               <View style={[s.wBox, { backgroundColor: '#FEFCBF', borderColor: '#D69E2E' }]}>
                 <Text style={[s.wTit, { color: '#744210' }]}>{t.notesTitle}</Text>
@@ -1299,60 +1406,95 @@ const allTargetDays = useMemo(() => {
               </View>
             ) : null}
 
+            {/* Card Unica Compatta: Saluto + Giornata + Idratazione (+ Passi / kJ autonomi) */}
+            <View style={[s.card, { borderLeftWidth: 4, borderLeftColor: '#0F172A', paddingVertical: 13, paddingHorizontal: 15, marginBottom: 14 }]}>
+              <View style={[s.rowBet, { alignItems: 'center', marginBottom: 4 }]}>
+                <Text style={[s.bold, { fontSize: 15.5, color: '#0F172A', marginTop: 0, marginBottom: 0, flex: 1, marginRight: 8 }]}>
+                  {patientName
+                    ? (lang === 'fr' ? `Bonjour ${patientName}` : lang === 'en' ? `Hi ${patientName}` : `Ciao ${patientName}`)
+                    : (lang === 'fr' ? 'Votre programme' : lang === 'en' ? 'Your plan' : 'Il tuo piano')}
+                </Text>
+                <View style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>
+                    💧 {daily?.waterLiters || '2.2'} {t.liters}
+                  </Text>
+                </View>
+              </View>
 
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginTop: 2 }}>
+                {lang === 'fr' ? 'Journée :' : lang === 'en' ? 'Day:' : 'Giornata:'} {currentDayLabel}
+              </Text>
 
-            {/* Card Riepilogo Giornata Attiva (selezione gestita dal pulsante 'Giorno' in alto) */}
-            <View style={[s.card, { paddingVertical: 10, paddingHorizontal: 14, marginBottom: 12 }]}>
-              <Text style={[s.bold, { fontSize: 14 }]}>📅 {lang === 'fr' ? 'Journée :' : lang === 'en' ? 'Day:' : 'Giornata:'} {currentDayLabel}</Text>
               {normPaz?.metodo === 'ATLETA' ? (
                 <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                  {daily?.hasWorkout ? (t.workoutPeriNotice || '🏃‍♂️ Allenamento con strategia peri-workout') : (t.restDayMuscleNotice || '🛌 Giornata di riposo muscolare')}
+                  {daily?.hasWorkout ? 'Allenamento con strategia peri-workout' : 'Giornata di riposo muscolare'}
+                  {` • ${daily?.kjOggi || 0} kJ`}
                 </Text>
               ) : normPaz?.metodo === 'FITNESS' ? (
                 <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                  {daily?.hasWorkout ? (t.activeWorkoutNotice || '⚡ Giornata di allenamento attiva') : (t.restDayNotice || '🛌 Giornata di riposo')}
+                  {daily?.hasWorkout ? 'Giornata di allenamento attiva' : 'Giornata di riposo'}
                 </Text>
+              ) : normPaz?.metodo === 'BENESSERE' ? (
+                <Text style={{ fontSize: 12, color: '#166534', fontWeight: '600', marginTop: 3 }}>
+                  Obiettivo: {normPaz.passi_target} {t.perDay || 'passi al giorno'}
+                </Text>
+              ) : null}
+
+              {/* Modifica rapida kJ in autonomia per Atleta (max 7000 kJ) */}
+              {normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta && activeAthleteDay ? (
+                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
+                    ⚡ kJ oggi (max 7000):
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TextInput
+                      nativeID="athlete-self-kj-plan"
+                      keyboardType="numeric"
+                      value={activeOverrideKj !== null ? String(activeOverrideKj) : String(M.toNum(activeAthleteDay.kj) || 0)}
+                      onChangeText={(v) => handleChangeAthleteKj(activeAthleteDayKey, v)}
+                      style={{
+                        width: 82,
+                        paddingVertical: 5,
+                        paddingHorizontal: 8,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: '#94A3B8',
+                        backgroundColor: '#F8FAFC',
+                        fontSize: 13,
+                        fontWeight: 'bold',
+                        color: '#0F172A',
+                        textAlign: 'center',
+                      }}
+                    />
+                    {activeOverrideKj !== null ? (
+                      <TouchableOpacity
+                        onPress={() => handleChangeAthleteKj(activeAthleteDayKey, null)}
+                        style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#E2E8F0' }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#334155' }}>↺ Piano</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </View>
               ) : null}
 
               {/* Nota Specifica Giornaliera per Atleta */}
               {normPaz?.metodo === 'ATLETA' && daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
-                <View style={{ marginTop: 8, padding: 8, backgroundColor: '#EFF6FF', borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
-                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 2 }}>
-                    📌 {t.doctorDayNotesFor || 'Indicazioni del Dottore per'} {currentDayLabel}:
+                <View style={{ marginTop: 10, padding: 9, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }}>
+                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', marginBottom: 2 }}>
+                    {t.doctorDayNotesFor || 'Indicazioni del Dottore per'} {currentDayLabel}:
                   </Text>
-                  <Text style={{ fontSize: 12, color: '#1E3A8A', lineHeight: 18 }}>
+                  <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
                     {daily.curAthleteDay.nota_giorno}
                   </Text>
                 </View>
               ) : null}
             </View>
 
-            {/* Card Obiettivo Benessere (Passi + Idratazione) */}
-            {normPaz?.metodo === 'BENESSERE' ? (
-              <View style={[s.card, { backgroundColor: '#F0FDF4', borderColor: '#86EFAC' }]}>
-                <View style={s.rowBet}>
-                  <Text style={[s.bold, { color: '#166534' }]}>🎯 {normPaz.passi_target} {t.perDay || 'passi al giorno'}</Text>
-                  <Text style={{ fontWeight: 'bold', color: '#15803D' }}>💧 {daily?.waterLiters || '2.2'} {lang === 'fr' ? 'L d’eau' : lang === 'en' ? 'L of water' : 'L d’acqua'}</Text>
-                </View>
-                <Text style={[s.txt, { fontSize: 12, color: '#166534', marginTop: 4 }]}>
-                  {t.waterCalibratedNote || `Idratazione calibrata sul peso (${normPaz.peso_visita} kg) e sul raggiungimento dell’obiettivo di passi.`}
-                </Text>
-              </View>
-            ) : null}
-
             {/* Card Peri-Workout per Atleta */}
             <PeriWorkoutCard daily={daily} lang={lang} />
 
-            {/* Idratazione Giornaliera (solo in Litri, senza nota sali/sodio) */}
-            <View style={s.card}>
-              <View style={s.rowBet}>
-                <Text style={s.bold}>{t.waterTitle}</Text>
-                <Text style={[s.rTitle, { color: LIME_TEXT }]}>{daily?.waterLiters || '2.2'} {t.liters}</Text>
-              </View>
-              <Text style={s.hint}>{t.setOnText} {currentDayLabel} {t.tapDayHint}</Text>
-            </View>
-
-            {/* Protocollo Integratori */}
+            {/* Protocollo Integratori (richiudibile) */}
             <SupplementsPanel paziente={normPaz} daily={daily} lang={lang} />
 
 {/* Modalità 1: Componi Piatto Semplice */}
