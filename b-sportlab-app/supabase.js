@@ -209,8 +209,15 @@ export async function savePaziente(paziente) {
 
   const rawMetodo = paziente.metodo || paziente.piano_dati?.metodo || 'BENESSERE';
 
+  const resolvedPatientId = String(
+    paziente.patient_id ||
+      paziente.piano_dati?.patient_id ||
+      `PAT_${paziente.codice.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}`
+  ).trim();
+
   const pianoDati = {
     ...(paziente.piano_dati || {}),
+    patient_id: resolvedPatientId,
     metodo: rawMetodo,
     passi_target: Number(paziente.passi_target ?? 8000),
     integratori: Array.isArray(paziente.integratori) ? paziente.integratori : (Array.isArray(paziente.piano_dati?.integratori) ? paziente.piano_dati.integratori : []),
@@ -223,6 +230,7 @@ export async function savePaziente(paziente) {
 
   const payload = {
     codice: paziente.codice.trim().toUpperCase(),
+    patient_id: resolvedPatientId,
     attivo: Boolean(paziente.attivo),
     peso_visita: pesoNum,
     metodo: rawMetodo,
@@ -266,6 +274,26 @@ export async function savePaziente(paziente) {
       } else {
         throw new Error('Sessione scaduta. Effettua nuovamente il login per salvare la scheda.');
       }
+    }
+
+    // Se la colonna 'patient_id' non è ancora stata aggiunta su Supabase, riprova senza colonna top-level
+    // (preservando comunque patient_id dentro piano_dati)
+    if (errText.includes('patient_id')) {
+      const { patient_id: _omitPatientId, ...payloadWithoutPatientId } = payload;
+      res = await fetch(`${cleanUrl}/rest/v1/pazienti?on_conflict=codice`, {
+        method: 'POST',
+        headers: {
+          ...makeHeaders(token),
+          Prefer: 'resolution=merge-duplicates,return=representation',
+        },
+        body: JSON.stringify(payloadWithoutPatientId),
+      });
+      if (!res.ok) {
+        const fallbackErr = await res.text();
+        console.log('Dettaglio errore fallback patient_id Supabase:', fallbackErr);
+        throw new Error(fallbackErr);
+      }
+      return await res.json();
     }
 
     // Se la colonna 'metodo' su Supabase ha un vincolo legacy check (es. solo ON_OFF / KJ),
