@@ -3224,6 +3224,14 @@ export default function AdminForm({
                   </View>
                 ) : null}
 
+                {dayLog?.customRecovery ? (
+                  <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
+                      🥤 Recovery Shake personalizzato dall’atleta: {dayLog.customRecovery.p || 0}P • {dayLog.customRecovery.c || 0}C • {dayLog.customRecovery.f || 0}G
+                    </Text>
+                  </View>
+                ) : null}
+
                 {/* Peri-Workout del giorno */}
                 {(baseIntraTarget > 0 || dayLog.customIntraC !== null || dayLog.periConsumed?.intra || dayLog.periConsumed?.post) ? (
                   <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 8, padding: 8, marginBottom: 10, gap: 4 }}>
