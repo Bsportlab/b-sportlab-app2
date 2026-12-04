@@ -5,7 +5,7 @@ import { s } from './stile';
 import { getAllPazienti, savePaziente, deletePaziente, rinominaCodicePaziente } from './supabase';
 import AdminForm from './admin_form';
 import { confirmAction } from './confirm';
-import { normalizePaziente, parseDMY } from './motore';
+import { normalizePaziente, parseDMY, generaNuovoCodicePiano } from './motore';
 
 const LIME_DARK = '#4D7C0F';
 const DRAFT_KEY = '@bsportlab_admin_draft_v1';
@@ -209,6 +209,32 @@ export default function AdminPanel({ onLogout }) {
     }
 
     await executeSave();
+  };
+
+  const handleNewPlanForExistingPatient = () => {
+    if (!cur || cur._isNew) return;
+    const existingCodes = list.map((p) => p.codice);
+    const newCode = generaNuovoCodicePiano(cur, existingCodes);
+    const cloned = JSON.parse(JSON.stringify(cur));
+    const resolvedPatientId = String(
+      cloned.patient_id ||
+        cloned.piano_dati?.patient_id ||
+        (cloned.codice ? `PAT_${String(cloned.codice).trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}` : '')
+    ).trim();
+
+    setCur({
+      ...cloned,
+      codice: newCode,
+      patient_id: resolvedPatientId,
+      attivo: true,
+      _isNew: true,
+      _initialCodice: newCode,
+      piano_dati: {
+        ...(cloned.piano_dati || {}),
+        patient_id: resolvedPatientId,
+      },
+    });
+    setMsg(`📋 Nuovo piano preparato con codice ${newCode}. Il vecchio codice (${cur.codice}) resta attivo e invariato fino a quando non deciderai tu.`);
   };
 
   return (
@@ -442,6 +468,7 @@ export default function AdminPanel({ onLogout }) {
             onBack={() => setCur(null)}
             onSave={handleSave}
             onDelete={() => handleDeletePaziente(cur.codice)}
+            onNewPlanForExisting={handleNewPlanForExistingPatient}
             existingCodes={list.map((p) => p.codice)}
             isNew={Boolean(cur._isNew)}
             initialCodice={cur._initialCodice || cur.codice}
