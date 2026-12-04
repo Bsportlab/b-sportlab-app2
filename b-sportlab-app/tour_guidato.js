@@ -5,6 +5,11 @@ import { s, LIME, LIME_DARK, LIME_TEXT } from './stile';
 
 export const TOUR_STORAGE_KEY = '@bsportlab_tour_completed_v1';
 
+export function getTourStorageKey(codice) {
+  const clean = String(codice || '').trim().toUpperCase();
+  return clean ? `${TOUR_STORAGE_KEY}_${clean}` : TOUR_STORAGE_KEY;
+}
+
 export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain, lang = 'it' }) {
   const [step, setStep] = useState(0);
   const [dontShowAgain, setDontShowAgain] = useState(true);
@@ -638,7 +643,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
   const handleFinish = async () => {
     if (dontShowAgain) {
       try {
-        await AsyncStorage.setItem(TOUR_STORAGE_KEY, 'true');
+        await AsyncStorage.setItem(getTourStorageKey(paziente?.codice), 'true');
         onNeverShowAgain?.();
       } catch (e) {
         console.warn('Errore salvataggio tour:', e);
