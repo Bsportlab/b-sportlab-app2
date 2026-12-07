@@ -39,6 +39,8 @@ export default function AdminForm({
   onSave,
   onDelete,
   onNewPlanForExisting,
+  linkedPlans = [],
+  onSelectPlan,
   existingCodes = [],
   isNew = false,
   initialCodice = '',
@@ -697,9 +699,27 @@ export default function AdminForm({
     // L'aumento calorico da spesa kJ viene convertito in carboidrati (4 kcal/g)
     const calcC = Math.max(100, Math.round((totKcalEst - kcalFromPF) / 4));
 
+    const curRec = list[idx].recovery || {};
+    const recIsEmpty =
+      (!curRec.nome || !String(curRec.nome).trim()) &&
+      safeNum(curRec.p) === 0 &&
+      safeNum(curRec.c) === 0 &&
+      safeNum(curRec.f) === 0;
+    const defaultPost = cur.peri_workout?.post || {};
+    const nextRecovery =
+      kjVal > 0 && recIsEmpty
+        ? {
+            nome: defaultPost.nome || 'Recovery Shake',
+            p: String(defaultPost.p || '30'),
+            c: String(defaultPost.c || '40'),
+            f: String(defaultPost.f || '2'),
+          }
+        : list[idx].recovery;
+
     list[idx] = {
       ...list[idx],
       kj: val,
+      recovery: nextRecovery,
       target_macro: {
         ...(list[idx].target_macro || {}),
         p: String(curP),
@@ -933,6 +953,38 @@ export default function AdminForm({
           <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>
             🔗 ID Paziente collegato: {cur.patient_id}
           </Text>
+        </View>
+      )}
+
+      {onSelectPlan && linkedPlans.length > (isNew ? 0 : 1) && (
+        <View style={[s.card, { borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC', marginBottom: 12, padding: 10 }]}>
+          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 6 }}>
+            📂 Schede salvate di questo paziente ({linkedPlans.length})
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {linkedPlans.map((lp) => {
+              const isCurrent = !isNew && lp.codice === cur.codice;
+              return (
+                <TouchableOpacity
+                  key={lp.codice}
+                  disabled={isCurrent}
+                  onPress={() => onSelectPlan(lp)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: isCurrent ? '#0284C7' : '#CBD5E1',
+                    backgroundColor: isCurrent ? '#E0F2FE' : '#FFFFFF',
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: isCurrent ? '#0369A1' : '#1E293B' }}>
+                    🔑 {lp.codice} {lp.attivo ? '• ● ATTIVO' : '• ● BLOCCATO'}{isCurrent ? ' (attuale)' : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
       )}
 
