@@ -38,6 +38,7 @@ export default function AdminPanel({ onLogout }) {
   const [showNewModal, setShowNewModal] = useState(false);
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState(null);
+  const [collapsedPatients, setCollapsedPatients] = useState({});
 
   useEffect(() => {
     AsyncStorage.getItem(DRAFT_KEY).then((raw) => {
@@ -59,6 +60,7 @@ export default function AdminPanel({ onLogout }) {
         cognome: cur.piano_dati?.anagrafica?.cognome || cur.anagrafica?.cognome || '',
         data: cur,
       };
+      setDraft(payload);
       AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(payload)).catch(() => {});
     }
   }, [cur]);
@@ -356,17 +358,27 @@ export default function AdminPanel({ onLogout }) {
             {loading ? <ActivityIndicator size="large" color={LIME_DARK} style={{ marginVertical: 16 }} /> : null}
             {msg ? <Text style={s.errTxt}>{msg}</Text> : null}
 
-            {list
-              .filter((p) => {
+            {(() => {
+              const filtered = list.filter((p) => {
                 const q = search.trim().toLowerCase();
                 if (!q) return true;
                 const cod = (p.codice || '').toLowerCase();
+                const pid = (p.patient_id || '').toLowerCase();
                 const n = (p.anagrafica?.nome || '').toLowerCase();
                 const c = (p.anagrafica?.cognome || '').toLowerCase();
                 const full = `${n} ${c}`.trim();
-                return cod.includes(q) || n.includes(q) || c.includes(q) || full.includes(q);
-              })
-              .map((p) => {
+                return cod.includes(q) || pid.includes(q) || n.includes(q) || c.includes(q) || full.includes(q);
+              });
+
+              const groupsMap = new Map();
+              filtered.forEach((p) => {
+                const key = p.patient_id || p.codice;
+                if (!groupsMap.has(key)) groupsMap.set(key, []);
+                groupsMap.get(key).push(p);
+              });
+              const groups = Array.from(groupsMap.entries());
+
+              const renderPlanCard = (p, isSubCard = false) => {
                 const athInfo = getAthleteEndInfo(p);
                 const fullName = p.anagrafica?.nome || p.anagrafica?.cognome
                   ? `${p.anagrafica.nome || ''} ${p.anagrafica.cognome || ''}`.trim().toUpperCase()
@@ -375,14 +387,25 @@ export default function AdminPanel({ onLogout }) {
                 return (
                   <TouchableOpacity
                     key={p.codice}
-                    style={[s.card, { borderLeftWidth: 4, borderColor: p.attivo ? '#15803D' : '#E53E3E' }]}
+                    style={[
+                      s.card,
+                      {
+                        borderLeftWidth: 4,
+                        borderColor: p.attivo ? '#15803D' : '#E53E3E',
+                        marginTop: isSubCard ? 8 : undefined,
+                        marginBottom: isSubCard ? 0 : undefined,
+                        backgroundColor: isSubCard ? '#F8FAFC' : '#FFFFFF',
+                      },
+                    ]}
                     onPress={() => openEdit(p)}
                   >
                     <View style={s.rowBet}>
                       <View style={{ flex: 1, marginRight: 8 }}>
-                        <Text style={[s.rTitle, { fontSize: 15.5, color: '#0F172A', marginBottom: 2 }]}>
-                          {fullName || p.codice}
-                        </Text>
+                        {!isSubCard && (
+                          <Text style={[s.rTitle, { fontSize: 15.5, color: '#0F172A', marginBottom: 2 }]}>
+                            {fullName || p.codice}
+                          </Text>
+                        )}
                         <Text style={{ fontSize: 12, fontWeight: '700', color: '#64748B' }}>
                           🔑 Codice: <Text style={{ color: '#0F172A' }}>{p.codice}</Text>
                         </Text>
@@ -415,51 +438,90 @@ export default function AdminPanel({ onLogout }) {
                       ) : null}
                     </View>
 
-                  {athInfo ? (
-                    <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
-                      <View
-                        style={{
-                          backgroundColor: athInfo.isExpired
-                            ? '#FEE2E2'
-                            : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
-                            ? '#FEF3C7'
-                            : '#F0FDF4',
-                          borderWidth: 1,
-                          borderColor: athInfo.isExpired
-                            ? '#FCA5A5'
-                            : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
-                            ? '#FCD34D'
-                            : '#86EFAC',
-                          paddingHorizontal: 8,
-                          paddingVertical: 3,
-                          borderRadius: 6,
-                        }}
-                      >
-                        <Text
+                    {athInfo ? (
+                      <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
+                        <View
                           style={{
-                            fontSize: 11,
-                            fontWeight: 'bold',
-                            color: athInfo.isExpired
-                              ? '#991B1B'
+                            backgroundColor: athInfo.isExpired
+                              ? '#FEE2E2'
                               : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
-                              ? '#92400E'
-                              : '#166534',
+                              ? '#FEF3C7'
+                              : '#F0FDF4',
+                            borderWidth: 1,
+                            borderColor: athInfo.isExpired
+                              ? '#FCA5A5'
+                              : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
+                              ? '#FCD34D'
+                              : '#86EFAC',
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 6,
                           }}
                         >
-                          {athInfo.isExpired
-                            ? `🔴 Terminato il ${athInfo.date}`
-                            : athInfo.isToday
-                            ? `⚠️ Scade OGGI (${athInfo.date})`
-                            : athInfo.isTomorrow
-                            ? `⚠️ Scade DOMANI (${athInfo.date})`
-                            : `🏁 Fine piano: ${athInfo.date} (${athInfo.diff} gg rimasti)`}
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 'bold',
+                              color: athInfo.isExpired
+                                ? '#991B1B'
+                                : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
+                                ? '#92400E'
+                                : '#166534',
+                            }}
+                          >
+                            {athInfo.isExpired
+                              ? `🔴 Terminato il ${athInfo.date}`
+                              : athInfo.isToday
+                              ? `⚠️ Scade OGGI (${athInfo.date})`
+                              : athInfo.isTomorrow
+                              ? `⚠️ Scade DOMANI (${athInfo.date})`
+                              : `🏁 Fine piano: ${athInfo.date} (${athInfo.diff} gg rimasti)`}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              };
+
+              return groups.map(([groupKey, plans]) => {
+                if (plans.length === 1) {
+                  return renderPlanCard(plans[0], false);
+                }
+                const first = plans[0];
+                const fullName = first.anagrafica?.nome || first.anagrafica?.cognome
+                  ? `${first.anagrafica.nome || ''} ${first.anagrafica.cognome || ''}`.trim().toUpperCase()
+                  : first.codice;
+                const isCollapsed = Boolean(collapsedPatients[groupKey]);
+                return (
+                  <View key={groupKey} style={[s.card, { borderWidth: 1.5, borderColor: '#0EA5E9', backgroundColor: '#FFFFFF' }]}>
+                    <TouchableOpacity
+                      style={s.rowBet}
+                      onPress={() =>
+                        setCollapsedPatients((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))
+                      }
+                    >
+                      <View style={{ flex: 1, marginRight: 8 }}>
+                        <Text style={[s.rTitle, { fontSize: 15.5, color: '#0F172A', marginBottom: 2 }]}>
+                          {fullName}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#0369A1', fontWeight: '700' }}>
+                          📂 {plans.length} schede collegate • ID {groupKey}
                         </Text>
                       </View>
-                    </View>
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })}
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0284C7' }}>
+                        {isCollapsed ? '▼ Mostra' : '▲ Nascondi'}
+                      </Text>
+                    </TouchableOpacity>
+                    {!isCollapsed && (
+                      <View style={{ marginTop: 4 }}>
+                        {plans.map((plan) => renderPlanCard(plan, true))}
+                      </View>
+                    )}
+                  </View>
+                );
+              });
+            })()}
           </View>
         ) : (
           <AdminForm
@@ -469,6 +531,8 @@ export default function AdminPanel({ onLogout }) {
             onSave={handleSave}
             onDelete={() => handleDeletePaziente(cur.codice)}
             onNewPlanForExisting={handleNewPlanForExistingPatient}
+            linkedPlans={list.filter((p) => p.patient_id && cur.patient_id && p.patient_id === cur.patient_id)}
+            onSelectPlan={(targetPlan) => openEdit(targetPlan)}
             existingCodes={list.map((p) => p.codice)}
             isNew={Boolean(cur._isNew)}
             initialCodice={cur._initialCodice || cur.codice}
