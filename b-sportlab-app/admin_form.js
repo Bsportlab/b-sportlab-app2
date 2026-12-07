@@ -690,14 +690,15 @@ export default function AdminForm({
     const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
     const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
     const kjVal = safeNum(val) || 0;
-    const totKcalEst = Math.round((b * c) + kjVal);
-
-    // Mantiene le proteine e grassi impostati o usa i coefficienti dell'atleta
-    const curP = safeNum(list[idx].target_macro?.p) || Math.round(startWeight * 1.8);
-    const curF = safeNum(list[idx].target_macro?.f) || Math.round(startWeight * 0.9);
-    const kcalFromPF = (curP * 4) + (curF * 9);
-    // L'aumento calorico da spesa kJ viene convertito in carboidrati (4 kcal/g)
-    const calcC = Math.max(100, Math.round((totKcalEst - kcalFromPF) / 4));
+    const calcAtleta = M.calcAthleteMacrosFromKj({
+      peso: startWeight,
+      bmr: b,
+      coeffLaf: c,
+      kj: kjVal,
+    });
+    const curP = calcAtleta.p;
+    const curF = calcAtleta.f;
+    const calcC = calcAtleta.c;
 
     const curRec = list[idx].recovery || {};
     const recIsEmpty =
