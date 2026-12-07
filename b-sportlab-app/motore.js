@@ -91,6 +91,71 @@ export const calcGPerKg = (grams, weight) => {
   return (g / w).toFixed(1);
 };
 
+export function calcAthleteMacrosFromKj({
+  peso = 70,
+  bmr = 1500,
+  coeffLaf = 1.2,
+  kj = 0,
+  baseKj = null,
+  baseP = 0,
+  baseF = 0,
+  baseC = 0,
+} = {}) {
+  const w = parseFloat(String(peso || 70).replace(',', '.')) || 70;
+  const bmrNum = parseFloat(String(bmr || 1500).replace(',', '.')) || 1500;
+  const lafNum = parseFloat(String(coeffLaf || 1.2).replace(',', '.')) || 1.2;
+  const kjNum = Math.max(0, Math.round(parseFloat(String(kj || 0).replace(',', '.')) || 0));
+  const kcalGiorno = Math.round(bmrNum * lafNum + kjNum);
+
+  const minP = Math.round(w * 1.8);
+  const maxP = Math.round(w * 3.5);
+  const minF = Math.round(w * 0.8);
+  const maxF = Math.round(w * 1.5);
+
+  const hasBase = baseP > 0 && baseC > 0 && baseKj !== null && baseKj !== undefined;
+  const baseKjNum = hasBase ? Math.max(0, Math.round(parseFloat(String(baseKj || 0).replace(',', '.')) || 0)) : 0;
+
+  if (hasBase && kjNum === baseKjNum) {
+    return {
+      p: Math.round(baseP),
+      f: Math.round(baseF),
+      c: Math.round(baseC),
+      kcalGiorno,
+    };
+  }
+
+  let p;
+  let f;
+
+  if (!hasBase) {
+    const t = Math.min(1, Math.max(0, kjNum / 7000));
+    p = Math.round(minP + t * (maxP - minP));
+    f = Math.round(minF + t * (maxF - minF));
+  } else if (kjNum > baseKjNum) {
+    const startKj = Math.min(7000, baseKjNum);
+    const startP = Math.round(baseP);
+    const startF = Math.round(baseF);
+    const denom = Math.max(1, 7000 - startKj);
+    const t = Math.min(1, Math.max(0, (kjNum - startKj) / denom));
+    p = Math.min(maxP, Math.max(startP, Math.round(startP + t * Math.max(0, maxP - startP))));
+    f = Math.min(maxF, Math.max(startF, Math.round(startF + t * Math.max(0, maxF - startF))));
+  } else {
+    const startKj = Math.max(1, baseKjNum);
+    const startP = Math.round(baseP);
+    const startF = Math.round(baseF);
+    const t = Math.min(1, Math.max(0, kjNum / startKj));
+    const lowP = Math.min(startP, minP);
+    const lowF = Math.min(startF, minF);
+    p = Math.round(lowP + t * (startP - lowP));
+    f = Math.round(lowF + t * (startF - lowF));
+  }
+
+  const kcalFromPF = p * 4 + f * 9;
+  const c = Math.max(80, Math.round((kcalGiorno - kcalFromPF) / 4));
+
+  return { p, f, c, kcalGiorno };
+}
+
 export const formatDateDMY = (d = new Date()) => {
   if (!d) return '';
   if (typeof d === 'string') {
@@ -769,21 +834,21 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const baseKj = toNum(curAthleteDay?.kj) || 0;
     const hasOverrideKj = overrideKj !== undefined && overrideKj !== null && overrideKj !== '';
     kjOggi = hasOverrideKj ? Math.max(0, Math.min(7000, Math.round(toNum(overrideKj)))) : baseKj;
-    kcalGiorno = Math.round((bmr * coeff) + kjOggi);
 
-    if (curAthleteDay?.target_macro?.p && curAthleteDay?.target_macro?.c) {
-      totP = toNum(curAthleteDay.target_macro.p);
-      totF = toNum(curAthleteDay.target_macro.f);
-      const baseC = toNum(curAthleteDay.target_macro.c);
-      totC = (hasOverrideKj && kjOggi !== baseKj)
-        ? Math.max(80, Math.round(baseC + ((kjOggi - baseKj) / 4)))
-        : baseC;
-    } else {
-      totP = Math.round(peso * 1.8);
-      totF = Math.round(peso * 0.9);
-      const kcalFromPF = (totP * 4) + (totF * 9);
-      totC = Math.max(100, Math.round((kcalGiorno - kcalFromPF) / 4));
-    }
+    const calcAtleta = calcAthleteMacrosFromKj({
+      peso,
+      bmr,
+      coeffLaf: coeff,
+      kj: kjOggi,
+      baseKj,
+      baseP: toNum(curAthleteDay?.target_macro?.p),
+      baseF: toNum(curAthleteDay?.target_macro?.f),
+      baseC: toNum(curAthleteDay?.target_macro?.c),
+    });
+    kcalGiorno = calcAtleta.kcalGiorno;
+    totP = calcAtleta.p;
+    totF = calcAtleta.f;
+    totC = calcAtleta.c;
 
     hasWorkout = kjOggi > 0;
     let basePostP = 0;
