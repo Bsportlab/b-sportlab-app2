@@ -3849,7 +3849,15 @@ export function DiarioLiberoView({
         }
 
         const isOverC = m !== 'Cena' && mealTarget.c > 0 && mC > Math.round(mealTarget.c * 1.15);
+        const isOverP = m !== 'Cena' && mealTarget.p > 0 && mP > Math.round(mealTarget.p * 1.15);
+        const isOverF = m !== 'Cena' && mealTarget.f > 0 && mF > Math.round(mealTarget.f * 1.15);
         const isOverKcal = m !== 'Cena' && mealTargetKcal > 0 && mKcal > Math.round(mealTargetKcal * 1.20);
+        const isOverAny = isOverC || isOverP || isOverF || isOverKcal;
+        const overParts = [];
+        if (isOverC) overParts.push(`+${Math.round(mC - mealTarget.c)}g ${lang === 'fr' ? 'glucides' : lang === 'en' ? 'carbs' : 'carbo'}`);
+        if (isOverP) overParts.push(`+${Math.round(mP - mealTarget.p)}g ${lang === 'fr' ? 'prot.' : lang === 'en' ? 'protein' : 'prot'}`);
+        if (isOverF) overParts.push(`+${Math.round(mF - mealTarget.f)}g ${lang === 'fr' ? 'lipides' : lang === 'en' ? 'fat' : 'grassi'}`);
+        if (overParts.length === 0 && isOverKcal) overParts.push(`+${Math.round(mKcal - mealTargetKcal)} kcal`);
         const isCappedByDailyRem = (mKcal + remKcal) < mealTargetKcal;
         const effectiveMealCapKcal = isCappedByDailyRem ? Math.max(mKcal, mKcal + remKcal) : mealTargetKcal;
 
@@ -3887,10 +3895,10 @@ export function DiarioLiberoView({
 
             {/* Riepilogo consumato nel pasto */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8FAFC', paddingVertical: 5, paddingHorizontal: 8, borderRadius: 6, marginTop: 6 }}>
-              <Text style={{ fontSize: 11, fontWeight: 'bold', color: (isOverC || isOverKcal) ? '#DC2626' : '#334155' }}>
+              <Text style={{ fontSize: 11, fontWeight: 'bold', color: isOverAny ? '#DC2626' : '#334155' }}>
                 {lang === 'fr' ? 'Consommés :' : lang === 'en' ? 'Consumed:' : 'Consumati:'} {mKcal} / {effectiveMealCapKcal} kcal
               </Text>
-              <Text style={{ fontSize: 11, fontWeight: '600', color: (isOverC || isOverKcal) ? '#DC2626' : '#475569' }}>
+              <Text style={{ fontSize: 11, fontWeight: '600', color: isOverAny ? '#DC2626' : '#475569' }}>
                 C: {mC}/{mealTarget.c}g | P: {mP}/{mealTarget.p}g | G: {mF}/{mealTarget.f}g
               </Text>
             </View>
@@ -3905,10 +3913,14 @@ export function DiarioLiberoView({
             ) : null}
 
             {/* Avviso superamento budget pasto per proteggere la cena */}
-            {(isOverC || isOverKcal) ? (
+            {isOverAny ? (
               <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 6, padding: 6, marginTop: 6 }}>
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B91C1C' }}>
-                  {lang === 'fr' ? `⚠️ Ce repas dépasse le budget conseillé (+${mC - mealTarget.c}g glucides). Attention à ne pas trop réduire le dîner !` : lang === 'en' ? `⚠️ This meal exceeds recommended budget (+${mC - mealTarget.c}g carbs). Be careful not to take too many macros from dinner!` : `⚠️ Questo pasto supera il budget consigliato (+${mC - mealTarget.c}g carbo). Attenzione a non togliere troppi macro alla cena!`}
+                  {lang === 'fr'
+                    ? `⚠️ Ce repas dépasse le budget conseillé (${overParts.join(', ')}). Attention à ne pas trop réduire le dîner !`
+                    : lang === 'en'
+                    ? `⚠️ This meal exceeds recommended budget (${overParts.join(', ')}). Be careful not to take too many macros from dinner!`
+                    : `⚠️ Questo pasto supera il budget consigliato (${overParts.join(', ')}). Attenzione a non togliere troppi macro alla cena!`}
                 </Text>
               </View>
             ) : null}
