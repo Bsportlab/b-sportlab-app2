@@ -1546,7 +1546,41 @@ export default function AdminForm({
                 style={s.inp}
                 keyboardType="numeric"
                 value={String(cur.piano_dati?.bmr_base ?? '1500')}
-                onChangeText={(v) => updPianoRoot('bmr_base', v)}
+                onChangeText={(v) => {
+                  setCur((prev) => {
+                    const prevPiano = prev?.piano_dati || {};
+                    const nextLaf = safeNum(prevPiano.coeff_laf) || 1.2;
+                    const nextBmr = safeNum(v) || 1500;
+                    const updatedGiorni =
+                      (prev?.metodo === 'ATLETA' || prevPiano.metodo === 'ATLETA') && Array.isArray(prevPiano.giorni_atleta)
+                        ? prevPiano.giorni_atleta.map((g) => {
+                            const calc = M.calcAthleteMacrosFromKj({
+                              peso: startWeight,
+                              bmr: nextBmr,
+                              coeffLaf: nextLaf,
+                              kj: safeNum(g.kj) || 0,
+                            });
+                            return {
+                              ...g,
+                              target_macro: {
+                                ...(g.target_macro || {}),
+                                p: String(calc.p),
+                                f: String(calc.f),
+                                c: String(calc.c),
+                              },
+                            };
+                          })
+                        : prevPiano.giorni_atleta;
+                    return {
+                      ...prev,
+                      piano_dati: {
+                        ...prevPiano,
+                        bmr_base: v,
+                        ...(updatedGiorni ? { giorni_atleta: updatedGiorni } : {}),
+                      },
+                    };
+                  });
+                }}
               />
             </View>
             <View style={s.col}>
@@ -1555,7 +1589,41 @@ export default function AdminForm({
                 style={s.inp}
                 keyboardType="numeric"
                 value={String(cur.piano_dati?.coeff_laf ?? '1.2')}
-                onChangeText={(v) => updPianoRoot('coeff_laf', v)}
+                onChangeText={(v) => {
+                  setCur((prev) => {
+                    const prevPiano = prev?.piano_dati || {};
+                    const nextBmr = safeNum(prevPiano.bmr_base) || 1500;
+                    const nextLaf = safeNum(v) || 1.2;
+                    const updatedGiorni =
+                      (prev?.metodo === 'ATLETA' || prevPiano.metodo === 'ATLETA') && Array.isArray(prevPiano.giorni_atleta)
+                        ? prevPiano.giorni_atleta.map((g) => {
+                            const calc = M.calcAthleteMacrosFromKj({
+                              peso: startWeight,
+                              bmr: nextBmr,
+                              coeffLaf: nextLaf,
+                              kj: safeNum(g.kj) || 0,
+                            });
+                            return {
+                              ...g,
+                              target_macro: {
+                                ...(g.target_macro || {}),
+                                p: String(calc.p),
+                                f: String(calc.f),
+                                c: String(calc.c),
+                              },
+                            };
+                          })
+                        : prevPiano.giorni_atleta;
+                    return {
+                      ...prev,
+                      piano_dati: {
+                        ...prevPiano,
+                        coeff_laf: v,
+                        ...(updatedGiorni ? { giorni_atleta: updatedGiorni } : {}),
+                      },
+                    };
+                  });
+                }}
               />
             </View>
           </View>
