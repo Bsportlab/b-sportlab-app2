@@ -2838,6 +2838,7 @@ export function ComponiPiattoView({
 
   const [activeMeal, setActiveMeal] = useState(mealOrder[0] || 'Colazione');
   const [expandedCats, setExpandedCats] = useState({});
+  const [macroSearch, setMacroSearch] = useState({});
 
   const effectiveMeal = mealOrder.includes(activeMeal) ? activeMeal : (mealOrder[0] || 'Colazione');
 
@@ -3093,110 +3094,133 @@ export function ComponiPiattoView({
           </View>
         ) : null}
 
-        {/* 1. CARBOIDRATI */}
-        {mealData.carbo?.primary?.length > 0 ? (
-          <View style={{ marginTop: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#B45309' }}>
-                {lang === 'fr' ? '🌾 GLUCIDES (choisissez 1 option) :' : lang === 'en' ? '🌾 CARBOHYDRATES (choose 1 option):' : '🌾 CARBOIDRATI (scegli 1 opzione):'}
-              </Text>
-              {solved?.covered?.carbo ? (
-                <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                  <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>✅ Coperti</Text>
-                </View>
-              ) : null}
-            </View>
-            {mealData.carbo.primary.map((item) => renderPlateItem(m, item, true, solved))}
+        {/* 1, 2, 3: SEZIONI MACRO CON BARRA DI RICERCA DEDICATA */}
+        {[
+          {
+            catKey: 'C',
+            title: lang === 'fr' ? '🌾 GLUCIDES (choisissez 1 option) :' : lang === 'en' ? '🌾 CARBOHYDRATES (choose 1 option):' : '🌾 CARBOIDRATI (scegli 1 opzione):',
+            titleColor: '#B45309',
+            altBg: '#FFFBEB',
+            altLinkColor: '#D97706',
+            isCovered: Boolean(solved?.covered?.carbo),
+            coveredLabel: '✅ Coperti',
+            catData: mealData.carbo,
+            placeholder: lang === 'fr' ? '🔍 Chercher glucide...' : lang === 'en' ? '🔍 Search carbs...' : '🔍 Cerca carboidrato (es. riso, avena, pane)...',
+          },
+          {
+            catKey: 'P',
+            title: lang === 'fr' ? '🥩 PROTÉINES (choisissez 1 option) :' : lang === 'en' ? '🥩 PROTEIN (choose 1 option):' : '🥩 PROTEINE (scegli 1 opzione):',
+            titleColor: '#1E40AF',
+            altBg: '#EFF6FF',
+            altLinkColor: '#2563EB',
+            isCovered: Boolean(solved?.covered?.protein),
+            coveredLabel: '✅ Coperte',
+            catData: mealData.protein,
+            placeholder: lang === 'fr' ? '🔍 Chercher protéine...' : lang === 'en' ? '🔍 Search protein...' : '🔍 Cerca proteina (es. pollo, yogurt, uova)...',
+          },
+          {
+            catKey: 'F',
+            title: lang === 'fr' ? '🫒 BONS LIPIDES (assaisonnement / collation) :' : lang === 'en' ? '🫒 HEALTHY FATS (dressing / snack):' : '🫒 GRASSI BUONI (condimento / spuntino):',
+            titleColor: '#15803D',
+            altBg: '#F0FDF4',
+            altLinkColor: '#16A34A',
+            isCovered: Boolean(solved?.covered?.fat),
+            coveredLabel: '✅ Già coperti',
+            catData: mealData.fat,
+            placeholder: lang === 'fr' ? '🔍 Chercher lipide...' : lang === 'en' ? '🔍 Search fat...' : '🔍 Cerca grasso (es. olio, mandorle, avocado)...',
+          },
+        ].map((sec) => {
+          if (!sec.catData?.primary?.length) return null;
+          const searchKey = `${m}_${sec.catKey}`;
+          const rawQ = macroSearch[searchKey] || '';
+          const normQ = rawQ.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          const allSecItems = [...(sec.catData.primary || []), ...(sec.catData.alternatives || [])];
+          const filteredItems = normQ
+            ? allSecItems.filter((it) =>
+                String(it.nome || '')
+                  .toLowerCase()
+                  .normalize('NFD')
+                  .replace(/[\u0300-\u036f]/g, '')
+                  .includes(normQ)
+              )
+            : null;
 
-            {mealData.carbo.alternatives.length > 0 ? (
-              <View style={{ marginTop: 3 }}>
-                <TouchableOpacity
-                  onPress={() => toggleExpand(`${m}_C`)}
-                  style={{ paddingVertical: 4, paddingHorizontal: 4 }}
-                >
-                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#D97706' }}>
-                    {expandedCats[`${m}_C`] ? (t.hideAltsBtn || '▲ Nascondi alternative') : `+ ${t.showAltsBtn || 'Altre alternative'} (${mealData.carbo.alternatives.length})`}
-                  </Text>
-                </TouchableOpacity>
-                {expandedCats[`${m}_C`] ? (
-                  <View style={{ backgroundColor: '#FFFBEB', padding: 6, borderRadius: 8, marginTop: 4 }}>
-                    {mealData.carbo.alternatives.map((item) => renderPlateItem(m, item, false, solved))}
+          return (
+            <View key={sec.catKey} style={{ marginTop: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: sec.titleColor }}>
+                  {sec.title}
+                </Text>
+                {sec.isCovered ? (
+                  <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>{sec.coveredLabel}</Text>
                   </View>
                 ) : null}
               </View>
-            ) : null}
-          </View>
-        ) : null}
 
-        {/* 2. PROTEINE */}
-        {mealData.protein?.primary?.length > 0 ? (
-          <View style={{ marginTop: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E40AF' }}>
-                {lang === 'fr' ? '🥩 PROTÉINES (choisissez 1 option) :' : lang === 'en' ? '🥩 PROTEIN (choose 1 option):' : '🥩 PROTEINE (scegli 1 opzione):'}
-              </Text>
-              {solved?.covered?.protein ? (
-                <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                  <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>✅ Coperte</Text>
-                </View>
-              ) : null}
-            </View>
-            {mealData.protein.primary.map((item) => renderPlateItem(m, item, true, solved))}
-
-            {mealData.protein.alternatives.length > 0 ? (
-              <View style={{ marginTop: 3 }}>
-                <TouchableOpacity
-                  onPress={() => toggleExpand(`${m}_P`)}
-                  style={{ paddingVertical: 4, paddingHorizontal: 4 }}
-                >
-                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#2563EB' }}>
-                    {expandedCats[`${m}_P`] ? (t.hideAltsBtn || '▲ Nascondi alternative') : `+ ${t.showAltsBtn || 'Altre alternative'} (${mealData.protein.alternatives.length})`}
-                  </Text>
-                </TouchableOpacity>
-                {expandedCats[`${m}_P`] ? (
-                  <View style={{ backgroundColor: '#EFF6FF', padding: 6, borderRadius: 8, marginTop: 4 }}>
-                    {mealData.protein.alternatives.map((item) => renderPlateItem(m, item, false, solved))}
-                  </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 6 }}>
+                <TextInput
+                  nativeID={`componi-search-${m}-${sec.catKey}`}
+                  value={rawQ}
+                  onChangeText={(txtVal) => setMacroSearch((prev) => ({ ...prev, [searchKey]: txtVal }))}
+                  placeholder={sec.placeholder}
+                  placeholderTextColor="#94A3B8"
+                  style={{
+                    flex: 1,
+                    backgroundColor: '#F8FAFC',
+                    borderWidth: 1,
+                    borderColor: '#E2E8F0',
+                    borderRadius: 8,
+                    paddingVertical: 6,
+                    paddingHorizontal: 10,
+                    fontSize: 12,
+                    color: '#0F172A',
+                    outlineStyle: 'none',
+                  }}
+                />
+                {rawQ ? (
+                  <TouchableOpacity
+                    onPress={() => setMacroSearch((prev) => ({ ...prev, [searchKey]: '' }))}
+                    style={{ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, backgroundColor: '#E2E8F0' }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>✕</Text>
+                  </TouchableOpacity>
                 ) : null}
               </View>
-            ) : null}
-          </View>
-        ) : null}
 
-        {/* 3. GRASSI BUONI / CONDIMENTO */}
-        {mealData.fat?.primary?.length > 0 ? (
-          <View style={{ marginTop: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#15803D' }}>
-                {lang === 'fr' ? '🫒 BONS LIPIDES (assaisonnement / collation) :' : lang === 'en' ? '🫒 HEALTHY FATS (dressing / snack):' : '🫒 GRASSI BUONI (condimento / spuntino):'}
-              </Text>
-              {solved?.covered?.fat ? (
-                <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                  <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#166534' }}>✅ Già coperti</Text>
-                </View>
-              ) : null}
-            </View>
-            {mealData.fat.primary.map((item) => renderPlateItem(m, item, true, solved))}
-
-            {mealData.fat.alternatives.length > 0 ? (
-              <View style={{ marginTop: 3 }}>
-                <TouchableOpacity
-                  onPress={() => toggleExpand(`${m}_F`)}
-                  style={{ paddingVertical: 4, paddingHorizontal: 4 }}
-                >
-                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#16A34A' }}>
-                    {expandedCats[`${m}_F`] ? (t.hideAltsBtn || '▲ Nascondi alternative') : `+ ${t.showAltsBtn || 'Altre alternative'} (${mealData.fat.alternatives.length})`}
+              {filteredItems !== null ? (
+                filteredItems.length > 0 ? (
+                  filteredItems.map((item) => renderPlateItem(m, item, true, solved))
+                ) : (
+                  <Text style={{ fontSize: 11.5, color: '#64748B', fontStyle: 'italic', paddingVertical: 4 }}>
+                    {lang === 'fr' ? 'Aucun aliment trouvé.' : lang === 'en' ? 'No food found.' : 'Nessun alimento trovato in questa sezione.'}
                   </Text>
-                </TouchableOpacity>
-                {expandedCats[`${m}_F`] ? (
-                  <View style={{ backgroundColor: '#F0FDF4', padding: 6, borderRadius: 8, marginTop: 4 }}>
-                    {mealData.fat.alternatives.map((item) => renderPlateItem(m, item, false, solved))}
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
+                )
+              ) : (
+                <>
+                  {sec.catData.primary.map((item) => renderPlateItem(m, item, true, solved))}
+                  {sec.catData.alternatives.length > 0 ? (
+                    <View style={{ marginTop: 3 }}>
+                      <TouchableOpacity
+                        onPress={() => toggleExpand(searchKey)}
+                        style={{ paddingVertical: 4, paddingHorizontal: 4 }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: sec.altLinkColor }}>
+                          {expandedCats[searchKey] ? (t.hideAltsBtn || '▲ Nascondi alternative') : `+ ${t.showAltsBtn || 'Altre alternative'} (${sec.catData.alternatives.length})`}
+                        </Text>
+                      </TouchableOpacity>
+                      {expandedCats[searchKey] ? (
+                        <View style={{ backgroundColor: sec.altBg, padding: 6, borderRadius: 8, marginTop: 4 }}>
+                          {sec.catData.alternatives.map((item) => renderPlateItem(m, item, false, solved))}
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </>
+              )}
+            </View>
+          );
+        })}
 
         {/* 4. VERDURE (Pranzo e Cena) */}
         {mealData.veggies?.primary?.length > 0 ? (
@@ -3826,6 +3850,8 @@ export function DiarioLiberoView({
 
         const isOverC = m !== 'Cena' && mealTarget.c > 0 && mC > Math.round(mealTarget.c * 1.15);
         const isOverKcal = m !== 'Cena' && mealTargetKcal > 0 && mKcal > Math.round(mealTargetKcal * 1.20);
+        const isCappedByDailyRem = (mKcal + remKcal) < mealTargetKcal;
+        const effectiveMealCapKcal = isCappedByDailyRem ? Math.max(mKcal, mKcal + remKcal) : mealTargetKcal;
 
         return (
           <View key={m} style={[s.card, { marginBottom: 14, borderWidth: isPeri ? 2 : 1, borderColor: isPeri ? '#F59E0B' : '#E2E8F0' }]}>
@@ -3862,12 +3888,21 @@ export function DiarioLiberoView({
             {/* Riepilogo consumato nel pasto */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8FAFC', paddingVertical: 5, paddingHorizontal: 8, borderRadius: 6, marginTop: 6 }}>
               <Text style={{ fontSize: 11, fontWeight: 'bold', color: (isOverC || isOverKcal) ? '#DC2626' : '#334155' }}>
-                {lang === 'fr' ? 'Consommés :' : lang === 'en' ? 'Consumed:' : 'Consumati:'} {mKcal} / {mealTargetKcal} kcal
+                {lang === 'fr' ? 'Consommés :' : lang === 'en' ? 'Consumed:' : 'Consumati:'} {mKcal} / {effectiveMealCapKcal} kcal
               </Text>
               <Text style={{ fontSize: 11, fontWeight: '600', color: (isOverC || isOverKcal) ? '#DC2626' : '#475569' }}>
                 C: {mC}/{mealTarget.c}g | P: {mP}/{mealTarget.p}g | G: {mF}/{mealTarget.f}g
               </Text>
             </View>
+            {isCappedByDailyRem ? (
+              <Text style={{ fontSize: 10.5, color: '#0369A1', fontWeight: '600', marginTop: 4 }}>
+                {lang === 'fr'
+                  ? `ℹ️ Plafonné au reste du jour (${remKcal} kcal) — budget initial du repas : ${mealTargetKcal} kcal.`
+                  : lang === 'en'
+                  ? `ℹ️ Capped to today's remaining (${remKcal} kcal) — original meal budget: ${mealTargetKcal} kcal.`
+                  : `ℹ️ Adattato al residuo di oggi (${remKcal} kcal rimanenti) — budget teorico pasto: ${mealTargetKcal} kcal.`}
+              </Text>
+            ) : null}
 
             {/* Avviso superamento budget pasto per proteggere la cena */}
             {(isOverC || isOverKcal) ? (
