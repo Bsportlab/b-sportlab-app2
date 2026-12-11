@@ -3664,11 +3664,18 @@ export function DiarioLiberoView({
                     alignItems: 'center',
                   }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', flex: 1 }}>
-                    {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.intraNome || 'In Bici (Borraccia / Gel)'}
-                  </Text>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
+                      {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.hasWorkout2 ? (daily?.intra1?.nome || 'Intra 1° Allenamento') : (daily?.intraNome || 'In Bici (Borraccia / Gel)')}
+                    </Text>
+                    {daily?.hasWorkout2 && (daily?.intra2?.c > 0) ? (
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#92400E', marginTop: 2 }}>
+                        + 🏃‍♂️ {daily?.intra2?.nome || 'Intra 2° Allenamento'}: {daily.intra2.c}g C ({daily.intra2.c * 4} kcal)
+                      </Text>
+                    ) : null}
+                  </View>
                   <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309' }}>
-                    {intraC}g C • {intraKcal} kcal
+                    {daily?.hasWorkout2 && (daily?.intra2?.c > 0) ? `Tot ${intraC}g C • ${intraKcal} kcal` : `${intraC}g C • ${intraKcal} kcal`}
                   </Text>
                 </TouchableOpacity>
                 {allowCustomIntra ? (
@@ -3815,9 +3822,16 @@ export function DiarioLiberoView({
                   padding: 8,
                 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
-                  {postConsumed ? '☑️' : '⚪'} 🥤 {daily?.postNome || 'Recovery Post-Workout'}
-                </Text>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
+                    {postConsumed ? '☑️' : '⚪'} 🥤 {daily?.hasWorkout2 ? (daily?.post1?.nome || 'Recovery 1° Allenamento') : (daily?.postNome || 'Recovery Post-Workout')}
+                  </Text>
+                  {daily?.hasWorkout2 && ((daily?.post2?.c || 0) + (daily?.post2?.p || 0) + (daily?.post2?.f || 0) > 0) ? (
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#166534', marginTop: 2 }}>
+                      + 🥤 {daily?.post2?.nome || 'Recovery 2° Allenamento'}: {daily.post2.c}C • {daily.post2.p}P • {daily.post2.f}G
+                    </Text>
+                  ) : null}
+                </View>
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>
                   {postC}C • {postP}P • {postF}G • {postKcal} kcal
                 </Text>
