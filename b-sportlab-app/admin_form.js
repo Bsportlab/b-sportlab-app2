@@ -2221,7 +2221,6 @@ export default function AdminForm({
                   const kcalVal = (pVal * 4) + (fVal * 9) + (cVal * 4);
                   dayAutoMealTargets[m] = { p: pVal, f: fVal, c: cVal, kcal: kcalVal };
                 });
-                });
                 dayAutoMealTargets['Pre-nanna'] = { p: pnP, f: pnF, c: pnC, kcal: (pnP * 4) + (pnF * 9) + (pnC * 4) };
 
                 const hasAnyCustomInDay = Object.keys(g.pasti_custom || {}).some(
