@@ -156,6 +156,58 @@ export function calcAthleteMacrosFromKj({
   return { p, f, c, kcalGiorno };
 }
 
+export function calcAthleteMealCarbs({ peso = 70, remC = 200, kjOggi = 0 } = {}) {
+  const w = parseFloat(String(peso || 70).replace(',', '.')) || 70;
+  const totalRemC = Math.max(0, Math.round(parseFloat(String(remC || 0).replace(',', '.')) || 0));
+  const kj = Math.max(0, parseFloat(String(kjOggi || 0).replace(',', '.')) || 0);
+
+  if (kj <= 0) {
+    const cCol = Math.round(totalRemC * 0.22);
+    const cSpu = Math.round(totalRemC * 0.10);
+    const cPra = Math.round(totalRemC * 0.33);
+    const cMer = Math.round(totalRemC * 0.12);
+    const cCen = Math.max(0, totalRemC - cCol - cSpu - cPra - cMer);
+    return {
+      Colazione: cCol,
+      'Spuntino mattina': cSpu,
+      Pranzo: cPra,
+      Merenda: cMer,
+      Cena: cCen,
+      colazioneIsPeri: false,
+    };
+  }
+
+  if (kj >= 1500) {
+    // Regola 2.0 g/kg solo a Colazione quando kJ >= 1500; Pranzo non fisso e sempre > Cena
+    const targetCol = Math.round(w * 2.0);
+    const cCol = Math.min(targetCol, Math.round(totalRemC * 0.45));
+    const restC = Math.max(0, totalRemC - cCol);
+    const cPra = Math.round(restC * 0.48);
+    const cCen = Math.round(restC * 0.35);
+    const cMer = Math.max(0, restC - cPra - cCen);
+    return {
+      Colazione: cCol,
+      Pranzo: cPra,
+      Merenda: cMer,
+      Cena: cCen,
+      colazioneIsPeri: true,
+    };
+  }
+
+  // 0 < kJ < 1500: nessuna regola fissa 2.0 g/kg a Colazione; Pranzo sempre > Cena
+  const cCol = Math.round(totalRemC * 0.24);
+  const cPra = Math.round(totalRemC * 0.36);
+  const cMer = Math.round(totalRemC * 0.14);
+  const cCen = Math.max(0, totalRemC - cCol - cPra - cMer);
+  return {
+    Colazione: cCol,
+    Pranzo: cPra,
+    Merenda: cMer,
+    Cena: cCen,
+    colazioneIsPeri: false,
+  };
+}
+
 export const formatDateDMY = (d = new Date()) => {
   if (!d) return '';
   if (typeof d === 'string') {
@@ -234,7 +286,7 @@ export const generateAthleteDates = (startDateStr, numDays = 5) => {
       recovery: isRest
         ? { nome: '', p: '0', c: '0', f: '0' }
         : { nome: 'Recovery Shake', p: '30', c: '40', f: '2' },
-      target_macro: { p: '140', f: '65', c: isRest ? '220' : '450' },
+      target_macro: { p: isRest ? '126' : '150', f: isRest ? '56' : '67', c: isRest ? '220' : '450' },
       note: '',
     });
   }
@@ -831,7 +883,10 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
 
     const bmr = toNum(piano.bmr_base) || 1500;
     const coeff = toNum(piano.coeff_laf) || 1.2;
-    const baseKj = toNum(curAthleteDay?.kj) || 0;
+    const baseKj1 = toNum(curAthleteDay?.kj) || 0;
+    const hasWo2Flag = Boolean(curAthleteDay?.has_wo2);
+    const baseKj2 = hasWo2Flag ? (toNum(curAthleteDay?.kj2) || 0) : 0;
+    const baseKj = baseKj1 + baseKj2;
     const hasOverrideKj = overrideKj !== undefined && overrideKj !== null && overrideKj !== '';
     kjOggi = hasOverrideKj ? Math.max(0, Math.min(7000, Math.round(toNum(overrideKj)))) : baseKj;
 
@@ -851,30 +906,73 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     totC = calcAtleta.c;
 
     hasWorkout = kjOggi > 0;
+    const hasWorkout2 = hasWorkout && hasWo2Flag && (baseKj2 > 0 || (toNum(curAthleteDay?.intra2?.ore) > 0 && toNum(curAthleteDay?.intra2?.gh_carbo) > 0));
+
     let basePostP = 0;
     let basePostC = 0;
     let basePostF = 0;
+    let intra1 = { p: 0, c: 0, f: 0, nome: '' };
+    let intra2 = { p: 0, c: 0, f: 0, nome: '' };
+    let post1 = { p: 0, c: 0, f: 0, nome: '' };
+    let post2 = { p: 0, c: 0, f: 0, nome: '' };
+
     if (hasWorkout) {
-      const ore = toNum(curAthleteDay?.intra?.ore) || 0;
-      const ghCarbo = toNum(curAthleteDay?.intra?.gh_carbo) || 0;
-      intraC = Math.round(ore * ghCarbo);
-      intraP = toNum(curAthleteDay?.intra?.p) || 0;
-      intraF = toNum(curAthleteDay?.intra?.f) || 0;
-      intraNome = curAthleteDay?.intra?.nome || 'Maltodestrine / Gel (in borraccia)';
+      const ore1 = toNum(curAthleteDay?.intra?.ore) || 0;
+      const ghCarbo1 = toNum(curAthleteDay?.intra?.gh_carbo) || 0;
+      intra1 = {
+        c: Math.round(ore1 * ghCarbo1),
+        p: toNum(curAthleteDay?.intra?.p) || 0,
+        f: toNum(curAthleteDay?.intra?.f) || 0,
+        nome: curAthleteDay?.intra?.nome || 'Maltodestrine / Gel (1° Allenamento)',
+      };
+
+      if (hasWorkout2) {
+        const ore2 = toNum(curAthleteDay?.intra2?.ore) || 0;
+        const ghCarbo2 = toNum(curAthleteDay?.intra2?.gh_carbo) || 0;
+        intra2 = {
+          c: Math.round(ore2 * ghCarbo2),
+          p: toNum(curAthleteDay?.intra2?.p) || 0,
+          f: toNum(curAthleteDay?.intra2?.f) || 0,
+          nome: curAthleteDay?.intra2?.nome || 'Maltodestrine / Gel (2° Allenamento)',
+        };
+      }
+
+      intraC = intra1.c + intra2.c;
+      intraP = intra1.p + intra2.p;
+      intraF = intra1.f + intra2.f;
+      intraNome = hasWorkout2 && intra2.c > 0
+        ? `${intra1.nome} + ${intra2.nome}`
+        : (curAthleteDay?.intra?.nome || 'Maltodestrine / Gel (in borraccia)');
 
       basePostP = toNum(curAthleteDay?.recovery?.p) || 0;
       basePostC = toNum(curAthleteDay?.recovery?.c) || 0;
       basePostF = toNum(curAthleteDay?.recovery?.f) || 0;
       if (overrideRecovery && typeof overrideRecovery === 'object') {
-        postP = overrideRecovery.p !== undefined && overrideRecovery.p !== '' ? Math.max(0, Math.min(100, Math.round(toNum(overrideRecovery.p)))) : basePostP;
-        postC = overrideRecovery.c !== undefined && overrideRecovery.c !== '' ? Math.max(0, Math.min(150, Math.round(toNum(overrideRecovery.c)))) : basePostC;
-        postF = overrideRecovery.f !== undefined && overrideRecovery.f !== '' ? Math.max(0, Math.min(50, Math.round(toNum(overrideRecovery.f)))) : basePostF;
+        post1.p = overrideRecovery.p !== undefined && overrideRecovery.p !== '' ? Math.max(0, Math.min(100, Math.round(toNum(overrideRecovery.p)))) : basePostP;
+        post1.c = overrideRecovery.c !== undefined && overrideRecovery.c !== '' ? Math.max(0, Math.min(150, Math.round(toNum(overrideRecovery.c)))) : basePostC;
+        post1.f = overrideRecovery.f !== undefined && overrideRecovery.f !== '' ? Math.max(0, Math.min(50, Math.round(toNum(overrideRecovery.f)))) : basePostF;
       } else {
-        postP = basePostP;
-        postC = basePostC;
-        postF = basePostF;
+        post1.p = basePostP;
+        post1.c = basePostC;
+        post1.f = basePostF;
       }
-      postNome = curAthleteDay?.recovery?.nome || 'Recovery Shake';
+      post1.nome = curAthleteDay?.recovery?.nome || 'Recovery Shake';
+
+      if (hasWorkout2) {
+        post2 = {
+          p: toNum(curAthleteDay?.recovery2?.p) || 0,
+          c: toNum(curAthleteDay?.recovery2?.c) || 0,
+          f: toNum(curAthleteDay?.recovery2?.f) || 0,
+          nome: curAthleteDay?.recovery2?.nome || 'Recovery Shake (2° Allenamento)',
+        };
+      }
+
+      postP = post1.p + post2.p;
+      postC = post1.c + post2.c;
+      postF = post1.f + post2.f;
+      postNome = hasWorkout2 && (post2.p + post2.c + post2.f > 0)
+        ? `${post1.nome} + ${post2.nome}`
+        : post1.nome;
     }
 
     // Pasto Pre-nanna per Atleti (precompilato con 60g mirtilli / frutti di bosco: ~7g C, 0g P, 0g F)
@@ -892,29 +990,16 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const remF = Math.max(0, totF - postF - preNannaF);
     const remC = Math.max(0, totC - intraC - postC - preNannaC);
 
+    const mealCarbs = calcAthleteMealCarbs({ peso, remC, kjOggi });
     const protectedMeals = new Set();
-    if (hasWorkout) {
-      // Per gli atleti i pasti peri-workout con 2.0 g/kg sono sempre Colazione e Pranzo
+    if (mealCarbs.colazioneIsPeri) {
       protectedMeals.add('Colazione');
-      protectedMeals.add('Pranzo');
     }
-
-    const targetPeriCarbo = Math.round(peso * 2.0); // 2.0 g/kg nei pasti pre e post solidi
-    const protArray = Array.from(protectedMeals);
-    const maxProtEach = protArray.length > 0 ? Math.min(targetPeriCarbo, Math.floor(remC / protArray.length)) : 0;
-    const usedProtectedC = maxProtEach * protArray.length;
-    const remRemainingC = Math.max(0, remC - usedProtectedC);
-
-    // Ripartizione carbo: nei giorni di allenamento, dopo aver coperto Colazione e Pranzo (2 g/kg),
-    // la Merenda riceve meno carboidrati rispetto alla Cena (35% Merenda, 65% Cena dei carbo rimanenti)
-    const cMerendaWorkout = Math.round(remRemainingC * 0.35);
-    const cCenaWorkout = Math.max(0, remRemainingC - cMerendaWorkout);
 
     const weightsP_wo = { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 };
     const weightsF_wo = { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 };
     const weightsP_rest = { Colazione: 0.20, 'Spuntino mattina': 0.10, Pranzo: 0.30, Merenda: 0.12, Cena: 0.28 };
     const weightsF_rest = { Colazione: 0.18, 'Spuntino mattina': 0.10, Pranzo: 0.32, Merenda: 0.12, Cena: 0.28 };
-    const weightsC_rest = { Colazione: 0.22, 'Spuntino mattina': 0.10, Pranzo: 0.33, Merenda: 0.12, Cena: 0.23 };
 
     const athleteBaseMeals = hasWorkout ? MEALS : COMPONI_MEALS_WITH_SNACK;
     const weightsP = hasWorkout ? weightsP_wo : weightsP_rest;
@@ -930,14 +1015,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         (customM.f !== undefined && customM.f !== '')
       );
 
-      let autoC = 0;
-      if (hasWorkout) {
-        if (m === 'Colazione' || m === 'Pranzo') autoC = maxProtEach;
-        else if (m === 'Merenda') autoC = cMerendaWorkout;
-        else if (m === 'Cena') autoC = cCenaWorkout;
-      } else {
-        autoC = Math.round(remC * weightsC_rest[m]);
-      }
+      const autoC = mealCarbs[m] !== undefined ? mealCarbs[m] : 0;
 
       if (hasCustom) {
         mealTargets[m] = {
@@ -977,7 +1055,10 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       remC,
       waterLiters,
       hasWorkout,
+      hasWorkout2,
       kjOggi,
+      kj1: hasOverrideKj ? kjOggi : baseKj1,
+      kj2: hasOverrideKj ? 0 : baseKj2,
       totP,
       totF,
       totC,
@@ -986,9 +1067,13 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       intraC,
       intraF,
       intraNome,
+      intra1,
+      intra2,
       postP,
       postC,
       postF,
+      post1,
+      post2,
       basePostP,
       basePostC,
       basePostF,
