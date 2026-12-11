@@ -682,25 +682,22 @@ export default function AdminForm({
     updPianoRoot('giorni_atleta', list);
   };
 
-  // Aggiornamento kJ con ricalcolo automatico dei grammi di carboidrati/macro
-  const handleUpdAthleteKj = (idx, val) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[idx]) return;
-
+  // Aggiornamento kJ (1° o 2° allenamento) con ricalcolo automatico dei macro
+  const recalcDayWithKj = (dayObj, nextKj1Val, nextKj2Val) => {
     const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
     const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
-    const kjVal = safeNum(val) || 0;
+    const kj1Num = safeNum(nextKj1Val) || 0;
+    const kj2Num = dayObj.has_wo2 ? (safeNum(nextKj2Val) || 0) : 0;
+    const totalKj = kj1Num + kj2Num;
+
     const calcAtleta = M.calcAthleteMacrosFromKj({
       peso: startWeight,
       bmr: b,
       coeffLaf: c,
-      kj: kjVal,
+      kj: totalKj,
     });
-    const curP = calcAtleta.p;
-    const curF = calcAtleta.f;
-    const calcC = calcAtleta.c;
 
-    const curRec = list[idx].recovery || {};
+    const curRec = dayObj.recovery || {};
     const recIsEmpty =
       (!curRec.nome || !String(curRec.nome).trim()) &&
       safeNum(curRec.p) === 0 &&
@@ -708,26 +705,61 @@ export default function AdminForm({
       safeNum(curRec.f) === 0;
     const defaultPost = cur.peri_workout?.post || {};
     const nextRecovery =
-      kjVal > 0 && recIsEmpty
+      totalKj > 0 && recIsEmpty
         ? {
             nome: defaultPost.nome || 'Recovery Shake',
             p: String(defaultPost.p || '30'),
             c: String(defaultPost.c || '40'),
             f: String(defaultPost.f || '2'),
           }
-        : list[idx].recovery;
+        : dayObj.recovery;
 
-    list[idx] = {
-      ...list[idx],
-      kj: val,
+    return {
+      ...dayObj,
+      kj: nextKj1Val,
+      ...(dayObj.has_wo2 ? { kj2: nextKj2Val } : {}),
       recovery: nextRecovery,
       target_macro: {
-        ...(list[idx].target_macro || {}),
-        p: String(curP),
-        f: String(curF),
-        c: String(calcC),
+        ...(dayObj.target_macro || {}),
+        p: String(calcAtleta.p),
+        f: String(calcAtleta.f),
+        c: String(calcAtleta.c),
       },
     };
+  };
+
+  const handleUpdAthleteKj = (idx, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = recalcDayWithKj(list[idx], val, list[idx].kj2 ?? '0');
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  const handleUpdAthleteKj2 = (idx, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = recalcDayWithKj(list[idx], list[idx].kj ?? '0', val);
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  const handleToggleSecondWorkout = (idx) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    const enabling = !Boolean(list[idx].has_wo2);
+    const updatedDay = {
+      ...list[idx],
+      has_wo2: enabling,
+      kj2: enabling ? (list[idx].kj2 && safeNum(list[idx].kj2) > 0 ? list[idx].kj2 : '600') : '0',
+      intra2: enabling
+        ? (list[idx].intra2 && (safeNum(list[idx].intra2.ore) > 0 || safeNum(list[idx].intra2.gh_carbo) > 0)
+            ? list[idx].intra2
+            : { ore: '1', gh_carbo: '50', nome: 'Gel / Maltodestrine (2° WO)' })
+        : { ore: '0', gh_carbo: '0', nome: '' },
+      recovery2: enabling
+        ? (list[idx].recovery2 || { nome: 'Recovery Shake (2° WO)', p: '25', c: '30', f: '2' })
+        : { p: '0', c: '0', f: '0', nome: '' },
+    };
+    list[idx] = recalcDayWithKj(updatedDay, updatedDay.kj ?? '0', updatedDay.kj2 ?? '0');
     updPianoRoot('giorni_atleta', list);
   };
 
@@ -739,6 +771,23 @@ export default function AdminForm({
       ...list[idx],
       intra: { ore: '0', gh_carbo: '0', nome: '' },
       recovery: { p: '0', c: '0', f: '0', nome: '' },
+      ...(list[idx].has_wo2
+        ? {
+            intra2: { ore: '0', gh_carbo: '0', nome: '' },
+            recovery2: { p: '0', c: '0', f: '0', nome: '' },
+          }
+        : {}),
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Tasto dedicato per azzerare SOLO il Recovery
+  const handleResetRecovery = (idx, isSecond = false) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = {
+      ...list[idx],
+      [isSecond ? 'recovery2' : 'recovery']: { p: '0', c: '0', f: '0', nome: '' },
     };
     updPianoRoot('giorni_atleta', list);
   };
@@ -843,8 +892,12 @@ export default function AdminForm({
         list[destIdx] = {
           ...dest, // Mantiene dest.id, dest.data, dest.nome invariati!
           kj: src.kj,
+          has_wo2: Boolean(src.has_wo2),
+          kj2: src.kj2 || '0',
           intra: JSON.parse(JSON.stringify(src.intra || {})),
+          intra2: JSON.parse(JSON.stringify(src.intra2 || {})),
           recovery: JSON.parse(JSON.stringify(src.recovery || {})),
+          recovery2: JSON.parse(JSON.stringify(src.recovery2 || {})),
           target_macro: JSON.parse(JSON.stringify(src.target_macro || {})),
           nota_giorno: src.nota_giorno || '',
           mostra_nota_giorno: src.mostra_nota_giorno !== undefined ? src.mostra_nota_giorno : true,
@@ -877,8 +930,12 @@ export default function AdminForm({
           return {
             ...dest, // Mantiene nome e data
             kj: src.kj,
+            has_wo2: Boolean(src.has_wo2),
+            kj2: src.kj2 || '0',
             intra: JSON.parse(JSON.stringify(src.intra || {})),
+            intra2: JSON.parse(JSON.stringify(src.intra2 || {})),
             recovery: JSON.parse(JSON.stringify(src.recovery || {})),
+            recovery2: JSON.parse(JSON.stringify(src.recovery2 || {})),
             target_macro: JSON.parse(JSON.stringify(src.target_macro || {})),
             nota_giorno: src.nota_giorno || '',
             mostra_nota_giorno: src.mostra_nota_giorno !== undefined ? src.mostra_nota_giorno : true,
@@ -1558,7 +1615,7 @@ export default function AdminForm({
                               peso: startWeight,
                               bmr: nextBmr,
                               coeffLaf: nextLaf,
-                              kj: safeNum(g.kj) || 0,
+                              kj: (safeNum(g.kj) || 0) + (g.has_wo2 ? (safeNum(g.kj2) || 0) : 0),
                             });
                             return {
                               ...g,
@@ -1601,7 +1658,7 @@ export default function AdminForm({
                               peso: startWeight,
                               bmr: nextBmr,
                               coeffLaf: nextLaf,
-                              kj: safeNum(g.kj) || 0,
+                              kj: (safeNum(g.kj) || 0) + (g.has_wo2 ? (safeNum(g.kj2) || 0) : 0),
                             });
                             return {
                               ...g,
@@ -2080,32 +2137,54 @@ export default function AdminForm({
               {(cur.piano_dati?.giorni_atleta || []).map((g, idx) => {
                 const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
                 const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
-                const kj = safeNum(g.kj) || 0;
+                const kj1 = safeNum(g.kj) || 0;
+                const hasWo2 = Boolean(g.has_wo2);
+                const kj2 = hasWo2 ? (safeNum(g.kj2) || 0) : 0;
+                const kj = kj1 + kj2;
                 const totKcalEst = Math.round((b * c) + kj);
                 const hasWorkoutDay = kj > 0;
+                const hasWorkout2Day = hasWorkoutDay && hasWo2 && (kj2 > 0 || (safeNum(g.intra2?.ore) > 0 && safeNum(g.intra2?.gh_carbo) > 0));
 
-                const ore = safeNum(g.intra?.ore) || 0;
-                const gh = safeNum(g.intra?.gh_carbo) || 0;
-                const rawIntraC = Math.round(ore * gh);
+                const ore1 = safeNum(g.intra?.ore) || 0;
+                const gh1 = safeNum(g.intra?.gh_carbo) || 0;
+                const rawIntra1C = Math.round(ore1 * gh1);
+                const ore2 = hasWo2 ? (safeNum(g.intra2?.ore) || 0) : 0;
+                const gh2 = hasWo2 ? (safeNum(g.intra2?.gh_carbo) || 0) : 0;
+                const rawIntra2C = hasWo2 ? Math.round(ore2 * gh2) : 0;
+                const rawIntraC = rawIntra1C + rawIntra2C;
                 const rawIntraKcal = rawIntraC * 4;
 
-                // Calcolo post workout (allineato 100% a motore.js: nessun fallback fantasma quando impostato a 0)
-                const rawPostP = (g.recovery?.p !== undefined && g.recovery?.p !== '') ? safeNum(g.recovery.p) : 0;
-                const rawPostC = (g.recovery?.c !== undefined && g.recovery?.c !== '') ? safeNum(g.recovery.c) : 0;
-                const rawPostF = (g.recovery?.f !== undefined && g.recovery?.f !== '') ? safeNum(g.recovery.f) : 0;
+                // Calcolo post workout (1° + eventuale 2° allenamento)
+                const rawPost1P = (g.recovery?.p !== undefined && g.recovery?.p !== '') ? safeNum(g.recovery.p) : 0;
+                const rawPost1C = (g.recovery?.c !== undefined && g.recovery?.c !== '') ? safeNum(g.recovery.c) : 0;
+                const rawPost1F = (g.recovery?.f !== undefined && g.recovery?.f !== '') ? safeNum(g.recovery.f) : 0;
+                const rawPost2P = hasWo2 && (g.recovery2?.p !== undefined && g.recovery2?.p !== '') ? safeNum(g.recovery2.p) : 0;
+                const rawPost2C = hasWo2 && (g.recovery2?.c !== undefined && g.recovery2?.c !== '') ? safeNum(g.recovery2.c) : 0;
+                const rawPost2F = hasWo2 && (g.recovery2?.f !== undefined && g.recovery2?.f !== '') ? safeNum(g.recovery2.f) : 0;
+                const rawPostP = rawPost1P + rawPost2P;
+                const rawPostC = rawPost1C + rawPost2C;
+                const rawPostF = rawPost1F + rawPost2F;
                 const rawPostKcal = Math.round((rawPostP * 4) + (rawPostC * 4) + (rawPostF * 9));
 
                 // In motore.js Intra & Post si applicano nei giorni di allenamento (kJ > 0)
-                const intraC = hasWorkoutDay ? rawIntraC : 0;
+                const intra1C = hasWorkoutDay ? rawIntra1C : 0;
+                const intra2C = hasWorkout2Day ? rawIntra2C : 0;
+                const intraC = intra1C + intra2C;
                 const intraKcal = intraC * 4;
-                const postP = hasWorkoutDay ? rawPostP : 0;
-                const postC = hasWorkoutDay ? rawPostC : 0;
-                const postF = hasWorkoutDay ? rawPostF : 0;
+                const post1P = hasWorkoutDay ? rawPost1P : 0;
+                const post1C = hasWorkoutDay ? rawPost1C : 0;
+                const post1F = hasWorkoutDay ? rawPost1F : 0;
+                const post2P = hasWorkout2Day ? rawPost2P : 0;
+                const post2C = hasWorkout2Day ? rawPost2C : 0;
+                const post2F = hasWorkout2Day ? rawPost2F : 0;
+                const postP = post1P + post2P;
+                const postC = post1C + post2C;
+                const postF = post1F + post2F;
                 const postKcal = Math.round((postP * 4) + (postC * 4) + (postF * 9));
 
-                // Macro target giornata
+                // Macro target giornata (0.8 g/kg grassi a kj=0)
                 const totP = safeNum(g.target_macro?.p) || Math.round(startWeight * 1.8);
-                const totF = safeNum(g.target_macro?.f) || Math.round(startWeight * 0.9);
+                const totF = safeNum(g.target_macro?.f) || Math.round(startWeight * 0.8);
                 const totC = safeNum(g.target_macro?.c) || Math.max(100, Math.round((totKcalEst - (totP * 4) - (totF * 9)) / 4));
                 const pKcal = Math.round(totP * 4);
                 const fKcal = Math.round(totF * 9);
@@ -2115,7 +2194,7 @@ export default function AdminForm({
                 const fPct = totKcalMacro > 0 ? Math.round((fKcal / totKcalMacro) * 100) : 0;
                 const cPct = totKcalMacro > 0 ? Math.round((cKcal / totKcalMacro) * 100) : 0;
 
-                // Ripartizione automatica esatta per ciascun pasto (con Pre-nanna)
+                // Ripartizione automatica esatta per ciascun pasto (allineata al 100% a motore.js)
                 const pnCust = g.pasti_custom?.['Pre-nanna'];
                 const pnC = pnCust?.c !== undefined && pnCust?.c !== '' ? safeNum(pnCust.c) : 7;
                 const pnP = pnCust?.p !== undefined && pnCust?.p !== '' ? safeNum(pnCust.p) : 0;
@@ -2124,30 +2203,24 @@ export default function AdminForm({
                 const remAutoP = Math.max(0, totP - postP - pnP);
                 const remAutoF = Math.max(0, totF - postF - pnF);
                 const remAutoC = Math.max(0, totC - intraC - postC - pnC);
-                const targetPeriC = Math.round(startWeight * 2.0);
-                const maxPeriEach = hasWorkoutDay ? Math.min(targetPeriC, Math.floor(remAutoC / 2)) : 0;
-                const remRemainingC = hasWorkoutDay ? Math.max(0, remAutoC - (maxPeriEach * 2)) : 0;
-                const remSnackC = Math.round(remRemainingC * 0.35);
-                const remCenaC = Math.max(0, remRemainingC - remSnackC);
+                const mealCarbs = M.calcAthleteMealCarbs({ peso: startWeight, remC: remAutoC, kjOggi: kj });
 
-                const autoWeightsP = { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 };
-                const autoWeightsF = { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 };
-                const autoWeightsC = { Colazione: 0.25, Pranzo: 0.35, Merenda: 0.15, Cena: 0.25 };
+                const autoWeightsP = hasWorkoutDay
+                  ? { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 }
+                  : { Colazione: 0.20, 'Spuntino mattina': 0.10, Pranzo: 0.30, Merenda: 0.12, Cena: 0.28 };
+                const autoWeightsF = hasWorkoutDay
+                  ? { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 }
+                  : { Colazione: 0.18, 'Spuntino mattina': 0.10, Pranzo: 0.32, Merenda: 0.12, Cena: 0.28 };
+                const dayMealsOrder = hasWorkoutDay ? M.MEALS : M.COMPONI_MEALS_WITH_SNACK;
 
                 const dayAutoMealTargets = {};
-                M.MEALS.forEach((m) => {
-                  const pVal = Math.round(remAutoP * autoWeightsP[m]);
-                  const fVal = Math.round(remAutoF * autoWeightsF[m]);
-                  let cVal = 0;
-                  if (hasWorkoutDay) {
-                    if (m === 'Colazione' || m === 'Pranzo') cVal = maxPeriEach;
-                    else if (m === 'Merenda') cVal = remSnackC;
-                    else if (m === 'Cena') cVal = remCenaC;
-                  } else {
-                    cVal = Math.round(remAutoC * autoWeightsC[m]);
-                  }
+                dayMealsOrder.forEach((m) => {
+                  const pVal = Math.round(remAutoP * (autoWeightsP[m] || 0));
+                  const fVal = Math.round(remAutoF * (autoWeightsF[m] || 0));
+                  const cVal = mealCarbs[m] !== undefined ? mealCarbs[m] : 0;
                   const kcalVal = (pVal * 4) + (fVal * 9) + (cVal * 4);
                   dayAutoMealTargets[m] = { p: pVal, f: fVal, c: cVal, kcal: kcalVal };
+                });
                 });
                 dayAutoMealTargets['Pre-nanna'] = { p: pnP, f: pnF, c: pnC, kcal: (pnP * 4) + (pnF * 9) + (pnC * 4) };
 
@@ -2247,12 +2320,29 @@ export default function AdminForm({
 
                     {/* 1. Spesa Energetica & Fabbisogno Stimato */}
                     <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, marginTop: 6 }}>
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 4 }}>
-                        ⚡ Spesa Energetica & Fabbisogno Stimato:
-                      </Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                          ⚡ Spesa Energetica & Fabbisogno Stimato:
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => handleToggleSecondWorkout(idx)}
+                          style={{
+                            backgroundColor: hasWo2 ? '#FEE2E2' : '#EFF6FF',
+                            borderColor: hasWo2 ? '#FCA5A5' : '#93C5FD',
+                            borderWidth: 1,
+                            borderRadius: 6,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                          }}
+                        >
+                          <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: hasWo2 ? '#DC2626' : '#1D4ED8' }}>
+                            {hasWo2 ? '✕ Rimuovi 2° Allenamento' : '+ Aggiungi 2° Allenamento'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                       <View style={s.row}>
                         <View style={s.col}>
-                          <Text style={s.lbl}>Spesa Energetica (kJ):</Text>
+                          <Text style={s.lbl}>{hasWo2 ? '1° Allenamento (kJ):' : 'Spesa Energetica (kJ):'}</Text>
                           <TextInput
                             style={s.inp}
                             keyboardType="numeric"
@@ -2260,13 +2350,24 @@ export default function AdminForm({
                             onChangeText={(v) => handleUpdAthleteKj(idx, v)}
                           />
                         </View>
+                        {hasWo2 ? (
+                          <View style={s.col}>
+                            <Text style={s.lbl}>2° Allenamento (kJ):</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.kj2 ?? 0)}
+                              onChangeText={(v) => handleUpdAthleteKj2(idx, v)}
+                            />
+                          </View>
+                        ) : null}
                         <View style={s.col}>
                           <Text style={s.lbl}>Fabbisogno Stimato:</Text>
                           <Text style={[s.bold, { fontSize: 15, color: '#0F172A', marginTop: 8 }]}>
                             ~{totKcalEst} kcal
                           </Text>
                           <Text style={{ fontSize: 10, color: '#16A34A', fontWeight: 'bold' }}>
-                            ⚡ Macro ricalcolati in automatico su kJ
+                            ⚡ {hasWo2 ? `Tot ${kj} kJ • ` : ''}Macro auto su kJ
                           </Text>
                         </View>
                       </View>
@@ -2306,14 +2407,22 @@ export default function AdminForm({
                     <View style={{ backgroundColor: hasWorkoutDay ? '#FFFBEB' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkoutDay ? '#FCD34D' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 4, opacity: hasWorkoutDay ? 1 : 0.72 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
                         <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309' }}>
-                          🚴 Intra-Workout (in bici / borraccia):
+                          {hasWo2 ? '🚴 Intra 1° Allenamento (borraccia / gel):' : '🚴 Intra-Workout (in bici / borraccia):'}
                         </Text>
                         <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#FDE68A' }}>
                           <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>
-                            {intraC}g C • {intraKcal} kcal {hasWorkoutDay ? `(${M.calcGPerKg(intraC, startWeight)} g/kg)` : '(inattivo)'}
+                            {intra1C}g C • {intra1C * 4} kcal {hasWorkoutDay ? `(${M.calcGPerKg(intra1C, startWeight)} g/kg)` : '(inattivo)'}
                           </Text>
                         </View>
                       </View>
+                      {hasWo2 ? (
+                        <TextInput
+                          style={[s.tInp, { marginBottom: 6, backgroundColor: '#FFFFFF' }]}
+                          placeholder="Nome Intra 1° WO (es. Borraccia Bici / Maltodestrine)"
+                          value={g.intra?.nome || ''}
+                          onChangeText={(v) => handleUpdAthleteNested(idx, 'intra', 'nome', v)}
+                        />
+                      ) : null}
                       <View style={s.row}>
                         <View style={{ flex: 1 }}>
                           <Text style={s.lbl}>Ore allenamento:</Text>
@@ -2334,23 +2443,80 @@ export default function AdminForm({
                           />
                         </View>
                       </View>
-                      {rawIntraC > 0 ? (
+                      {rawIntra1C > 0 ? (
                         <Text style={{ fontSize: 11, color: hasWorkoutDay ? '#92400E' : '#64748B', fontWeight: 'bold', marginTop: 4 }}>
-                          🍶 Borraccia: {rawIntraC}g Carbo ({rawIntraKcal} kcal) — {g.intra?.nome || 'Maltodestrine/Gel'}{!hasWorkoutDay ? ' (⚠️ imposta kJ > 0 per conteggiarlo)' : ''}
+                          🍶 Borraccia 1: {rawIntra1C}g Carbo ({rawIntra1C * 4} kcal) — {g.intra?.nome || 'Maltodestrine/Gel'}{!hasWorkoutDay ? ' (⚠️ imposta kJ > 0 per conteggiarlo)' : ''}
                         </Text>
                       ) : null}
                     </View>
+
+                    {/* 2B. Secondo Intra-Workout (solo se 2° allenamento attivo) */}
+                    {hasWo2 ? (
+                      <View style={{ backgroundColor: hasWorkout2Day ? '#FFFBEB' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkout2Day ? '#F59E0B' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 6, opacity: hasWorkout2Day ? 1 : 0.72 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309' }}>
+                            🏃‍♂️ Intra 2° Allenamento:
+                          </Text>
+                          <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#FDE68A' }}>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>
+                              {intra2C}g C • {intra2C * 4} kcal {hasWorkout2Day ? `(${M.calcGPerKg(intra2C, startWeight)} g/kg)` : '(inattivo)'}
+                            </Text>
+                          </View>
+                        </View>
+                        <TextInput
+                          style={[s.tInp, { marginBottom: 6, backgroundColor: '#FFFFFF' }]}
+                          placeholder="Nome Intra 2° WO (es. Gel Corsa / Palestra)"
+                          value={g.intra2?.nome || ''}
+                          onChangeText={(v) => handleUpdAthleteNested(idx, 'intra2', 'nome', v)}
+                        />
+                        <View style={s.row}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={s.lbl}>Ore 2° WO:</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.intra2?.ore ?? 0)}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'intra2', 'ore', v)}
+                            />
+                          </View>
+                          <View style={{ flex: 1, marginLeft: 8 }}>
+                            <Text style={s.lbl}>g/h Carboidrati:</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.intra2?.gh_carbo ?? 0)}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'intra2', 'gh_carbo', v)}
+                            />
+                          </View>
+                        </View>
+                        {rawIntra2C > 0 ? (
+                          <Text style={{ fontSize: 11, color: hasWorkout2Day ? '#92400E' : '#64748B', fontWeight: 'bold', marginTop: 4 }}>
+                            🍶 Borraccia/Gel 2: {rawIntra2C}g Carbo ({rawIntra2C * 4} kcal) — {g.intra2?.nome || 'Gel / Maltodestrine'}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
 
                     {/* 3. Post-Workout Recovery Shake */}
                     <View style={{ backgroundColor: hasWorkoutDay ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkoutDay ? '#86EFAC' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 8, opacity: hasWorkoutDay ? 1 : 0.72 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
                         <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
-                          🥤 Post-Workout Recovery:
+                          {hasWo2 ? '🥤 Recovery 1° Allenamento:' : '🥤 Post-Workout Recovery:'}
                         </Text>
-                        <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
-                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
-                            {postC}C • {postP}P • {postF}L (~{postKcal} kcal){!hasWorkoutDay && (rawPostP + rawPostC > 0) ? ' [inattivo]' : ''}
-                          </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                              {post1C}C • {post1P}P • {post1F}L (~{Math.round((post1P * 4) + (post1C * 4) + (post1F * 9))} kcal){!hasWorkoutDay && (rawPost1P + rawPost1C > 0) ? ' [inattivo]' : ''}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => handleResetRecovery(idx, false)}
+                            style={{ backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 2 }}
+                          >
+                            <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#DC2626' }}>
+                              🔄 Azzera Recovery
+                            </Text>
+                          </TouchableOpacity>
                         </View>
                       </View>
 
@@ -2410,6 +2576,67 @@ export default function AdminForm({
                         </View>
                       </View>
                     </View>
+
+                    {/* 3B. Post-Workout Recovery 2° Allenamento */}
+                    {hasWo2 ? (
+                      <View style={{ backgroundColor: hasWorkout2Day ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkout2Day ? '#4ADE80' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 6, opacity: hasWorkout2Day ? 1 : 0.72 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                            🥤 Recovery 2° Allenamento:
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                                {post2C}C • {post2P}P • {post2F}L (~{Math.round((post2P * 4) + (post2C * 4) + (post2F * 9))} kcal)
+                              </Text>
+                            </View>
+                            <TouchableOpacity
+                              onPress={() => handleResetRecovery(idx, true)}
+                              style={{ backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 2 }}
+                            >
+                              <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#DC2626' }}>
+                                🔄 Azzera Recovery 2
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                        <TextInput
+                          style={[s.tInp, { marginTop: 2, backgroundColor: '#FFFFFF' }]}
+                          placeholder="Shake post 2° allenamento (es. Recovery Shake 2)"
+                          value={g.recovery2?.nome || ''}
+                          onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery2', 'nome', v)}
+                        />
+                        <View style={s.row}>
+                          <View style={s.col}>
+                            <Text style={s.lbl}>Carbo C (g):</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.recovery2?.c ?? '0')}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery2', 'c', v)}
+                            />
+                          </View>
+                          <View style={s.col}>
+                            <Text style={s.lbl}>Prot P (g):</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.recovery2?.p ?? '0')}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery2', 'p', v)}
+                            />
+                          </View>
+                          <View style={s.col}>
+                            <Text style={s.lbl}>Grassi L (g):</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.recovery2?.f ?? '0')}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery2', 'f', v)}
+                            />
+                          </View>
+                        </View>
+                      </View>
+                    ) : null}
 
                     {/* 4. Cruscotto Unificato: Target Giornata + Bilancio Completo (Pasti + Bici + Post-WO) */}
                     <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1.5, borderColor: '#93C5FD', borderRadius: 8, padding: 10, marginTop: 8 }}>
@@ -2550,6 +2777,32 @@ export default function AdminForm({
                               </View>
                             );
                           })}
+                        </View>
+
+                        {/* Tasto unico per modificare subito i grammi di macro nei pasti */}
+                        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
+                          <TouchableOpacity
+                            onPress={() => {
+                              if (openMealCustomDayIdx === idx) {
+                                setOpenMealCustomDayIdx(null);
+                              } else {
+                                if (!hasAnyCustomInDay) {
+                                  handlePrefillAllMeals(idx, dayAutoMealTargets);
+                                }
+                                setOpenMealCustomDayIdx(idx);
+                              }
+                            }}
+                            style={{
+                              backgroundColor: openMealCustomDayIdx === idx ? '#334155' : '#0284C7',
+                              paddingHorizontal: 12,
+                              paddingVertical: 7,
+                              borderRadius: 6,
+                            }}
+                          >
+                            <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: 'bold' }}>
+                              {openMealCustomDayIdx === idx ? '✓ Chiudi modifica macro pasti' : '✏️ Modifica Macro Pasti'}
+                            </Text>
+                          </TouchableOpacity>
                         </View>
                       </View>
 
