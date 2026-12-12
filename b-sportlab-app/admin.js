@@ -329,6 +329,71 @@ export default function AdminPanel({ onLogout }) {
               />
             </View>
 
+            {/* Riquadro Riepilogo Piani in Scadenza (Domani / Oggi / Scaduti) */}
+            {(() => {
+              const expiringItems = list
+                .filter((p) => p.attivo)
+                .map((p) => ({ p, info: getAthleteEndInfo(p) }))
+                .filter(({ info }) => info && (info.isTomorrow || info.isToday || info.isExpired))
+                .sort((a, b) => a.info.diff - b.info.diff);
+
+              if (expiringItems.length === 0) return null;
+
+              const tomorrowCount = expiringItems.filter((x) => x.info.isTomorrow).length;
+              const todayOrExpCount = expiringItems.length - tomorrowCount;
+
+              return (
+                <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1.5, borderColor: '#F59E0B', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+                  <Text style={{ fontWeight: 'bold', color: '#92400E', fontSize: 13.5, marginBottom: 4 }}>
+                    ⏰ Piani Atleta da aggiornare ({expiringItems.length})
+                    {tomorrowCount > 0 ? ` • ${tomorrowCount} in scadenza DOMANI` : ''}
+                    {todayOrExpCount > 0 ? ` • ${todayOrExpCount} oggi/scaduti` : ''}
+                  </Text>
+                  <View style={{ gap: 6, marginTop: 4 }}>
+                    {expiringItems.map(({ p, info }) => {
+                      const fullName = p.anagrafica?.nome || p.anagrafica?.cognome
+                        ? `${p.anagrafica.nome || ''} ${p.anagrafica.cognome || ''}`.trim().toUpperCase()
+                        : p.codice;
+                      const badgeBg = info.isTomorrow ? '#FEF3C7' : '#FEE2E2';
+                      const badgeCol = info.isTomorrow ? '#92400E' : '#991B1B';
+                      const badgeTxt = info.isTomorrow
+                        ? `⚠️ Scade DOMANI (${info.date})`
+                        : info.isToday
+                        ? `⚠️ Scade OGGI (${info.date})`
+                        : `🔴 Terminato il ${info.date}`;
+                      return (
+                        <TouchableOpacity
+                          key={`exp_${p.codice}`}
+                          onPress={() => openEdit(p)}
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            backgroundColor: '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: info.isTomorrow ? '#FCD34D' : '#FCA5A5',
+                            borderRadius: 7,
+                            paddingHorizontal: 10,
+                            paddingVertical: 7,
+                            gap: 8,
+                          }}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>
+                              {fullName} <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>({p.codice})</Text>
+                            </Text>
+                          </View>
+                          <View style={{ backgroundColor: badgeBg, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: badgeCol }}>{badgeTxt}</Text>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })()}
+
             {/* SELETTORE PROFILO INIZIALE PER IL NUOVO PAZIENTE */}
             {showNewModal ? (
               <View style={[s.card, { borderWidth: 2, borderColor: LIME_DARK, backgroundColor: '#F7FEE7', marginVertical: 12, padding: 14 }]}>
