@@ -1,9 +1,15 @@
 {
   "buildCommand": "npx expo export -p web",
   "outputDirectory": "dist",
+  "crons": [
+    {
+      "path": "/api/check-expiring-plans",
+      "schedule": "0 5 * * *"
+    }
+  ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]
