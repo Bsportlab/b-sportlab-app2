@@ -390,6 +390,588 @@ export const CONSIGLI_DATA = [
   }
 ];
 
+const CONSIGLI_TR = {
+  en: {
+    chimica: {
+      title: "Chemistry, Microplastics & Endocrine Disruptors",
+      subtitle: "Protect your hormonal system from invisible substances.",
+      summary: "Food quality also depends on the materials it touches during cooking and storage.",
+      points: [
+        {
+          titolo: "Damaged non-stick pans (PFAS & PTFE)",
+          testo: "Non-stick pans with scratched or peeling coatings should be replaced immediately. At high heat they release microparticles and PFAS compounds, known endocrine disruptors that can affect thyroid and hormonal function.",
+          consiglio: "Use intact pans over moderate heat, or switch to inert materials like 18/10 stainless steel, cast iron, or certified ceramic. Never use metal utensils on non-stick surfaces."
+        },
+        {
+          titolo: "PET water bottles and summer heat",
+          testo: "Single-use PET mineral water bottles are BPA-free, but heat (such as a car parked in summer sun above 60–70°C) accelerates migration of antimony, phthalates, and nanoplastics into the water.",
+          consiglio: "Never leave water bottles in direct sun or inside a hot car. For daily use and sport, prefer insulated stainless steel flasks or glass bottles."
+        },
+        {
+          titolo: "Pesticide residues: when Organic matters",
+          testo: "You don't need to buy everything organic: prioritize thin-skinned, porous produce (strawberries, apples, berries, grapes, spinach). Thick-skinned fruit (bananas, avocados, oranges) is equally safe conventionally.",
+          consiglio: "Always wash fruit and vegetables thoroughly under running water. Soaking briefly with a teaspoon of baking soda helps remove surface residues."
+        },
+        {
+          titolo: "The short-label rule",
+          testo: "The fewer ingredients on a packaged food label, the closer it is to its natural state. Be wary of long lists of emulsifiers, thickeners, flavor enhancers, and dyes.",
+          consiglio: "If a product has more than 5 ingredients or unpronounceable chemical names, it's ultra-processed: limit it in favor of fresh, whole foods."
+        }
+      ]
+    },
+    cottura: {
+      title: "Cooking Methods: Nutrients & Toxins",
+      subtitle: "Cooking well nourishes the body without creating inflammatory compounds.",
+      summary: "Heat transforms food: gentle cooking improves digestibility, while harsh charring creates toxic compounds.",
+      points: [
+        {
+          titolo: "Gentle cooking methods to favor",
+          testo: "Steaming is ideal: it preserves heat-sensitive vitamins (vitamin C and B-group), polyphenols, and minerals that would otherwise leach into boiling water. Gentle covered stewing and moderate baking (150–175°C) are also great.",
+          consiglio: "Cook vegetables al dente: keeping them slightly crisp preserves vitamins and lowers the meal's glycemic impact."
+        },
+        {
+          titolo: "Charred and burnt parts (Acrylamide & PAHs)",
+          testo: "Black or heavily charred spots on pizza, bread, roasted potatoes, and grilled meat contain acrylamide, PAHs, and heterocyclic amines—pro-inflammatory and potentially harmful compounds.",
+          consiglio: "Never eat burnt parts: trim them off carefully. Keep oven temperatures below 180°C."
+        },
+        {
+          titolo: "Proper use of Extra Virgin Olive Oil",
+          testo: "EVOO is rich in heat-stable polyphenols and antioxidants, but it should never reach its smoke point (when it smokes in the pan, it forms irritating acrolein).",
+          consiglio: "Use a light film of EVOO for quick cooking, and add most of your olive oil raw on the finished plate to preserve its healthy fats and vitamin E."
+        }
+      ]
+    },
+    conservazione: {
+      title: "Food Storage & Meal Prep Safety",
+      subtitle: "Ready, healthy, and safe meals: how to organize fridge and freezer.",
+      summary: "Efficient meal prep saves time, but requires strict hygiene against bacteria.",
+      points: [
+        {
+          titolo: "The 2-hour cooling rule",
+          testo: "Leaving cooked rice, pasta, or meat at room temperature for hours allows rapid bacterial growth in the 15°C–55°C danger zone.",
+          consiglio: "Divide cooked food into shallow glass containers to cool faster and refrigerate within 60–90 minutes."
+        },
+        {
+          titolo: "Cooked rice safety (Bacillus cereus)",
+          testo: "Cooked rice and grains left too long at room temperature can grow Bacillus cereus spores, producing heat-resistant toxins that reheating will not destroy.",
+          consiglio: "Store cooked rice and pasta in airtight fridge containers and consume within 48–72 hours."
+        },
+        {
+          titolo: "Safe thawing",
+          testo: "Never thaw meat, fish, or cooked meals on the counter at room temperature: the outside warms up and grows bacteria while the core stays frozen.",
+          consiglio: "Always thaw overnight in the refrigerator, or use the microwave Defrost setting right before cooking."
+        }
+      ]
+    },
+    stagionalita: {
+      title: "Seasonality, Rotation & Dietary Variety",
+      subtitle: "Feed your gut microbiota and maximize micronutrient intake.",
+      summary: "Eating the same 4 foods every day impoverishes gut flora. Health thrives on variety.",
+      points: [
+        {
+          titolo: "Why eating in season is a nutritional upgrade",
+          testo: "Sun-ripened seasonal produce synthesizes up to twice as many polyphenols, flavonoids, and vitamins as forced greenhouse produce, with better taste and fewer treatments.",
+          consiglio: "Follow nature's calendar: citrus, crucifers, and radicchio in winter; tomatoes, peaches, and zucchini in summer."
+        },
+        {
+          titolo: "Rotating sources for gut microbiota",
+          testo: "Eating only rice and chicken daily reduces gut bacterial biodiversity. Different grains (barley, spelt, quinoa, oats, buckwheat) feed different beneficial strains.",
+          consiglio: "Rotate protein sources weekly across oily fish (Omega-3), lean meats, eggs, legumes, and low-fat dairy."
+        },
+        {
+          titolo: "The 5-color rule on your plate",
+          testo: "Each natural plant color provides distinct antioxidants: Red (lycopene), Orange (beta-carotene), Green (folate, lutein), Blue/Purple (anthocyanins), White (quercetin, allicin).",
+          consiglio: "Aim for at least 3–4 different plant colors each day to cover your full protective micronutrient spectrum."
+        }
+      ]
+    },
+    idratazione: {
+      title: "Strategic Hydration in Sport & Daily Life",
+      subtitle: "Water is your first and most powerful performance supplement.",
+      summary: "Muscle is over 70% water: dehydration drops strength, slows recovery, and increases fatigue.",
+      points: [
+        {
+          titolo: "The biological cost of dehydration",
+          testo: "Losing just 2% of body weight in fluids (~1.4 kg for a 70 kg person) cuts strength and endurance by 10–15%, raises heart rate, and increases cramp and injury risk.",
+          consiglio: "Don't wait until you feel thirsty: thirst means you are already mildly dehydrated."
+        },
+        {
+          titolo: "How much water do you really need?",
+          testo: "The generic '2 liters for everyone' rule is outdated. Baseline need is ~30–35 ml per kg of body weight (e.g., 70 kg = 2.1–2.4 L), plus 500–1000 ml per hour of intense training.",
+          consiglio: "Sip steadily throughout the day rather than chugging half a liter at once."
+        },
+        {
+          titolo: "Morning hydration & urine color check",
+          testo: "Overnight breathing and sweating deplete fluids. Drinking 1–2 glasses of water upon waking restores blood volume and wakes up digestion.",
+          consiglio: "Check urine color: aim for pale straw yellow. If dark yellow or amber, drink two glasses of water right away."
+        }
+      ]
+    },
+    alcool: {
+      title: "Alcohol, Muscle Recovery & Metabolism",
+      subtitle: "Understand ethanol's impact to balance social life smartly.",
+      summary: "Your body treats alcohol as a priority toxin: while clearing it, fat burning pauses.",
+      points: [
+        {
+          titolo: "Empty calories & paused fat oxidation",
+          testo: "Alcohol provides 7 kcal/g with zero nutrients. Because it cannot be stored, the liver prioritizes metabolizing it, temporarily halting fat oxidation.",
+          consiglio: "Avoid alcohol within 24 hours of heavy workouts or races—especially right post-workout."
+        },
+        {
+          titolo: "Impaired protein synthesis & deep sleep",
+          testo: "Alcohol reduces mTOR muscle protein synthesis by up to 25–30% and fragments slow-wave deep sleep, blunting nighttime GH release.",
+          consiglio: "If you drink in the evening, stop at least 2 hours before bedtime to protect sleep quality."
+        },
+        {
+          titolo: "The 1:1 rule & full stomach",
+          testo: "Alcohol is a diuretic that dehydrates muscle cells. Drinking on an empty stomach causes a rapid blood alcohol spike.",
+          consiglio: "Drink 1 full glass of water for every alcoholic drink, and only with a balanced meal containing fiber and protein."
+        }
+      ]
+    },
+    sale_iodato: {
+      title: "Salt, Sodium, Sport & Iodized Salt",
+      subtitle: "Salt is not the enemy: smart use protects thyroid and performance.",
+      summary: "Cutting out salt worsens water retention and fatigue. WHO guideline: modest salt, always iodized.",
+      points: [
+        {
+          titolo: "Why IODIZED SALT matters for thyroid health",
+          testo: "Iodine is essential for thyroid hormones T3 and T4, which regulate basal metabolism. Adult daily need is ~150 µg, and unfortified sea salt or pink Himalayan salt lacks sufficient iodine.",
+          consiglio: "Follow the WHO rule: 'Little salt, strictly IODIZED' to protect thyroid function and energy expenditure."
+        },
+        {
+          titolo: "Sodium is not an athlete's enemy",
+          testo: "Eliminating salt triggers aldosterone, worsening water retention and causing low blood pressure, weakness, and cramps.",
+          consiglio: "Season meals normally with iodized salt. Avoid hidden sodium in ultra-processed snacks, not a pinch on home-cooked food."
+        }
+      ]
+    },
+    caffeina: {
+      title: "Coffee & Caffeine: Why Max 3 per Day",
+      subtitle: "Use caffeine's focus without burning out receptors or sleep.",
+      summary: "Up to 3 coffees a day is optimal and beneficial. Beyond 3, cortisol and sleep suffer.",
+      points: [
+        {
+          titolo: "Why 3 coffees/day is the EFSA sweet spot",
+          testo: "EFSA sets the safe limit at 300–400 mg/day (~3 espressos). Beyond that, tolerance builds, resting cortisol rises, and non-heme iron absorption drops.",
+          consiglio: "Stick to 2–3 well-spaced coffees daily for polyphenols and mental clarity without side effects."
+        },
+        {
+          titolo: "Timing: the 90-minute rule & afternoon curfew",
+          testo: "Cortisol peaks right after waking, and caffeine has a 5–7 hour half-life.",
+          consiglio: "Wait 60–90 minutes after waking for your first coffee, and set a curfew around 2:00–2:30 PM to protect deep sleep."
+        }
+      ]
+    },
+    fame_emotiva: {
+      title: "Physical Hunger vs Emotional Hunger",
+      subtitle: "Learn to read your body's true signals without guilt.",
+      summary: "Physical hunger comes from the stomach; emotional hunger comes from boredom, stress, or dopamine.",
+      points: [
+        {
+          titolo: "How to tell them apart in 5 seconds",
+          testo: "Physical hunger builds gradually and accepts any wholesome food. Emotional hunger hits suddenly, craves specific hyper-palatable snacks, and often leaves guilt.",
+          consiglio: "Ask yourself: 'Would I eat an apple or a plate of vegetables right now?' If not, it's stress or dopamine-seeking, not true hunger."
+        },
+        {
+          titolo: "The glass-of-water & 10-minute reset",
+          testo: "Dopamine craving peaks typically last only 8–12 minutes before fading if interrupted.",
+          consiglio: "Drink a tall glass of cold water, step away from the kitchen, and take a 10-minute walk or call a friend."
+        }
+      ]
+    },
+    digestione: {
+      title: "Digestion, Chewing & Bloating",
+      subtitle: "Digestion starts in the mouth: simple habits to reduce bloating.",
+      summary: "Swallowing food in a rush strains the stomach and causes painful gut fermentation.",
+      points: [
+        {
+          titolo: "Chewing & salivary amylase",
+          testo: "Your stomach has no teeth. Unchewed food ferments in the colon and causes gas, whereas saliva begins breaking down starches right in the mouth.",
+          consiglio: "Chew each bite 15–20 times—pasta and rice become much lighter and more satiating."
+        },
+        {
+          titolo: "Calm eating activates rest-and-digest",
+          testo: "Eating while standing, stressed, or scrolling emails activates fight-or-flight mode, diverting blood away from digestion.",
+          consiglio: "Sit down, take three slow breaths, and eat away from screens."
+        },
+        {
+          titolo: "Practical tips for legumes",
+          testo: "Legumes contain fermentable oligosaccharides that can cause bloating if you aren't used to them.",
+          consiglio: "Start with split red lentils, rinse canned legumes thoroughly, and cook with bay leaf or fennel seeds."
+        }
+      ]
+    },
+    sonno: {
+      title: "Sleep & Muscle Recovery Hormones",
+      subtitle: "Quality sleep is an integral part of your training and nutrition.",
+      summary: "Poor sleep increases hunger and impairs fat loss: sleep is a biological pillar.",
+      points: [
+        {
+          titolo: "Sleep's impact on Ghrelin & Leptin",
+          testo: "Sleeping under 7 hours raises ghrelin (hunger hormone) by ~25% and lowers leptin (satiety), driving sugar cravings the next day.",
+          consiglio: "Aim for 7–8 hours of quality sleep to control appetite and preserve lean mass."
+        },
+        {
+          titolo: "Nighttime Growth Hormone (GH) peak",
+          testo: "Over 70% of daily GH is secreted during deep NREM sleep, repairing muscle micro-tears and supporting fat metabolism.",
+          consiglio: "Keep a consistent bedtime and turn off bright screens 45 minutes before bed."
+        }
+      ]
+    },
+    spezie: {
+      title: "Spices, Herbs & Daily Antioxidants",
+      subtitle: "Small additions that turn everyday meals into metabolic support.",
+      summary: "Herbs and spices have the highest polyphenol density on earth: use them generously.",
+      points: [
+        {
+          titolo: "Cinnamon & insulin sensitivity",
+          testo: "Cinnamon polyphenols support glucose uptake into muscle cells and help moderate post-meal blood sugar spikes.",
+          consiglio: "Add half a teaspoon of cinnamon to oatmeal, Greek yogurt, or baked apples."
+        },
+        {
+          titolo: "Turmeric + black pepper synergy",
+          testo: "Curcumin is a potent natural anti-inflammatory, and piperine in black pepper boosts its absorption up to 20x.",
+          consiglio: "Always pair turmeric with a pinch of black pepper and healthy fat (EVOO)."
+        },
+        {
+          titolo: "Rosemary & sage on cooked meats",
+          testo: "Antioxidants in rosemary and sage neutralize free radicals formed during high-heat protein cooking.",
+          consiglio: "Marinate meat or fish with Mediterranean herbs before cooking."
+        }
+      ]
+    },
+    diario_libero: {
+      title: "How to Use the Free Diary & Flexibility",
+      subtitle: "Nutritional awareness and freedom without scale anxiety.",
+      summary: "The Free Diary is a compass for eating out, travel, or custom meals: aim for daily target consistency, not gram-by-gram perfection.",
+      points: [
+        {
+          titolo: "Golden Rule: Overall Consistency, Not Obsession",
+          testo: "The Free Diary isn't meant to be rigid: aim to land close to your daily Protein, Carbs, and Fat targets by the end of the day.",
+          consiglio: "Follow the dark target bar at the top—it updates live as you log meals."
+        },
+        {
+          titolo: "Top Priority: Daily Protein Target",
+          testo: "On flexible days, hitting your prescribed protein target comes first to protect lean mass and satiety.",
+          consiglio: "Build each meal around a lean protein source first, then adjust carbs and fats around your activity."
+        },
+        {
+          titolo: "Eating Out & Restaurants",
+          testo: "When dining out, don't skip tracking out of fear of inaccuracy—use simple visual estimates calmly.",
+          consiglio: "Quick visual guides: 1 restaurant pasta plate ≈ 90–100g dry; 1 palm-sized meat/fish fillet ≈ 150g; 1 tbsp EVOO ≈ 9–10g."
+        },
+        {
+          titolo: "Cooked vs Raw Weight",
+          testo: "When batch-cooking for family or meal prep, switch to 'Cooked Weight' in the diary so cooking yield ratios are applied automatically.",
+          consiglio: "Pasta and rice roughly more than double in weight (~2.2–2.4x), while meat and fish lose 15–20% water weight."
+        },
+        {
+          titolo: "Generous Veggies & No 'Punishment Fasts'",
+          testo: "If lunch was heavier than planned, never skip dinner to compensate: fasting spikes cortisol and rebounds hunger.",
+          consiglio: "Have plenty of raw or steamed vegetables (tracking added oil) and a light, digestible protein + veggie dinner."
+        }
+      ]
+    }
+  },
+  fr: {
+    chimica: {
+      title: "Chimie, Microplastiques et Perturbateurs Endocriniens",
+      subtitle: "Protégez votre système hormonal des substances invisibles.",
+      summary: "La qualité des aliments dépend aussi des matériaux avec lesquels ils sont cuits et conservés.",
+      points: [
+        {
+          titolo: "Poêles antiadhésives abîmées (PFAS et PTFE)",
+          testo: "Les poêles rayées ou écaillées doivent être remplacées : à haute température, elles libèrent des microparticules et des PFAS pouvant perturber la thyroïde et les hormones.",
+          consiglio: "Utilisez des poêles intactes à feu modéré, ou passez à l'inox 18/10, la fonte ou la céramique certifiée. Jamais d'ustensiles métalliques sur l'antiadhésif."
+        },
+        {
+          titolo: "Bouteilles d’eau en PET et chaleur estivale",
+          testo: "Les bouteilles en PET sont sans BPA, mais la chaleur (voiture au soleil > 60–70°C) accélère la migration d'antimoine, phtalates et nanoplastiques dans l'eau.",
+          consiglio: "Ne laissez jamais d'eau au soleil ou en voiture. Privilégiez les gourdes isothermes en inox ou les bouteilles en verre."
+        },
+        {
+          titolo: "Résidus de pesticides : quand le Bio compte",
+          testo: "Inutile de tout acheter bio : privilégiez les fruits et légumes à peau fine (fraises, pommes, baies, raisin, épinards). Les fruits à peau épaisse (bananes, avocats, oranges) sont sûrs en conventionnel.",
+          consiglio: "Lavez toujours les végétaux à l'eau courante ; un trempage rapide avec une cuillère à café de bicarbonate aide à éliminer les résidus."
+        },
+        {
+          titolo: "La règle de l’étiquette courte",
+          testo: "Moins il y a d'ingrédients, plus l'aliment est naturel. Méfiez-vous des longues listes d'émulsifiants, épaississants et colorants.",
+          consiglio: "Au-delà de 5 ingrédients ou de noms chimiques complexes, c'est un produit ultra-transformé : limitez-le au profit d'aliments frais."
+        }
+      ]
+    },
+    cottura: {
+      title: "Méthodes de Cuisson : Nutriments & Toxines",
+      subtitle: "Bien cuisiner nourrit le corps sans créer de composés inflammatoires.",
+      summary: "La chaleur transforme les aliments : une cuisson douce facilite la digestion, une cuisson agressive crée des toxines.",
+      points: [
+        {
+          titolo: "Les cuissons douces à privilégier",
+          testo: "La cuisson vapeur préserve les vitamines thermosensibles (C et B), polyphénols et minéraux. L'étouffée à feu doux et le four modéré (150–175°C) sont aussi excellents.",
+          consiglio: "Cuisez les légumes al dente pour préserver les vitamines et modérer l'impact glycémique."
+        },
+        {
+          titolo: "Parties noircies et brûlées (Acrylamide & HAP)",
+          testo: "Les zones brûlées sur pizza, pain, pommes de terre ou grillades contiennent de l'acrylamide et des HAP pro-inflammatoires.",
+          consiglio: "Ne mangez jamais les parties brûlées et gardez le four sous 180°C."
+        },
+        {
+          titolo: "Bien utiliser l’Huile d’Olive Vierge Extra",
+          testo: "L'huile d'olive résiste bien à la chaleur modérée, mais ne doit jamais fumer (formation d'acroléine irritante).",
+          consiglio: "Utilisez un léger filet pour la cuisson rapide et ajoutez l'essentiel à cru dans l'assiette pour préserver vitamine E et polyphénols."
+        }
+      ]
+    },
+    conservazione: {
+      title: "Conservation & Sécurité du Meal Prep",
+      subtitle: "Repas prêts, sains et sûrs : organiser frigo et congélateur.",
+      summary: "Le meal prep fait gagner du temps, mais exige une hygiène stricte contre les bactéries.",
+      points: [
+        {
+          titolo: "La règle des 2 heures au refroidissement",
+          testo: "Laisser riz, pâtes ou viande cuite à température ambiante favorise la prolifération bactérienne entre 15°C et 55°C.",
+          consiglio: "Répartissez les plats dans des boîtes en verre peu profondes et réfrigérez sous 60–90 minutes."
+        },
+        {
+          titolo: "Le piège du riz cuit (Bacillus cereus)",
+          testo: "Les céréales cuites laissées à température ambiante peuvent développer des toxines résistantes au réchauffage.",
+          consiglio: "Conservez riz et pâtes cuits au frigo en boîte hermétique et consommez sous 48–72 heures."
+        },
+        {
+          titolo: "Décongélation sûre",
+          testo: "Ne décongelez jamais viandes ou poissons sur le plan de travail à température ambiante.",
+          consiglio: "Décongelez toujours la veille au réfrigérateur, ou utilisez la fonction Defrost du micro-ondes juste avant cuisson."
+        }
+      ]
+    },
+    stagionalita: {
+      title: "Saisonnalité, Rotation & Variété Alimentaire",
+      subtitle: "Nourrissez votre microbiote et optimisez vos micronutriments.",
+      summary: "Manger toujours les 4 mêmes aliments appauvrit la flore intestinale. La santé naît de la variété.",
+      points: [
+        {
+          titolo: "Pourquoi manger de saison est un plus nutritionnel",
+          testo: "Un légume mûri naturellement au soleil synthétise jusqu'à deux fois plus de polyphénols et vitamines qu'en serre forcée.",
+          consiglio: "Suivez les saisons : agrumes et choux en hiver ; tomates, pêches et courgettes en été."
+        },
+        {
+          titolo: "Rotation des sources pour le microbiote",
+          testo: "Varier les céréales (orge, épeautre, quinoa, avoine, sarrasin) nourrit différentes souches bactériennes bénéfiques.",
+          consiglio: "Alternez chaque semaine poissons gras (Oméga-3), viandes maigres, œufs, légumineuses et laitages maigres."
+        },
+        {
+          titolo: "La règle des 5 couleurs dans l’assiette",
+          testo: "Chaque couleur végétale apporte des antioxydants spécifiques (lycopène, bêta-carotène, folates, anthocyanes, quercétine).",
+          consiglio: "Visez au moins 3 à 4 couleurs végétales différentes par jour."
+        }
+      ]
+    },
+    idratazione: {
+      title: "Hydratation Stratégique : Sport & Quotidien",
+      subtitle: "L'eau est le premier et le plus puissant des compléments.",
+      summary: "Le muscle contient plus de 70% d'eau : manquer d'eau réduit la force et ralentit la récupération.",
+      points: [
+        {
+          titolo: "Le coût biologique de la déshydratation",
+          testo: "Une perte de seulement 2% du poids en eau (~1,4 kg pour 70 kg) réduit force et endurance de 10–15% et augmente le risque de crampes.",
+          consiglio: "N'attendez pas d'avoir soif : la soif signale déjà un début de déshydratation."
+        },
+        {
+          titolo: "Combien d’eau boire vraiment ?",
+          testo: "Comptez environ 30–35 ml/kg au repos (2,1–2,4 L pour 70 kg), plus 500–1000 ml par heure d'entraînement intense.",
+          consiglio: "Buvez par petites gorgées régulières tout au long de la journée."
+        },
+        {
+          titolo: "Réveil & test visuel des urines",
+          testo: "1 à 2 verres d'eau au réveil restaurent le volume sanguin après la nuit.",
+          consiglio: "Vérifiez la couleur des urines : jaune paille clair = bien hydraté ; jaune foncé = buvez 2 verres d'eau."
+        }
+      ]
+    },
+    alcool: {
+      title: "Alcool, Récupération Musculaire & Métabolisme",
+      subtitle: "Comprendre l'impact de l'éthanol pour gérer la vie sociale.",
+      summary: "L'organisme traite l'alcool comme une toxine prioritaire : tant qu'il l'élimine, la combustion des graisses s'arrête.",
+      points: [
+        {
+          titolo: "Calories vides et arrêt de l’oxydation des graisses",
+          testo: "L'alcool apporte 7 kcal/g sans nutriments et bloque temporairement l'oxydation des lipides.",
+          consiglio: "Évitez l'alcool dans les 24h autour des séances intenses ou compétitions."
+        },
+        {
+          titolo: "Synthèse protéique et sommeil profond perturbés",
+          testo: "L'alcool réduit la synthèse protéique (mTOR) jusqu'à 25–30% et fragmente le sommeil profond.",
+          consiglio: "Si vous buvez le soir, arrêtez au moins 2 heures avant le coucher."
+        },
+        {
+          titolo: "La règle du 1:1 et l’estomac plein",
+          testo: "Diurétique, l'alcool déshydrate les muscles et passe vite dans le sang à jeun.",
+          consiglio: "1 grand verre d'eau pour chaque verre d'alcool, uniquement au cours d'un repas complet."
+        }
+      ]
+    },
+    sale_iodato: {
+      title: "Sel, Sodium, Sport & Importance du Sel Iodé",
+      subtitle: "Le sel n'est pas l'ennemi : bien dosé, il protège thyroïde et performance.",
+      summary: "Supprimer le sel aggrave la rétention d'eau. Recommandation OMS : peu de sel, mais toujours iodé.",
+      points: [
+        {
+          titolo: "L’importance du SEL IODÉ pour la thyroïde",
+          testo: "L'iode est indispensable aux hormones thyroïdiennes T3/T4. Le sel gris ou rose de l'Himalaya n'en contient pas assez.",
+          consiglio: "Suivez la règle OMS : 'Peu de sel, mais strictement IODÉ'."
+        },
+        {
+          titolo: "Le sodium n’est pas l’ennemi du sportif",
+          testo: "Supprimer le sel active l'aldostérone, aggravant la rétention d'eau et le risque de crampes.",
+          consiglio: "Salez normalement vos plats maison avec du sel iodé et évitez plutôt le sodium caché des produits industriels."
+        }
+      ]
+    },
+    caffeina: {
+      title: "Café & Caféine : Pourquoi Max 3 par Jour",
+      subtitle: "Profiter de l'éveil sans épuiser les récepteurs ni le sommeil.",
+      summary: "Jusqu'à 3 cafés/jour est optimal. Au-delà, cortisol et sommeil en pâtissent.",
+      points: [
+        {
+          titolo: "Pourquoi 3 cafés/jour est la limite idéale (EFSA)",
+          testo: "L'EFSA fixe le seuil sûr à 300–400 mg/jour (~3 expressos). Au-delà : tolérance, hausse du cortisol et moindre absorption du fer.",
+          consiglio: "Restez à 2–3 cafés bien répartis dans la journée."
+        },
+        {
+          titolo: "Timing : règle des 90 minutes & couvre-feu",
+          testo: "Le cortisol est au pic au réveil et la caféine agit 5–7 heures.",
+          consiglio: "Attendez 60–90 min après le réveil pour le 1er café et évitez-en après 14h–14h30."
+        }
+      ]
+    },
+    fame_emotiva: {
+      title: "Faim Physiologique vs Faim Émotionnelle",
+      subtitle: "Apprendre à reconnaître les vrais signaux du corps sans culpabilité.",
+      summary: "La faim biologique vient de l'estomac ; la faim nerveuse vient de l'ennui ou du stress.",
+      points: [
+        {
+          titolo: "Comment les distinguer en 5 secondes",
+          testo: "La vraie faim monte progressivement et accepte tout aliment sain. La faim émotionnelle est soudaine et réclame du sucré/salé précis.",
+          consiglio: "Demandez-vous : 'Mangerais-je une pomme ou des légumes maintenant ?' Si non, ce n'est pas de la vraie faim."
+        },
+        {
+          titolo: "La technique du verre d’eau et des 10 minutes",
+          testo: "Une envie dopaminergique dure en moyenne 8 à 12 minutes avant de retomber.",
+          consiglio: "Buvez un grand verre d'eau fraîche, sortez de la cuisine et marchez 10 minutes."
+        }
+      ]
+    },
+    digestione: {
+      title: "Digestion, Mastication & Ballonnements",
+      subtitle: "La digestion commence dans la bouche : gestes simples anti-gonflement.",
+      summary: "Avaler trop vite fatigue l'estomac et provoque des fermentations intestinales.",
+      points: [
+        {
+          titolo: "Rôle clé de la mastication et de la salive",
+          testo: "L'estomac n'a pas de dents : bien mâcher active l'amylase salivaire et allège la digestion des féculents.",
+          consiglio: "Mâchez chaque bouchée 15 à 20 fois."
+        },
+        {
+          titolo: "Manger au calme active le parasympathique",
+          testo: "Manger debout ou devant les écrans bloque la sécrétion d'enzymes digestives.",
+          consiglio: "Asseyez-vous, respirez profondément 3 fois et mangez sans écrans."
+        },
+        {
+          titolo: "Conseils pratiques pour les légumineuses",
+          testo: "Les fibres fermentescibles peuvent causer des gaz si le microbiote n'est pas habitué.",
+          consiglio: "Commencez par des lentilles corail, rincez bien les conserves et cuisez avec laurier ou graines de fenouil."
+        }
+      ]
+    },
+    sonno: {
+      title: "Sommeil & Hormones de Récupération",
+      subtitle: "Bien dormir fait partie intégrante de votre entraînement.",
+      summary: "Manquer de sommeil augmente la faim et freine la perte de masse grasse.",
+      points: [
+        {
+          titolo: "Impact du sommeil sur Ghréline & Leptine",
+          testo: "Dormir moins de 7h augmente la ghréline (+25%, faim) et réduit la leptine (satiété), créant des envies de sucre.",
+          consiglio: "Visez 7–8h de sommeil régulier pour contrôler l'appétit et préserver le muscle."
+        },
+        {
+          titolo: "Le pic nocturne de l’hormone GH",
+          testo: "Plus de 70% de l'hormone de croissance (GH) est sécrétée en sommeil profond NREM.",
+          consiglio: "Couchez-vous à heure fixe et coupez les écrans 45 min avant de dormir."
+        }
+      ]
+    },
+    spezie: {
+      title: "Épices, Herbes Aromatiques & Antioxydants",
+      subtitle: "De petits ajouts qui transforment un plat en soutien métabolique.",
+      summary: "Herbes et épices ont la plus forte densité en polyphénols au monde.",
+      points: [
+        {
+          titolo: "Cannelle et sensibilité à l’insuline",
+          testo: "La cannelle aide à capter le glucose musculaire et modère la glycémie post-repas.",
+          consiglio: "Ajoutez ½ cuillère à café de cannelle dans le porridge, yaourt grec ou pomme cuite."
+        },
+        {
+          titolo: "Curcuma + poivre noir : synergie anti-inflammatoire",
+          testo: "La pipérine du poivre noir multiplie jusqu'à 20x l'absorption de la curcumine.",
+          consiglio: "Associez toujours curcuma, pincée de poivre noir et un peu d'huile d'olive."
+        },
+        {
+          titolo: "Romarin & sauge sur les viandes",
+          testo: "Leurs antioxydants neutralisent les radicaux libres générés à haute température.",
+          consiglio: "Faites mariner viandes et poissons avec herbes méditerranéennes avant cuisson."
+        }
+      ]
+    },
+    diario_libero: {
+      title: "Gérer le Journal Libre & la Flexibilité",
+      subtitle: "Conscience et liberté nutritionnelle sans anxiété.",
+      summary: "Le Journal Libre est une boussole pour les repas à l'extérieur : visez la cohérence sur la journée, pas la perfection au gramme.",
+      points: [
+        {
+          titolo: "Règle d’Or : Cohérence Globale, Pas Perfectionnisme",
+          testo: "L'objectif clinique est de vous rapprocher de vos cibles Protéines, Glucides et Lipides en fin de journée.",
+          consiglio: "Suivez la barre sombre en haut du journal : elle se met à jour en temps réel."
+        },
+        {
+          titolo: "Priorité Absolue aux Protéines",
+          testo: "Les jours libres, atteindre votre quota protéique reste la priorité n°1 pour protéger la masse maigre.",
+          consiglio: "Construisez chaque repas autour d'une source protéique, puis ajustez glucides et lipides."
+        },
+        {
+          titolo: "Repas à l’Extérieur & Restaurants",
+          testo: "Au restaurant, ne renoncez pas au suivi : utilisez des estimations visuelles simples.",
+          consiglio: "Repères : 1 assiette de pâtes ≈ 90–100g cru ; 1 filet viande/poisson (paume) ≈ 150g ; 1 c. à soupe d'huile ≈ 9–10g."
+        },
+        {
+          titolo: "Poids Cuit vs Cru",
+          testo: "En meal prep, activez l'option 'Poids Cuit' dans le journal pour appliquer automatiquement les rendements de cuisson.",
+          consiglio: "Pâtes et riz doublent de poids (~2,2–2,4x) ; viandes et poissons perdent 15–20% d'eau."
+        },
+        {
+          titolo: "Légumes Généreux & Zéro 'Jeûne Punitif'",
+          testo: "Après un repas plus riche, ne sautez jamais le dîner : cela dérègle glycémie et cortisol.",
+          consiglio: "Misez sur les légumes (en notant l'huile) et gardez un dîner léger à base de protéines et légumes."
+        }
+      ]
+    }
+  }
+};
+
+function localizeTipItem(item, lang) {
+  if (!lang || lang === 'it') return item;
+  const tr = CONSIGLI_TR[lang]?.[item.id];
+  if (!tr) return item;
+  return {
+    ...item,
+    title: tr.title || item.title,
+    subtitle: tr.subtitle || item.subtitle,
+    summary: tr.summary || item.summary,
+    points: tr.points || item.points,
+  };
+}
+
 export function TipsTab({ lang = "it" }) {
   const [activeCat, setActiveCat] = useState("all");
   const [search, setSearch] = useState("");
@@ -400,17 +982,19 @@ export function TipsTab({ lang = "it" }) {
   };
 
   const filteredData = useMemo(() => {
-    return CONSIGLI_DATA.filter((item) => {
-      const matchCat = activeCat === "all" || item.category === activeCat;
-      const q = search.trim().toLowerCase();
-      const matchSearch =
-        !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.subtitle.toLowerCase().includes(q) ||
-        item.points.some((p) => p.titolo.toLowerCase().includes(q) || p.testo.toLowerCase().includes(q));
-      return matchCat && matchSearch;
-    });
-  }, [activeCat, search]);
+    return CONSIGLI_DATA
+      .map((item) => localizeTipItem(item, lang))
+      .filter((item) => {
+        const matchCat = activeCat === "all" || item.category === activeCat;
+        const q = search.trim().toLowerCase();
+        const matchSearch =
+          !q ||
+          item.title.toLowerCase().includes(q) ||
+          item.subtitle.toLowerCase().includes(q) ||
+          item.points.some((p) => p.titolo.toLowerCase().includes(q) || p.testo.toLowerCase().includes(q));
+        return matchCat && matchSearch;
+      });
+  }, [activeCat, search, lang]);
 
   return (
     <View style={{ marginBottom: 30 }}>
