@@ -1632,3 +1632,71 @@ export function trRecipeText(recipe, lang = 'it') {
     steps: steps.replace(/\s+/g, ' ').trim(),
   };
 }
+
+export function macroLetters(lang = 'it') {
+  if (lang === 'en') return { p: 'P', c: 'C', f: 'F' };
+  if (lang === 'fr') return { p: 'P', c: 'G', f: 'L' };
+  return { p: 'P', c: 'C', f: 'G' };
+}
+
+const DAY_WORDS_TR = {
+  en: [
+    [/\bLuned[iì]\b/gi, 'Monday'],
+    [/\bMarted[iì]\b/gi, 'Tuesday'],
+    [/\bMercoled[iì]\b/gi, 'Wednesday'],
+    [/\bGioved[iì]\b/gi, 'Thursday'],
+    [/\bVenerd[iì]\b/gi, 'Friday'],
+    [/\bSabato\b/gi, 'Saturday'],
+    [/\bDomenica\b/gi, 'Sunday'],
+    [/\bLun\b/gi, 'Mon'],
+    [/\bMar\b/gi, 'Tue'],
+    [/\bMer\b/gi, 'Wed'],
+    [/\bGio\b/gi, 'Thu'],
+    [/\bVen\b/gi, 'Fri'],
+    [/\bSab\b/gi, 'Sat'],
+    [/\bDom\b/gi, 'Sun'],
+    [/\bGen\b/gi, 'Jan'],
+    [/\bMag\b/gi, 'May'],
+    [/\bGiu\b/gi, 'Jun'],
+    [/\bLug\b/gi, 'Jul'],
+    [/\bAgo\b/gi, 'Aug'],
+    [/\bSet\b/gi, 'Sep'],
+    [/\bOtt\b/gi, 'Oct'],
+    [/\bDic\b/gi, 'Dec'],
+    [/\bGiorno di Riposo\b/gi, 'Rest Day'],
+    [/\bRiposo\b/gi, 'Rest'],
+    [/\bAllenamento\b/gi, 'Workout'],
+  ],
+  fr: [
+    [/\bLuned[iì]\b/gi, 'Lundi'],
+    [/\bMarted[iì]\b/gi, 'Mardi'],
+    [/\bMercoled[iì]\b/gi, 'Mercredi'],
+    [/\bGioved[iì]\b/gi, 'Jeudi'],
+    [/\bVenerd[iì]\b/gi, 'Vendredi'],
+    [/\bSabato\b/gi, 'Samedi'],
+    [/\bDomenica\b/gi, 'Dimanche'],
+    [/\bGio\b/gi, 'Jeu'],
+    [/\bDom\b/gi, 'Dim'],
+    [/\bGen\b/gi, 'Janv'],
+    [/\bFeb\b/gi, 'Fév'],
+    [/\bMag\b/gi, 'Mai'],
+    [/\bGiu\b/gi, 'Juin'],
+    [/\bLug\b/gi, 'Juil'],
+    [/\bAgo\b/gi, 'Août'],
+    [/\bSet\b/gi, 'Sept'],
+    [/\bDic\b/gi, 'Déc'],
+    [/\bGiorno di Riposo\b/gi, 'Jour de Repos'],
+    [/\bRiposo\b/gi, 'Repos'],
+    [/\bAllenamento\b/gi, 'Entraînement'],
+  ],
+};
+
+export function trDayLabel(label, lang = 'it') {
+  const s = String(label || '');
+  if (!s || lang === 'it' || !DAY_WORDS_TR[lang]) return s;
+  let out = s;
+  for (const [rx, rep] of DAY_WORDS_TR[lang]) {
+    out = out.replace(rx, rep);
+  }
+  return out;
+}
