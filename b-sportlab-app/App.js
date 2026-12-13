@@ -29,7 +29,7 @@ import SchermataCodicePaziente from './SchermataCodicePaziente';
 import { RecipeCard, WeightTab, PrefsTab, FavsTab, ShopTab, SupplementsPanel, PeriWorkoutCard, ProfileTab, ComponiPiattoView, DiarioLiberoView, TipsTab } from './paziente_tabs';
 import { TourGuidatoModal, getTourStorageKey } from './tour_guidato';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LANGS, UI } from './lingue';
+import { LANGS, UI, trDayLabel, macroLetters } from './lingue';
 import { ErrorBoundary } from './ErrorBoundary';
 
 const WHATSAPP_PHONE = '393519246513';
@@ -1091,6 +1091,32 @@ const allTargetDays = useMemo(() => {
             </TouchableOpacity>
           </View>
         </View>
+        <View style={s.nav}>
+          {[
+            ['calc', t.tabPlan || '🥗 Il Tuo Piano'],
+            ['shop', t.tabShop || '📅 Menù Settimana'],
+            ['tips', t.tabTips || '💡 Consigli'],
+            ['profile', t.tabProfile || '👤 Profilo'],
+          ].map(([k, l]) => {
+            const isAct = k === 'calc';
+            return (
+              <TouchableOpacity
+                key={k}
+                style={[s.nBtn, isAct && s.nAct]}
+                onPress={() => {
+                  setTab(k);
+                  if (k !== 'calc') {
+                    setQuizDone(true);
+                  }
+                }}
+              >
+                <Text style={[s.nTxt, isAct && s.nTxtAct, { fontSize: 11, textAlign: 'center' }]} numberOfLines={2}>
+                  {l}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
         <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 100 }]}>
           <View style={s.wBox}>
             <Text style={s.wTit}>
@@ -1201,7 +1227,7 @@ const allTargetDays = useMemo(() => {
                       onPress={() => setAthleteDayId(g.id)}
                     >
                       <Text style={[s.cTxt, active && s.cTxtAct, { fontWeight: 'bold' }]}>
-                        📅 {g.data} • {g.nome}
+                        📅 {g.data} • {trDayLabel(g.nome, lang)}
                         {normPaz?.allow_self_kj_atleta
                           ? ` (${customAthleteKjMap[g.id || g.data] !== undefined && customAthleteKjMap[g.id || g.data] !== '' ? customAthleteKjMap[g.id || g.data] : (g.kj || 0)} kJ)`
                           : ''}
@@ -1216,7 +1242,7 @@ const allTargetDays = useMemo(() => {
                 <View style={{ marginTop: 12, padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1' }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
-                      ⚡ kJ allenamento ({activeAthleteDay.nome || activeAthleteDay.data}) — max 7000
+                      ⚡ {lang === 'fr' ? 'kJ entraînement' : lang === 'en' ? 'Training kJ' : 'kJ allenamento'} ({trDayLabel(activeAthleteDay.nome || activeAthleteDay.data, lang)}) — max 7000
                     </Text>
                     {activeOverrideKj !== null ? (
                       <TouchableOpacity
@@ -1224,7 +1250,7 @@ const allTargetDays = useMemo(() => {
                         style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: '#E2E8F0' }}
                       >
                         <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#334155' }}>
-                          ↺ Piano ({M.toNum(activeAthleteDay.kj) || 0} kJ)
+                          ↺ {lang === 'fr' ? 'Plan' : lang === 'en' ? 'Plan' : 'Piano'} ({M.toNum(activeAthleteDay.kj) || 0} kJ)
                         </Text>
                       </TouchableOpacity>
                     ) : null}
@@ -1239,8 +1265,8 @@ const allTargetDays = useMemo(() => {
                   />
                   <Text style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
                     {Number(activeOverrideKj !== null && activeOverrideKj !== '' ? activeOverrideKj : (M.toNum(activeAthleteDay.kj) || 0)) > 0
-                      ? 'Giornata con allenamento: target e pasti aggiornati automaticamente.'
-                      : 'Giornata di riposo (0 kJ): incluso Spuntino mattina.'}
+                      ? (lang === 'fr' ? 'Journée d’entraînement : cibles et repas mis à jour automatiquement.' : lang === 'en' ? 'Training day: targets and meals updated automatically.' : 'Giornata con allenamento: target e pasti aggiornati automaticamente.')
+                      : (lang === 'fr' ? 'Journée de repos (0 kJ) : collation du matin incluse.' : lang === 'en' ? 'Rest day (0 kJ): morning snack included.' : 'Giornata di riposo (0 kJ): incluso Spuntino mattina.')}
                   </Text>
                 </View>
               ) : null}
@@ -1511,21 +1537,21 @@ const allTargetDays = useMemo(() => {
               </View>
 
               <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginTop: 2 }}>
-                {lang === 'fr' ? 'Journée :' : lang === 'en' ? 'Day:' : 'Giornata:'} {currentDayLabel}
+                {lang === 'fr' ? 'Journée :' : lang === 'en' ? 'Day:' : 'Giornata:'} {trDayLabel(currentDayLabel, lang)}
               </Text>
 
               {normPaz?.metodo === 'ATLETA' ? (
                 <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                  {daily?.hasWorkout ? 'Allenamento con strategia peri-workout' : 'Giornata di riposo muscolare'}
+                  {daily?.hasWorkout ? (t.workoutPeriNotice || 'Allenamento con strategia peri-workout') : (t.restDayMuscleNotice || 'Giornata di riposo muscolare')}
                   {` • ${daily?.kjOggi || 0} kJ`}
                 </Text>
               ) : normPaz?.metodo === 'FITNESS' ? (
                 <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                  {daily?.hasWorkout ? 'Giornata di allenamento attiva' : 'Giornata di riposo'}
+                  {daily?.hasWorkout ? (t.activeWorkoutNotice || 'Giornata di allenamento attiva') : (t.restDayNotice || 'Giornata di riposo')}
                 </Text>
               ) : normPaz?.metodo === 'BENESSERE' ? (
                 <Text style={{ fontSize: 12, color: '#166534', fontWeight: '600', marginTop: 3 }}>
-                  Obiettivo: {normPaz.passi_target} {t.perDay || 'passi al giorno'}
+                  {t.stepGoal || 'Obiettivo'}: {normPaz.passi_target} {t.perDay || 'passi al giorno'}
                 </Text>
               ) : null}
 
@@ -1533,7 +1559,7 @@ const allTargetDays = useMemo(() => {
               {normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta && activeAthleteDay ? (
                 <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
-                    ⚡ kJ oggi (max 7000):
+                    ⚡ {lang === 'fr' ? 'kJ du jour (max 7000) :' : lang === 'en' ? 'Today’s kJ (max 7000):' : 'kJ oggi (max 7000):'}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <TextInput
@@ -1560,7 +1586,7 @@ const allTargetDays = useMemo(() => {
                         onPress={() => handleChangeAthleteKj(activeAthleteDayKey, null)}
                         style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#E2E8F0' }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#334155' }}>↺ Piano</Text>
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#334155' }}>↺ {lang === 'fr' ? 'Plan' : lang === 'en' ? 'Plan' : 'Piano'}</Text>
                       </TouchableOpacity>
                     ) : null}
                   </View>
@@ -1571,7 +1597,7 @@ const allTargetDays = useMemo(() => {
               {normPaz?.metodo === 'ATLETA' && daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
                 <View style={{ marginTop: 10, padding: 9, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }}>
                   <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', marginBottom: 2 }}>
-                    {t.doctorDayNotesFor || 'Indicazioni del Dottore per'} {currentDayLabel}:
+                    {t.doctorDayNotesFor || 'Indicazioni del Dottore per'} {trDayLabel(currentDayLabel, lang)}:
                   </Text>
                   <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
                     {daily.curAthleteDay.nota_giorno}
@@ -1620,7 +1646,7 @@ const allTargetDays = useMemo(() => {
     <View style={s.card}>
       {showMacro && curTarget ? (
         <Text style={s.rTag}>
-          {t.meals[meal] || meal}: P {curTarget.p}g | L {curTarget.f}g | C {curTarget.c}g
+          {t.meals[meal] || meal}: {macroLetters(lang).p} {curTarget.p}g | {macroLetters(lang).f} {curTarget.f}g | {macroLetters(lang).c} {curTarget.c}g
         </Text>
       ) : null}
       {(meal === 'Colazione' || meal === 'Merenda') ? (
