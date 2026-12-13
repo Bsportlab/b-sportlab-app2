@@ -62,7 +62,7 @@ module.exports = async function handler(req, res) {
 
   try {
     const supaRes = await fetch(
-      `${supabaseUrl}/rest/v1/pazienti?select=codice,attivo,metodo,piano_dati&attivo=eq.true`,
+      `${supabaseUrl}/rest/v1/pazienti?select=codice,attivo,metodo,patient_id,aggiornato_il,piano_dati&attivo=eq.true&order=aggiornato_il.desc`,
       {
         headers: {
           apikey: serviceKey,
@@ -82,13 +82,27 @@ module.exports = async function handler(req, res) {
     const [ty, tm, td] = tomorrowIso.split('-');
     const tomorrowDMY = `${td}/${tm}/${ty}`;
 
-    const expiringTomorrow = [];
-
+    // Tiene solo l'ultimo piano per ogni patient_id ed esclude chi è in gestione autonoma
+    const latestByPatient = new Map();
     for (const p of pazienti) {
       const piano = p.piano_dati || {};
       const metodo = piano.metodo || p.metodo || '';
       if (metodo !== 'ATLETA' && metodo !== 'KJ') continue;
+      if (piano.allow_self_kj_atleta) continue;
 
+      const key = p.patient_id || piano.patient_id || p.codice;
+      const prev = latestByPatient.get(key);
+      const curTs = new Date(p.aggiornato_il || 0).getTime() || 0;
+      const prevTs = prev ? (new Date(prev.aggiornato_il || 0).getTime() || 0) : -1;
+      if (!prev || curTs > prevTs) {
+        latestByPatient.set(key, p);
+      }
+    }
+
+    const expiringTomorrow = [];
+
+    for (const p of latestByPatient.values()) {
+      const piano = p.piano_dati || {};
       const days = piano.giorni_atleta;
       if (!Array.isArray(days) || days.length === 0) continue;
 
