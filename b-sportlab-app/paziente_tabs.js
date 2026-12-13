@@ -1347,7 +1347,7 @@ mealsListPdf.forEach((m) => {
   // Costruzione Pagine e Layout Vettoriale
   const pages = [];
   let curPage = [];
-  let curY = hasLogo ? (pageH - 120) : (pageH - marginY);
+  let curY = pageH - 115;
 
   lines.forEach((item) => {
     const size = item.size || 10;
@@ -1583,14 +1583,15 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
     s += 'BT\n';
     s += '0.1 0.15 0.2 rg\n/F2 13 Tf\n1 0 0 1 98.00 778.00 Tm\n(Dr. Federico Baldassarre) Tj\n';
     s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 764.00 Tm\n(Biologo Nutrizionista Sportivo | B-sportlab) Tj\n';
-    s += '0.32 0.65 0.05 rg\n/F2 8 Tf\n1 0 0 1 370.00 780.00 Tm\n(Sedi: Torino - C.so Moncalieri 47 | Sanremo - P.za Colombo 4) Tj\n';
-    s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 370.00 766.00 Tm\n(Tel: +39 3519246513 | www.b-sportlab.com) Tj\n';
+    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 360.00 780.00 Tm\n(Sedi: Torino - C.so Moncalieri 47) Tj\n';
+    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 360.00 769.00 Tm\n(Sanremo - P.za Colombo 4) Tj\n';
+    s += '0.2 0.25 0.3 rg\n/F1 7.5 Tf\n1 0 0 1 360.00 758.00 Tm\n(Tel: +39 3519246513 | www.b-sportlab.com) Tj\n';
     s += 'ET\n';
   } else {
     s += 'BT\n';
     s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 40.00 780.00 Tm\n(Dr. Federico Baldassarre - B-sportlab) Tj\n';
     s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(Biologo Nutrizionista Sportivo | Valutazione Antropometrica) Tj\n';
-    s += '0.2 0.25 0.3 rg\n/F1 8.5 Tf\n1 0 0 1 370.00 770.00 Tm\n(Tel: +39 3519246513 | www.b-sportlab.com) Tj\n';
+    s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 360.00 770.00 Tm\n(Tel: +39 3519246513 | www.b-sportlab.com) Tj\n';
     s += 'ET\n';
   }
 
@@ -1623,16 +1624,16 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
 
   s += 'BT\n';
   s += '0.01 0.45 0.75 rg\n/F2 9 Tf\n1 0 0 1 50.00 610.00 Tm\n(Massa Muscolare Scheletrica \\(SMM\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 240.00 610.00 Tm\n(' + sanitize(`${res.muscolo?.kg || '-'} kg  (${res.muscolo?.pct || '-'}% sul peso totale  |  ${res.muscolo?.pct_ffm || '-'}% su massa magra FFM)`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 285.00 610.00 Tm\n(' + sanitize(`${res.muscolo?.kg || '-'} kg (${res.muscolo?.pct || '-'}% tot | ${res.muscolo?.pct_ffm || '-'}% FFM)`) + ') Tj\n';
 
-  s += '0.10 0.25 0.65 rg\n/F2 9 Tf\n1 0 0 1 50.00 594.00 Tm\n(Massa Grassa \\(FM - Jackson-Pollock 6P / Siri\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 240.00 594.00 Tm\n(' + sanitize(`${res.grasso?.kg || '-'} kg  (${res.grasso?.pct || '-'}% sul peso totale)`) + ') Tj\n';
+  s += '0.10 0.25 0.65 rg\n/F2 9 Tf\n1 0 0 1 50.00 594.00 Tm\n(Massa Grassa \\(FM - Jackson-Pollock 6P\\):) Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 285.00 594.00 Tm\n(' + sanitize(`${res.grasso?.kg || '-'} kg (${res.grasso?.pct || '-'}% sul peso totale)`) + ') Tj\n';
 
-  s += '0.70 0.40 0.05 rg\n/F2 9 Tf\n1 0 0 1 50.00 578.00 Tm\n(Massa Ossea \\(BM - Formula Rocha multi-diametro\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 240.00 578.00 Tm\n(' + sanitize(`${res.ossa?.kg || '-'} kg  (${res.ossa?.pct || '-'}% sul peso totale)`) + ') Tj\n';
+  s += '0.70 0.40 0.05 rg\n/F2 9 Tf\n1 0 0 1 50.00 578.00 Tm\n(Massa Ossea \\(BM - Formula Rocha\\):) Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 285.00 578.00 Tm\n(' + sanitize(`${res.ossa?.kg || '-'} kg (${res.ossa?.pct || '-'}% sul peso totale)`) + ') Tj\n';
 
-  s += '0.20 0.25 0.35 rg\n/F2 9 Tf\n1 0 0 1 50.00 562.00 Tm\n(Massa Residua \\(organi interni, sangue, fluidi\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 240.00 562.00 Tm\n(' + sanitize(`${res.altro?.kg || '-'} kg  (${res.altro?.pct || '-'}% sul peso totale)`) + ') Tj\n';
+  s += '0.20 0.25 0.35 rg\n/F2 9 Tf\n1 0 0 1 50.00 562.00 Tm\n(Massa Residua \\(organi, sangue, fluidi\\):) Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 285.00 562.00 Tm\n(' + sanitize(`${res.altro?.kg || '-'} kg (${res.altro?.pct || '-'}% sul peso totale)`) + ') Tj\n';
   s += 'ET\n';
 
   // SEZIONE 2: MISURE ANTROPOMETRICHE RILEVATE
@@ -1645,8 +1646,8 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
 
   s += 'BT\n';
   s += '0.15 0.30 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 508.00 Tm\n(Plicometria \\(mm\\):) Tj\n';
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 145.00 508.00 Tm\n(' + sanitize(`Tricipite: ${pliche.tricipite ?? '-'} | Sottoscap.: ${pliche.sottoscapola ?? '-'} | Torace: ${pliche.torace ?? '-'} | Addome: ${pliche.addominale ?? '-'} | Ileo: ${pliche.iliaca ?? '-'} | Coscia: ${pliche.coscia ?? '-'}`) + ') Tj\n';
-  s += '0.15 0.30 0.05 rg\n/F2 8 Tf\n1 0 0 1 475.00 508.00 Tm\n(' + sanitize(`Somma: ${res.sommaPliche || '-'} mm`) + ') Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 7.5 Tf\n1 0 0 1 142.00 508.00 Tm\n(' + sanitize(`Tric: ${pliche.tricipite ?? '-'} | Sottosc: ${pliche.sottoscapola ?? '-'} | Tor: ${pliche.torace ?? '-'} | Add: ${pliche.addominale ?? '-'} | Ileo: ${pliche.iliaca ?? '-'} | Cosc: ${pliche.coscia ?? '-'}`) + ') Tj\n';
+  s += '0.15 0.30 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 478.00 508.00 Tm\n(' + sanitize(`Somma: ${res.sommaPliche || '-'} mm`) + ') Tj\n';
 
   s += '0.15 0.30 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 488.00 Tm\n(Circonferenze \\(cm\\):) Tj\n';
   s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 145.00 488.00 Tm\n(' + sanitize(`Braccio: ${circ.braccio ?? '-'} | Vita: ${circ.vita ?? '-'} | Fianchi: ${circ.fianchi ?? '-'} | Coscia radice: ${circ.coscia_radice ?? '-'} | Coscia med.: ${circ.coscia_mediana ?? '-'}`) + ') Tj\n';
@@ -1860,7 +1861,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
     return (
       <View style={s.card}>
         <Text style={[s.bold, { fontSize: 15, color: '#0F172A', marginBottom: 6 }]}>
-          📊 Composizione Corporea
+          📊 {lang === 'fr' ? 'Composition Corporelle' : lang === 'en' ? 'Body Composition' : 'Composizione Corporea'}
         </Text>
         <Text style={[s.txt, { color: '#64748B' }]}>
           {lang === 'fr' ? 'Aucune mesure anthropométrique enregistrée pour votre profil.' : lang === 'en' ? 'No anthropometric assessment recorded for your profile.' : 'Nessuna rilevazione antropometrica registrata per il tuo profilo.'}
@@ -1877,7 +1878,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
         <View style={s.rowBet}>
           <View>
             <Text style={{ fontSize: 17, fontWeight: '800', color: '#0F172A' }}>
-              📊 Composizione Corporea
+              📊 {lang === 'fr' ? 'Composition Corporelle' : lang === 'en' ? 'Body Composition' : 'Composizione Corporea'}
             </Text>
             <Text style={{ fontSize: 12, color: '#64748B' }}>
               {lang === 'fr' ? 'Analyse effectuée le' : lang === 'en' ? 'Assessment recorded on' : 'Analisi rilevata il'} {ultima.data} • {res.peso} kg • {res.altezza} cm
@@ -2002,7 +2003,9 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
             disabled={downloading}
           >
             <Text style={[s.btnTxt, { color: '#FFFFFF', fontWeight: 'bold' }]}>
-              {downloading ? '⏳ Generazione Referto PDF...' : '📥 Scarica Referto Antropometrico (PDF)'}
+              {downloading
+                ? (lang === 'fr' ? '⏳ Génération du rapport PDF...' : lang === 'en' ? '⏳ Generating PDF Report...' : '⏳ Generazione Referto PDF...')
+                : (lang === 'fr' ? '📥 Télécharger le Rapport Anthropométrique (PDF)' : lang === 'en' ? '📥 Download Anthropometric Report (PDF)' : '📥 Scarica Referto Antropometrico (PDF)')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -2027,7 +2030,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
               }}
             >
               <Text style={[s.btnTxt, { color: '#FFFFFF', fontWeight: 'bold', fontSize: 13 }]}>
-                📄 Tocca qui per Aprire / Salvare il Referto PDF ({pdfFilename})
+                📄 {lang === 'fr' ? 'Appuyez ici pour Ouvrir / Enregistrer le PDF' : lang === 'en' ? 'Tap here to Open / Save PDF Report' : 'Tocca qui per Aprire / Salvare il Referto PDF'} ({pdfFilename})
               </Text>
             </TouchableOpacity>
           </View>
@@ -2891,7 +2894,7 @@ export function ComponiPiattoView({
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ fontSize: 13.5, fontWeight: '700', color: isZeroCovered ? '#64748B' : '#0F172A' }}>
-              {item.nome}
+              {trFood(item.nome, lang)}
             </Text>
             {isZeroCovered ? (
               <Text style={{ fontSize: 10.5, color: '#16A34A', fontWeight: '600', marginTop: 1 }}>
@@ -3103,7 +3106,7 @@ export function ComponiPiattoView({
             altBg: '#FFFBEB',
             altLinkColor: '#D97706',
             isCovered: Boolean(solved?.covered?.carbo),
-            coveredLabel: '✅ Coperti',
+            coveredLabel: lang === 'fr' ? '✅ Couverts' : lang === 'en' ? '✅ Covered' : '✅ Coperti',
             catData: mealData.carbo,
             placeholder: lang === 'fr' ? '🔍 Chercher glucide...' : lang === 'en' ? '🔍 Search carbs...' : '🔍 Cerca carboidrato (es. riso, avena, pane)...',
           },
@@ -3114,7 +3117,7 @@ export function ComponiPiattoView({
             altBg: '#EFF6FF',
             altLinkColor: '#2563EB',
             isCovered: Boolean(solved?.covered?.protein),
-            coveredLabel: '✅ Coperte',
+            coveredLabel: lang === 'fr' ? '✅ Couvertes' : lang === 'en' ? '✅ Covered' : '✅ Coperte',
             catData: mealData.protein,
             placeholder: lang === 'fr' ? '🔍 Chercher protéine...' : lang === 'en' ? '🔍 Search protein...' : '🔍 Cerca proteina (es. pollo, yogurt, uova)...',
           },
@@ -3125,7 +3128,7 @@ export function ComponiPiattoView({
             altBg: '#F0FDF4',
             altLinkColor: '#16A34A',
             isCovered: Boolean(solved?.covered?.fat),
-            coveredLabel: '✅ Già coperti',
+            coveredLabel: lang === 'fr' ? '✅ Déjà couverts' : lang === 'en' ? '✅ Covered' : '✅ Già coperti',
             catData: mealData.fat,
             placeholder: lang === 'fr' ? '🔍 Chercher lipide...' : lang === 'en' ? '🔍 Search fat...' : '🔍 Cerca grasso (es. olio, mandorle, avocado)...',
           },
@@ -3299,7 +3302,7 @@ export function ComponiPiattoView({
                 }}
               >
                 <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#14532D', flex: 1, marginRight: 8 }}>
-                  • {it.nome}
+                  • {trFood(it.nome, lang)}
                 </Text>
                 <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#166534' }}>
                   {it.displayG}g{it.isCookable ? (lang === 'fr' ? ' cru' : lang === 'en' ? ' raw' : ' crudo') : ''}
@@ -3973,7 +3976,7 @@ export function DiarioLiberoView({
               >
                 <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
                   <Text style={{ fontSize: 12, fontWeight: '600', color: '#166534' }}>
-                    🍽️ {item.nome} ({item.gCrudo}g crudo)
+                    🍽️ {trFood(item.nome, lang)} ({item.gCrudo}g {lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'})
                   </Text>
                 </View>
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
@@ -3985,7 +3988,11 @@ export function DiarioLiberoView({
             {/* Voci registrate manualmente */}
             {entries.length === 0 && plateConsumedForMeal.length === 0 && !isRecipeActive ? (
               <Text style={{ fontSize: 11.5, color: '#94A3B8', fontStyle: 'italic', marginTop: 6 }}>
-                Nessun alimento registrato per {m.toLowerCase()}.
+                {lang === 'fr'
+                  ? `Aucun aliment enregistré pour ${(t.meals[m] || m).toLowerCase()}.`
+                  : lang === 'en'
+                  ? `No food logged for ${(t.meals[m] || m).toLowerCase()}.`
+                  : `Nessun alimento registrato per ${m.toLowerCase()}.`}
               </Text>
             ) : null}
 
@@ -4007,7 +4014,7 @@ export function DiarioLiberoView({
               >
                 <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
                   <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F172A' }}>
-                    {entry.nome} ({entry.grams}g {entry.isCooked ? (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')})
+                    {trFood(entry.nome, lang)} ({entry.grams}g {entry.isCooked ? (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')})
                   </Text>
                   <Text style={{ fontSize: 10.5, color: '#64748B' }}>
                     {entry.kcal} kcal | P {entry.p}g | C {entry.c}g | G {entry.f}g
