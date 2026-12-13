@@ -705,7 +705,9 @@ export default function AdminForm({
       safeNum(curRec.f) === 0;
     const defaultPost = cur.peri_workout?.post || {};
     const nextRecovery =
-      totalKj > 0 && recIsEmpty
+      totalKj < 1500
+        ? { p: '0', c: '0', f: '0', nome: '' }
+        : recIsEmpty
         ? {
             nome: defaultPost.nome || 'Recovery Shake',
             p: String(defaultPost.p || '30'),
