@@ -3,7 +3,7 @@ import { Text, View, TextInput, TouchableOpacity, Linking, ScrollView, Share, Pl
 import { s } from './stile';
 import * as M from './motore';
 import { searchAlimenti, ALIMENTI_DB } from './alimenti_db';
-import { UI, trFood, trRecipeText, LANGS } from './lingue';
+import { UI, trFood, trRecipeText, LANGS, trDayLabel, macroLetters } from './lingue';
 import { confirmAction } from './confirm';
 import { copyToClipboard } from './clipboard';
 import { TipsTab, CONSIGLI_DATA } from './consigli_guida';
@@ -64,7 +64,7 @@ export function RecipeCard({
           </TouchableOpacity>
         </View>
         {showMacro ? (
-          <Text style={s.rTag}>~{it.kcal} kcal • P: {it.totP}g | L: {it.totF}g | C: {it.totC}g</Text>
+          <Text style={s.rTag}>~{it.kcal} kcal • {macroLetters(lang).p}: {it.totP}g | {macroLetters(lang).f}: {it.totF}g | {macroLetters(lang).c}: {it.totC}g</Text>
         ) : null}
         <Text style={s.bold}>{t.prepTitle}</Text>
         <Text style={[s.txt, { marginBottom: 6 }]}>
@@ -3884,7 +3884,7 @@ export function DiarioLiberoView({
               <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
                 <Text style={[s.bold, { fontSize: 14.5 }]}>{(t.meals[m] || m).toUpperCase()}</Text>
                 <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
-                  {lang === 'fr' ? 'Budget repas :' : lang === 'en' ? 'Meal budget:' : 'Budget pasto:'} {mealTargetKcal} kcal • C {mealTarget.c}g | P {mealTarget.p}g | G {mealTarget.f}g
+                  {lang === 'fr' ? 'Budget repas :' : lang === 'en' ? 'Meal budget:' : 'Budget pasto:'} {mealTargetKcal} kcal • {macroLetters(lang).c} {mealTarget.c}g | {macroLetters(lang).p} {mealTarget.p}g | {macroLetters(lang).f} {mealTarget.f}g
                 </Text>
               </View>
               <TouchableOpacity
@@ -3916,7 +3916,7 @@ export function DiarioLiberoView({
                 {lang === 'fr' ? 'Consommés :' : lang === 'en' ? 'Consumed:' : 'Consumati:'} {mKcal} / {effectiveMealCapKcal} kcal
               </Text>
               <Text style={{ fontSize: 11, fontWeight: '600', color: isOverAny ? '#DC2626' : '#475569' }}>
-                C: {mC}/{mealTarget.c}g | P: {mP}/{mealTarget.p}g | G: {mF}/{mealTarget.f}g
+                {macroLetters(lang).c}: {mC}/{mealTarget.c}g | {macroLetters(lang).p}: {mP}/{mealTarget.p}g | {macroLetters(lang).f}: {mF}/{mealTarget.f}g
               </Text>
             </View>
             {isCappedByDailyRem ? (
@@ -3980,7 +3980,7 @@ export function DiarioLiberoView({
                   </Text>
                 </View>
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
-                  {item.kcal} kcal | P {item.p}g | C {item.c}g | G {item.f}g
+                  {item.kcal} kcal | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).f} {item.f}g
                 </Text>
               </View>
             ))}
@@ -4017,7 +4017,7 @@ export function DiarioLiberoView({
                     {trFood(entry.nome, lang)} ({entry.grams}g {entry.isCooked ? (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')})
                   </Text>
                   <Text style={{ fontSize: 10.5, color: '#64748B' }}>
-                    {entry.kcal} kcal | P {entry.p}g | C {entry.c}g | G {entry.f}g
+                    {entry.kcal} kcal | {macroLetters(lang).p} {entry.p}g | {macroLetters(lang).c} {entry.c}g | {macroLetters(lang).f} {entry.f}g
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => onRemoveEntry && onRemoveEntry(m, entry.id)}>
@@ -4194,7 +4194,7 @@ export function DiarioLiberoView({
                     <TouchableOpacity onPress={() => selectFoodForMeal(item)} style={{ flex: 1, marginRight: 8 }}>
                       <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0F172A' }}>⭐ {item.nome}</Text>
                       <Text style={{ fontSize: 10.5, color: '#64748B' }}>
-                        100g: {item.kcal} kcal | C {item.c}g | P {item.p}g | G {item.f}g
+                        100g: {item.kcal} kcal | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).f} {item.f}g
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -4229,10 +4229,10 @@ export function DiarioLiberoView({
                     style={{ paddingVertical: 8, borderBottomWidth: 1, borderColor: '#F1F5F9' }}
                   >
                     <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0F172A' }}>
-                      {item.isCustom ? '⭐ ' : ''}{item.nome}
+                      {item.isCustom ? '⭐ ' : ''}{item.isCustom ? item.nome : trFood(item.nome, lang)}
                     </Text>
                     <Text style={{ fontSize: 10.5, color: '#64748B' }}>
-                      100g: {item.kcal} kcal | C {item.c}g | P {item.p}g | G {item.f}g
+                      100g: {item.kcal} kcal | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).f} {item.f}g
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -4243,7 +4243,7 @@ export function DiarioLiberoView({
             {selectedFood ? (
               <View style={{ backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, marginTop: 6, marginBottom: 10 }}>
                 <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A', marginBottom: 6 }}>
-                  {selectedFood.nome}
+                  {selectedFood.isCustom ? selectedFood.nome : trFood(selectedFood.nome, lang)}
                 </Text>
 
                 {/* Scelta Crudo o Cotto */}
