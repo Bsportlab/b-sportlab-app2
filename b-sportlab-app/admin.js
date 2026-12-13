@@ -331,8 +331,23 @@ export default function AdminPanel({ onLogout }) {
 
             {/* Riquadro Riepilogo Piani in Scadenza (Domani / Oggi / Scaduti) */}
             {(() => {
-              const expiringItems = list
-                .filter((p) => p.attivo)
+              // Per ogni paziente (patient_id), considera solo l'ultimo piano creato/aggiornato
+              // ed esclude i pazienti in gestione autonoma (allow_self_kj_atleta)
+              const latestByPatient = new Map();
+              list.forEach((p) => {
+                if (!p.attivo) return;
+                if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) return;
+                if (p.metodo !== 'ATLETA') return;
+                const key = p.patient_id || p.codice;
+                const prev = latestByPatient.get(key);
+                const curTs = new Date(p.aggiornato_il || p.created_at || 0).getTime() || 0;
+                const prevTs = prev ? (new Date(prev.aggiornato_il || prev.created_at || 0).getTime() || 0) : -1;
+                if (!prev || curTs > prevTs) {
+                  latestByPatient.set(key, p);
+                }
+              });
+
+              const expiringItems = Array.from(latestByPatient.values())
                 .map((p) => ({ p, info: getAthleteEndInfo(p) }))
                 .filter(({ info }) => info && (info.isTomorrow || info.isToday || info.isExpired))
                 .sort((a, b) => a.info.diff - b.info.diff);
