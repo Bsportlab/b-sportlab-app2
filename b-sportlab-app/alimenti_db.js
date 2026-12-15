@@ -1,3 +1,5 @@
+import { trFood } from './lingue';
+
 // ============================================================================
 // B-SPORTLAB - DATABASE UFFICIALE ALIMENTI (TABELLE CREA / INRAN)
 // Selezione clinica e sportiva: 219 alimenti certificati
@@ -3167,7 +3169,12 @@ export function getAlimentiByCat(cat) {
 
 // Funzione di ricerca istantanea nel database alimenti per Diario Libero
 export function searchAlimenti(query = '', filters = {}) {
-  const q = String(query || '').toLowerCase().trim();
+  const normStr = (s) =>
+    String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  const q = normStr(query).trim();
   if (!q) return [];
   const tokens = q.split(/\s+/).filter(Boolean);
 
@@ -3177,8 +3184,10 @@ export function searchAlimenti(query = '', filters = {}) {
     if (filters.dairyFree && (item.tags.includes('dairy') || item.tags.includes('latticini'))) return false;
     if (filters.vegetarian && (item.tags.includes('carne') || item.tags.includes('pesce') || item.tags.includes('molluschi') || item.tags.includes('crostacei'))) return false;
 
-    // Ricerca testuale su nome, categoria e tag
-    const hay = `${item.nome} ${item.servingUnit || ''} ${item.tags.join(' ')}`.toLowerCase();
+    // Ricerca testuale su nome (IT + EN + FR), porzione e tag
+    const trEn = trFood(item.nome, 'en');
+    const trFr = trFood(item.nome, 'fr');
+    const hay = normStr(`${item.nome} ${trEn} ${trFr} ${item.servingUnit || ''} ${(item.tags || []).join(' ')}`);
     return tokens.every((tok) => hay.includes(tok));
   });
 }
