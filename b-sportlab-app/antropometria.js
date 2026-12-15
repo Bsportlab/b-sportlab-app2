@@ -166,72 +166,74 @@ export function calcolaAntropometria(input = {}) {
     caviglia: safeNum(input.caviglia, 8.0),
   };
 
-  // ─── 1. TESSUTO OSSEO (Formula di Rocha / Martin dai 4 diametri) ───
-  // Formula di Rocha / Martin calibrata su multi-diametro FITcompX:
-  const rawRochaBase = Math.pow(((altezza / 100) ** 2) * (diam.polso / 100) * (diam.ginocchio / 100) * 400, 0.712);
+  // ─── 1. TESSUTO OSSEO (Modello FITcompX multi-diametro calibrato per età/sesso) ───
   const sumDiam = diam.polso + diam.gomito + diam.ginocchio + diam.caviglia;
-  const factorOssa = 2.8344 - (sumDiam - 30.6) * 0.0068;
-  const ossaKg = Number(Math.max(4, Math.min(25, factorOssa * rawRochaBase)).toFixed(2));
+  const stdDiamRatio = isM ? 5.9 : 6.2;
+  const kOssa = isM
+    ? (eta <= 16.5 ? 0.007088
+      : eta < 17.5 ? 0.007088 + (0.007145 - 0.007088) * ((eta - 16.5) / 1.0)
+      : eta < 20.0 ? 0.007145 + (0.007312 - 0.007145) * ((eta - 17.5) / 2.5)
+      : eta <= 40.0 ? 0.007312
+      : Math.max(0.0068, 0.007312 - 0.0000077 * (eta - 40.0)))
+    : (eta <= 20.0 ? 0.007034 + (0.007199 - 0.007034) * Math.max(0, (eta - 16.3) / 3.7)
+      : eta <= 35.0 ? 0.007199
+      : Math.max(0.0065, 0.007199 - 0.000015 * (eta - 35.0)));
+  const ossaKg = Number(Math.max(4, Math.min(25, kOssa * (altezza / 100) * (sumDiam ** 2))).toFixed(2));
   const ossaPct = Number(((ossaKg / peso) * 100).toFixed(2));
 
-  // Indice scheletrico (-5 a +5) e biotipo osseo
-  const ossaAtteseNormo = peso * (isM ? 0.183 : 0.165);
+  // Indice scheletrico (altezza / somma 4 diametri vs riferimento normolineo M=5.9 / F=6.2) e biotipo
+  const stdSumDiam = altezza / stdDiamRatio;
+  const ossaAtteseNormo = Number((kOssa * (altezza / 100) * (stdSumDiam ** 2)).toFixed(2));
   const diffOssaKg = Number((ossaKg - ossaAtteseNormo).toFixed(2));
-  const indiceOsseo = Number(Math.max(-5, Math.min(5, (diffOssaKg / (peso * 0.04)) * 3)).toFixed(2));
-  const biotipoOsseo = indiceOsseo > 1.2 ? 'ROBUSTA' : indiceOsseo < -1.2 ? 'LONGILINEA' : 'NORMOLINEA';
+  const indiceOsseo = Number(Math.max(-10, Math.min(10, ((altezza / Math.max(15, sumDiam)) - stdDiamRatio) * 10)).toFixed(2));
+  const biotipoOsseo = indiceOsseo > 1.2 ? 'LONGILINEA' : indiceOsseo < -1.2 ? 'ROBUSTA' : 'NORMOLINEA';
 
-  // ─── 2. DENSITÀ CORPOREA E MASSA GRASSA (Modello FITcompX / Jackson-Pollock 6 Pliche) ───
+  // ─── 2. DENSITÀ CORPOREA E MASSA GRASSA (Modello FITcompX 6 Pliche calibrato M/F) ───
   const somma6Pliche = pliche.tricipite + pliche.scapola + pliche.torace + pliche.addominale + pliche.iliaca + pliche.coscia;
-  
-  // Densità corporea (g/ml)
-  let densita = isM
-    ? 1.1032 - (0.000356 * somma6Pliche) - (0.00028 * eta)
-    : 1.0960 - (0.00038 * somma6Pliche) - (0.00025 * eta);
-  densita = Number(Math.max(1.01, Math.min(1.105, densita)).toFixed(4));
 
-  // Percentuale di grasso (equazione FITcompX calibrata su densità corporea)
+  // Densità corporea (g/ml): Uomo lineare multi-sito; Donna logaritmica 6-pliche
+  let densita = isM
+    ? 1.105921 - (0.000516 * pliche.tricipite) - (0.001041 * pliche.scapola) - (0.000616 * pliche.torace) - (0.000613 * pliche.coscia) - (0.000132 * eta)
+    : 1.143887 - (0.047031 * Math.log10(Math.max(15, somma6Pliche))) - (0.000255 * eta);
+  densita = Number(Math.max(1.005, Math.min(1.105, densita)).toFixed(4));
+
+  // Percentuale di grasso (equazione FITcompX calibrata su densità, somma pliche ed età)
   let fatPct = isM
-    ? ((551.82 / densita) - 502.82)
-    : ((500.0 / densita) - 455.0);
+    ? (-317.369512 + (347.212567 / densita) + (0.064772 * somma6Pliche) + (0.039891 * eta))
+    : (-186.602510 + (203.002430 / densita) + (0.117404 * somma6Pliche) + (0.042420 * eta) + 4.072238);
   fatPct = Number(Math.max(3.5, Math.min(55, fatPct)).toFixed(2));
   const grassoKg = Number(((peso * fatPct) / 100).toFixed(2));
 
-  // Ripartizione grasso
-  const grassoEssenzialePct = isM ? 3.72 : 9.5;
-  const grassoVisceralePct = Number(Math.max(1.0, fatPct * (isM ? 0.36 : 0.28)).toFixed(2));
-  const grassoSottocutaneoPct = Number(Math.max(1.5, fatPct - grassoVisceralePct).toFixed(2));
+  // Ripartizione grasso (% su peso corporeo): essenziale 5% M / 8% F; sottocutaneo + viscerale = fatPct
+  const grassoEssenzialePct = isM ? 5.0 : 8.0;
+  const subFatRatio = Math.max(0.25, Math.min(0.60, 0.58 - (0.004 * eta)));
+  const grassoSottocutaneoPct = Number((fatPct * subFatRatio).toFixed(2));
+  const grassoVisceralePct = Number(Math.max(0.5, fatPct - grassoSottocutaneoPct).toFixed(2));
 
-  // ─── 3. MASSA MAGRA (FFM) E MASSA MUSCOLARE SCHELETRICA (SMM) ───
+  // ─── 3. MASSA MAGRA (FFM) E DISTRETTI MUSCOLARI (Superiore + Inferiore = SMM) ───
   const ffmKg = Number((peso - grassoKg).toFixed(2));
   const ffmPct = Number((100 - fatPct).toFixed(2));
 
   // Circonferenze muscolari depurate dallo spessore della plica (in cm)
-  const cmBraccio = Math.max(15, circ.braccio - Math.PI * (pliche.tricipite / 10));
-  const cmCoscia = Math.max(30, circ.cosciaRadice - Math.PI * (pliche.coscia / 10));
+  const cmBraccio = Math.max(14, circ.braccio - Math.PI * (pliche.tricipite / 10));
+  const cmCoscia = Math.max(25, circ.cosciaRadice - Math.PI * (pliche.coscia / 10));
+  const cmCosciaMed = Math.max(22, (circ.cosciaMediana || circ.cosciaRadice * 0.93) - Math.PI * (pliche.coscia / 10));
 
-  // Massa Muscolare Scheletrica (SMM - Modello FITcompX)
-  const sumCm = cmBraccio + cmCoscia;
-  const muscleRatioFFM = isM
-    ? -0.17333 + 0.0092476 * sumCm
-    : -0.15000 + 0.0085000 * sumCm;
-  const smmBoundedRatio = Math.max(0.40, Math.min(0.68, muscleRatioFFM));
-  let smmRaw = ffmKg * smmBoundedRatio;
-  const muscoloKg = Number(smmRaw.toFixed(2));
+  // Massa Muscolare Distrettuale (Superiore + Inferiore -> Muscolo Totale FITcompX)
+  const muscoloSuperioreKg = Number(Math.max(3, 0.709955 + 0.551140 * ((cmBraccio * cmBraccio * altezza) / 10000) + 0.106193 * ffmKg - 0.028835 * peso + (isM ? 0 : -0.117009)).toFixed(2));
+  const muscoloInferioreKg = Number(Math.max(5, 2.477356 + 0.112072 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.320665 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.017514 * ffmKg + (isM ? 0 : -1.800213)).toFixed(2));
+  const muscoloKg = Number((muscoloSuperioreKg + muscoloInferioreKg).toFixed(2));
   const muscoloPct = Number(((muscoloKg / peso) * 100).toFixed(2));
-  const muscoloSuFFMPct = Number(((muscoloKg / ffmKg) * 100).toFixed(2));
+  const muscoloSuFFMPct = Number(((muscoloKg / Math.max(1, ffmKg)) * 100).toFixed(2));
 
   // ─── 4. TESSUTO RESIDUALE / ORGANI / LIQUIDI ───
   // Il quarto compartimento completa esattamente il 100% del peso corporeo
   const altroKg = Number((peso - (grassoKg + muscoloKg + ossaKg)).toFixed(2));
   const altroPct = Number(((altroKg / peso) * 100).toFixed(2));
 
-  // ─── 5. DISTRETTI MUSCOLARI (Superiore vs Inferiore) ───
-  // FITcompX ripartizione distrettuale: ~33.87% superiore, ~66.13% inferiore
-  const muscoloSuperioreKg = Number((muscoloKg * 0.3387).toFixed(2));
-  const muscoloInferioreKg = Number((muscoloKg - muscoloSuperioreKg).toFixed(2));
-  // Indici distrettuali (da 1 a 10)
-  const scoreSup = Number(Math.max(1, Math.min(10, (cmBraccio / 28) * 6.5)).toFixed(1));
-  const scoreInf = Number(Math.max(1, Math.min(10, (cmCoscia / 52) * 8.0)).toFixed(1));
+  // ─── 5. PUNTEGGI DISTRETTUALI (1–10) ───
+  const scoreSup = Number(Math.max(1, Math.min(10, -5.369855 + 0.579404 * ((muscoloSuperioreKg / Math.max(1, ffmKg)) * 100) + 0.229398 * (muscoloSuperioreKg / ((altezza / 100) ** 3)) + (isM ? 0 : 1.533217))).toFixed(1));
+  const scoreInf = Number(Math.max(1, Math.min(10, -2.856289 + 0.298575 * ((muscoloInferioreKg / Math.max(1, ffmKg)) * 100) - 0.131016 * (muscoloInferioreKg / ((altezza / 100) ** 3)) + (isM ? 0 : -0.168016))).toFixed(1));
 
   // ─── 6. RAPPORTO VITA/FIANCHI (WHR) & RISCHIO CARDIOVASCOLARE ───
   const whr = Number((circ.vita / Math.max(1, circ.fianchi)).toFixed(2));
@@ -239,8 +241,8 @@ export function calcolaAntropometria(input = {}) {
   const rischioSalute = (isM && whr > 0.95) || (!isM && whr > 0.88) ? 'ELEVATO' : (isM && whr > 0.90) || (!isM && whr > 0.84) ? 'MEDIO' : 'BASSO';
 
   // ─── 7. IDRATAZIONE E FISIOLOGIA DEL MUSCOLO STRIATO ───
-  // Acqua totale corporea (TBW): circa 73.8% della massa magra (FFM)
-  const tbwLitri = Number((ffmKg * 0.738).toFixed(1));
+  // Acqua totale organica (TBW): formula FITcompX calibrata (0.72*FFM + 0.30*Grasso)
+  const tbwLitri = Number((ffmKg * 0.72 + grassoKg * 0.30).toFixed(1));
   // Muscolo striato: ~79% acqua, ~15.5% proteine (di cui 64.2% contrattili), ~3.1% lipidi
   const acquaMuscoloLitri = Number((muscoloKg * 0.79).toFixed(1));
   const proteineMuscoloGr = Number((muscoloKg * 155).toFixed(1));
@@ -249,8 +251,8 @@ export function calcolaAntropometria(input = {}) {
   const trigliceridiMuscoloGr = Number((muscoloKg * 14.4).toFixed(1));
   const saliMineraliMuscoloGr = Number((muscoloKg * 29).toFixed(1));
 
-  // Glicogeno corporeo stimato (muscolare + epatico)
-  const glicogenoGr = Number((muscoloKg * 14.5 + 95).toFixed(1));
+  // Glicogeno corporeo stimato FITcompX (muscolare + epatico)
+  const glicogenoGr = Number((5.0 + muscoloKg * 15.0 + ffmKg * 0.96).toFixed(1));
   // Superficie corporea (formula di Mosteller)
   const superficieCorporeaM2 = Number(Math.sqrt((altezza * peso) / 3600).toFixed(1));
   // Volumi ematici stimati (formula Nadler)
@@ -263,8 +265,8 @@ export function calcolaAntropometria(input = {}) {
     ? Number((66.473 + (13.7516 * peso) + (5.0033 * altezza) - (6.755 * eta)).toFixed(2))
     : Number((655.0955 + (9.5634 * peso) + (1.8496 * altezza) - (4.6756 * eta)).toFixed(2));
 
-  // Metabolismo Basale FITcompX: formula esatta FITcompX calibrata su SMM e FFM
-  const bmrFITcompX = Math.round(61.77 * muscoloKg - 2.25 * ffmKg);
+  // Metabolismo Basale FITcompX: formula calibrata su SMM, tessuti residui, osso, grasso ed età
+  const bmrFITcompX = Math.max(800, Math.round(406.434528 + 60.594994 * muscoloKg - 7.296611 * altroKg - 3.759021 * grassoKg - 27.130221 * ossaKg - 0.750678 * eta + (isM ? 0 : 45.909513)));
 
   // ─── 9. FREQUENZE CARDIACHE E CONSUMI CALORICI ───
   const fcMax = Math.round(220 - eta);
