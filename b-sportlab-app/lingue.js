@@ -1641,11 +1641,11 @@ export function macroLetters(lang = 'it') {
 
 const DAY_WORDS_TR = {
   en: [
-    [/\bLuned[iì]\b/gi, 'Monday'],
-    [/\bMarted[iì]\b/gi, 'Tuesday'],
-    [/\bMercoled[iì]\b/gi, 'Wednesday'],
-    [/\bGioved[iì]\b/gi, 'Thursday'],
-    [/\bVenerd[iì]\b/gi, 'Friday'],
+    [/\bLuned[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Monday'],
+    [/\bMarted[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Tuesday'],
+    [/\bMercoled[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Wednesday'],
+    [/\bGioved[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Thursday'],
+    [/\bVenerd[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Friday'],
     [/\bSabato\b/gi, 'Saturday'],
     [/\bDomenica\b/gi, 'Sunday'],
     [/\bLun\b/gi, 'Mon'],
@@ -1673,11 +1673,11 @@ const DAY_WORDS_TR = {
     [/\bOggi\b/gi, 'Today'],
   ],
   fr: [
-    [/\bLuned[iì]\b/gi, 'Lundi'],
-    [/\bMarted[iì]\b/gi, 'Mardi'],
-    [/\bMercoled[iì]\b/gi, 'Mercredi'],
-    [/\bGioved[iì]\b/gi, 'Jeudi'],
-    [/\bVenerd[iì]\b/gi, 'Vendredi'],
+    [/\bLuned[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Lundi'],
+    [/\bMarted[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Mardi'],
+    [/\bMercoled[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Mercredi'],
+    [/\bGioved[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Jeudi'],
+    [/\bVenerd[iì](?=$|[^A-Za-zÀ-ÿ])/gi, 'Vendredi'],
     [/\bSabato\b/gi, 'Samedi'],
     [/\bDomenica\b/gi, 'Dimanche'],
     [/\bGio\b/gi, 'Jeu'],
