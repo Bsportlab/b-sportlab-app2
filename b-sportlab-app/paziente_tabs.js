@@ -1542,9 +1542,28 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
 
   const res = visit?.risultati || {};
   const mis = visit?.misure || {};
-  const pliche = mis.pliche || {};
-  const circ = mis.circonferenze || {};
-  const diam = mis.diametri || {};
+  const inp = visit?.input || {};
+  const pliche = {
+    tricipite: mis.pliche?.tricipite ?? inp.tricipite ?? res.pliche?.tricipite,
+    sottoscapola: mis.pliche?.sottoscapola ?? mis.pliche?.scapola ?? inp.scapola ?? inp.sottoscapola ?? res.pliche?.scapola,
+    torace: mis.pliche?.torace ?? inp.torace ?? res.pliche?.torace,
+    addominale: mis.pliche?.addominale ?? inp.addominale ?? res.pliche?.addominale,
+    iliaca: mis.pliche?.iliaca ?? inp.iliaca ?? res.pliche?.iliaca,
+    coscia: mis.pliche?.coscia ?? inp.coscia ?? res.pliche?.coscia,
+  };
+  const circ = {
+    braccio: mis.circonferenze?.braccio ?? inp.braccio ?? res.circonferenze?.braccio,
+    vita: mis.circonferenze?.vita ?? inp.vita ?? res.circonferenze?.vita,
+    fianchi: mis.circonferenze?.fianchi ?? inp.fianchi ?? res.circonferenze?.fianchi,
+    coscia_radice: mis.circonferenze?.coscia_radice ?? mis.circonferenze?.cosciaRadice ?? inp.cosciaRadice ?? inp.coscia_radice ?? res.circonferenze?.cosciaRadice,
+    coscia_mediana: mis.circonferenze?.coscia_mediana ?? mis.circonferenze?.cosciaMediana ?? inp.cosciaMediana ?? inp.coscia_mediana ?? res.circonferenze?.cosciaMediana,
+  };
+  const diam = {
+    polso: mis.diametri?.polso ?? inp.polso ?? res.diametri?.polso,
+    gomito: mis.diametri?.gomito ?? inp.gomito ?? res.diametri?.gomito,
+    ginocchio: mis.diametri?.ginocchio ?? inp.ginocchio ?? res.diametri?.ginocchio,
+    caviglia: mis.diametri?.caviglia ?? inp.caviglia ?? res.diametri?.caviglia,
+  };
   const meta = res.metabolismo || {};
   const fq = res.frequenze || {};
   const anag = norm?.anagrafica || {};
@@ -1599,114 +1618,248 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   s += 'q\n0.82 0.85 0.82 RG\n0.8 w\n40.00 738.00 m\n555.00 738.00 l\nS\nQ\n';
 
   // Titolo Documento
-  s += 'q\n0.94 0.98 0.90 rg\n40.00 708.00 515.00 24.00 re\nf\nQ\n';
-  s += 'q\n0.40 0.70 0.10 RG\n1 w\n40.00 708.00 515.00 24.00 re\ns\nQ\n';
+  s += 'q\n0.94 0.98 0.90 rg\n40.00 710.00 515.00 22.00 re\nf\nQ\n';
+  s += 'q\n0.40 0.70 0.10 RG\n1 w\n40.00 710.00 515.00 22.00 re\ns\nQ\n';
   s += 'BT\n';
-  s += '0.15 0.35 0.05 rg\n/F2 11 Tf\n1 0 0 1 48.00 715.00 Tm\n(VALUTAZIONE ANTROPOMETRICA E COMPOSIZIONE CORPOREA \\(4 COMPARTIMENTI\\)) Tj\n';
+  s += '0.15 0.35 0.05 rg\n/F2 10.5 Tf\n1 0 0 1 48.00 717.00 Tm\n(VALUTAZIONE ANTROPOMETRICA E COMPOSIZIONE CORPOREA \\(4 COMPARTIMENTI\\)) Tj\n';
   s += 'ET\n';
 
   // Box Dati Paziente
   s += 'BT\n';
-  s += '0.1 0.15 0.2 rg\n/F2 9.5 Tf\n1 0 0 1 40.00 690.00 Tm\n(' + sanitize(`Paziente: ${nomeCompleto}  (Codice: ${norm.codice})`) + ') Tj\n';
-  s += '0.3 0.35 0.4 rg\n/F1 8.5 Tf\n1 0 0 1 40.00 676.00 Tm\n(' + sanitize(`Data Visita: ${visit?.data || '-'}   |   Sesso: ${res.sesso || '-'}   |   Eta: ${res.eta ? res.eta + ' anni' : '-'}   |   FCR: ${res.fcr ? res.fcr + ' bpm' : '-'}`) + ') Tj\n';
-  s += '0.3 0.35 0.4 rg\n/F1 8.5 Tf\n1 0 0 1 40.00 663.00 Tm\n(' + sanitize(`Peso Corporeo: ${res.peso || '-'} kg   |   Altezza: ${res.altezza || '-'} cm   |   BMI: ${res.bmi || '-'} kg/m2   |   WHR: ${res.whr || '-'} (${res.whr_valutazione || '-'})`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F2 9.5 Tf\n1 0 0 1 40.00 694.00 Tm\n(' + sanitize(`Paziente: ${nomeCompleto}  (Codice: ${norm.codice})`) + ') Tj\n';
+  s += '0.3 0.35 0.4 rg\n/F1 8 Tf\n1 0 0 1 40.00 680.00 Tm\n(' + sanitize(`Data Visita: ${visit?.data || '-'}  |  Sesso: ${res.sesso || inp.sesso || '-'}  |  Eta: ${res.eta ? res.eta + ' anni' : '-'}  |  Peso: ${res.peso || inp.peso || '-'} kg  |  Altezza: ${res.altezza || inp.altezza || '-'} cm  |  FCR: ${res.fcr || inp.fcr ? (res.fcr || inp.fcr) + ' bpm' : '-'}`) + ') Tj\n';
   s += 'ET\n';
+  s += 'q\n0.88 0.90 0.92 RG\n0.5 w\n40.00 671.00 m\n555.00 671.00 l\nS\nQ\n';
 
-  s += 'q\n0.88 0.90 0.92 RG\n0.5 w\n40.00 653.00 m\n555.00 653.00 l\nS\nQ\n';
-
-  // SEZIONE 1: RIPARTIZIONE A 4 COMPARTIMENTI
+  // ─── RIGA 1: 4 COMPARTIMENTI (SINISTRA) + BARRA GRAFICA 0-100% (DESTRA) ─────
+  // Sinistra: Box Tabella 4 Compartimenti (x=40..305, y=550..662)
   s += 'BT\n';
-  s += '0.05 0.35 0.65 rg\n/F2 10 Tf\n1 0 0 1 40.00 638.00 Tm\n(1. RIPARTIZIONE A 4 COMPARTIMENTI \\(MODELLO FITCOMPX\\)) Tj\n';
+  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 40.00 655.00 Tm\n(1. RIPARTIZIONE A 4 COMPARTIMENTI) Tj\n';
   s += 'ET\n';
-
-  s += 'q\n0.96 0.98 1.00 rg\n40.00 550.00 515.00 78.00 re\nf\nQ\n';
-  s += 'q\n0.75 0.85 0.95 RG\n0.8 w\n40.00 550.00 515.00 78.00 re\ns\nQ\n';
+  s += 'q\n0.96 0.98 1.00 rg\n40.00 550.00 265.00 98.00 re\nf\nQ\n';
+  s += 'q\n0.75 0.85 0.95 RG\n0.8 w\n40.00 550.00 265.00 98.00 re\ns\nQ\n';
 
   s += 'BT\n';
-  s += '0.01 0.45 0.75 rg\n/F2 9 Tf\n1 0 0 1 50.00 610.00 Tm\n(Massa Muscolare Scheletrica \\(SMM\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 285.00 610.00 Tm\n(' + sanitize(`${res.muscolo?.kg || '-'} kg (${res.muscolo?.pct || '-'}% tot | ${res.muscolo?.pct_ffm || '-'}% FFM)`) + ') Tj\n';
+  s += '0.01 0.45 0.75 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 632.00 Tm\n(Muscolo \\(SMM\\):) Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 632.00 Tm\n(' + sanitize(`${res.muscolo?.kg || '-'} kg (${res.muscolo?.pct || '-'}% | ${res.muscolo?.pct_ffm || res.muscolo?.suMassaMagraPct || '-'}% FFM)`) + ') Tj\n';
 
-  s += '0.10 0.25 0.65 rg\n/F2 9 Tf\n1 0 0 1 50.00 594.00 Tm\n(Massa Grassa \\(FM - Jackson-Pollock 6P\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 285.00 594.00 Tm\n(' + sanitize(`${res.grasso?.kg || '-'} kg (${res.grasso?.pct || '-'}% sul peso totale)`) + ') Tj\n';
+  s += '0.10 0.25 0.65 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 610.00 Tm\n(Grasso \\(FM\\):) Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 610.00 Tm\n(' + sanitize(`${res.grasso?.kg || '-'} kg (${res.grasso?.pct || '-'}% sul totale)`) + ') Tj\n';
 
-  s += '0.70 0.40 0.05 rg\n/F2 9 Tf\n1 0 0 1 50.00 578.00 Tm\n(Massa Ossea \\(BM - Formula Rocha\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 285.00 578.00 Tm\n(' + sanitize(`${res.ossa?.kg || '-'} kg (${res.ossa?.pct || '-'}% sul peso totale)`) + ') Tj\n';
+  s += '0.70 0.40 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 588.00 Tm\n(Ossa \\(BM\\):) Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 588.00 Tm\n(' + sanitize(`${res.ossa?.kg || '-'} kg (${res.ossa?.pct || '-'}% sul totale)`) + ') Tj\n';
 
-  s += '0.20 0.25 0.35 rg\n/F2 9 Tf\n1 0 0 1 50.00 562.00 Tm\n(Massa Residua \\(organi, sangue, fluidi\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 9 Tf\n1 0 0 1 285.00 562.00 Tm\n(' + sanitize(`${res.altro?.kg || '-'} kg (${res.altro?.pct || '-'}% sul peso totale)`) + ') Tj\n';
+  s += '0.20 0.40 0.25 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 566.00 Tm\n(Residua \\(Altro\\):) Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 566.00 Tm\n(' + sanitize(`${res.altro?.kg || '-'} kg (${res.altro?.pct || '-'}% sul totale)`) + ') Tj\n';
   s += 'ET\n';
 
-  // SEZIONE 2: MISURE ANTROPOMETRICHE RILEVATE
+  // Destra: Grafico Barra Impilata 0% -> 100% + KPI stile FITcompX (x=315..555, y=550..662)
   s += 'BT\n';
-  s += '0.25 0.50 0.10 rg\n/F2 10 Tf\n1 0 0 1 40.00 532.00 Tm\n(2. MISURE ANTROPOMETRICHE CLINICHE RILEVATE) Tj\n';
+  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 315.00 655.00 Tm\n(COMPOSIZIONE CORPOREA 0% - 100%) Tj\n';
+  s += 'ET\n';
+  s += 'q\n0.98 0.99 1.00 rg\n315.00 550.00 240.00 98.00 re\nf\nQ\n';
+  s += 'q\n0.75 0.85 0.95 RG\n0.8 w\n315.00 550.00 240.00 98.00 re\ns\nQ\n';
+
+  const pctM = Math.max(0, Number(res.muscolo?.pct) || 0);
+  const pctF = Math.max(0, Number(res.grasso?.pct) || 0);
+  const pctO = Math.max(0, Number(res.ossa?.pct) || 0);
+  const pctA = Math.max(0, Number(res.altro?.pct) || 0);
+  const pctTot = (pctM + pctF + pctO + pctA) || 100;
+  const barX0 = 325.0;
+  const barW = 220.0;
+  const wM = (pctM / pctTot) * barW;
+  const wF = (pctF / pctTot) * barW;
+  const wO = (pctO / pctTot) * barW;
+  const wA = Math.max(0, barW - wM - wF - wO);
+
+  if (wM > 0) s += `q\n0.01 0.52 0.78 rg\n${barX0.toFixed(2)} 614.00 ${wM.toFixed(2)} 20.00 re\nf\nQ\n`;
+  if (wF > 0) s += `q\n0.90 0.35 0.15 rg\n${(barX0 + wM).toFixed(2)} 614.00 ${wF.toFixed(2)} 20.00 re\nf\nQ\n`;
+  if (wO > 0) s += `q\n0.85 0.62 0.10 rg\n${(barX0 + wM + wF).toFixed(2)} 614.00 ${wO.toFixed(2)} 20.00 re\nf\nQ\n`;
+  if (wA > 0) s += `q\n0.40 0.65 0.45 rg\n${(barX0 + wM + wF + wO).toFixed(2)} 614.00 ${wA.toFixed(2)} 20.00 re\nf\nQ\n`;
+  s += `q\n0.3 0.35 0.4 RG\n0.6 w\n${barX0.toFixed(2)} 614.00 ${barW.toFixed(2)} 20.00 re\ns\nQ\n`;
+
+  // Legenda compatta sotto la barra + KPI
+  s += 'q\n0.01 0.52 0.78 rg\n325.00 598.00 7.00 7.00 re\nf\nQ\n';
+  s += 'q\n0.90 0.35 0.15 rg\n435.00 598.00 7.00 7.00 re\nf\nQ\n';
+  s += 'q\n0.85 0.62 0.10 rg\n325.00 584.00 7.00 7.00 re\nf\nQ\n';
+  s += 'q\n0.40 0.65 0.45 rg\n435.00 584.00 7.00 7.00 re\nf\nQ\n';
+  s += 'BT\n';
+  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 335.00 598.50 Tm\n(' + sanitize(`Muscolo ${pctM.toFixed(1)}%`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 445.00 598.50 Tm\n(' + sanitize(`Grasso ${pctF.toFixed(1)}%`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 335.00 584.50 Tm\n(' + sanitize(`Ossa ${pctO.toFixed(1)}%`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 445.00 584.50 Tm\n(' + sanitize(`Altro ${pctA.toFixed(1)}%`) + ') Tj\n';
+  s += '0.15 0.35 0.05 rg\n/F2 8 Tf\n1 0 0 1 325.00 562.00 Tm\n(' + sanitize(`BMI: ${res.bmi || '-'}   |   WHR: ${res.whr || '-'} (${res.whr_valutazione || '-'})`) + ') Tj\n';
   s += 'ET\n';
 
-  s += 'q\n0.98 0.99 0.98 rg\n40.00 442.00 515.00 80.00 re\nf\nQ\n';
-  s += 'q\n0.82 0.88 0.82 RG\n0.8 w\n40.00 442.00 515.00 80.00 re\ns\nQ\n';
+  // ─── RIGA 2: TABELLA MISURE (SINISTRA) + GRAFICI PLICHE & SCALE (DESTRA) ───
+  // Sinistra: Box Tabella Misure Antropometriche (x=40..235, y=348..538)
+  s += 'BT\n';
+  s += '0.25 0.50 0.10 rg\n/F2 9 Tf\n1 0 0 1 40.00 532.00 Tm\n(2. MISURE ANTROPOMETRICHE) Tj\n';
+  s += 'ET\n';
+  s += 'q\n0.98 0.99 0.98 rg\n40.00 348.00 195.00 180.00 re\nf\nQ\n';
+  s += 'q\n0.82 0.88 0.82 RG\n0.8 w\n40.00 348.00 195.00 180.00 re\ns\nQ\n';
+
+  const fmtVal = (v) => (v !== undefined && v !== null && v !== '' ? String(v) : '-');
+  const measRows = [
+    ['PLICHE (mm)', '', true],
+    ['  Tricipite', fmtVal(pliche.tricipite), false],
+    ['  Scapola', fmtVal(pliche.sottoscapola), false],
+    ['  Torace', fmtVal(pliche.torace), false],
+    ['  Addominale', fmtVal(pliche.addominale), false],
+    ['  Iliaca', fmtVal(pliche.iliaca), false],
+    ['  Coscia', fmtVal(pliche.coscia), false],
+    ['  Somma Pliche', `${fmtVal(res.sommaPliche)} mm`, true],
+    ['CIRCONFERENZE (cm)', '', true],
+    ['  Braccio / Vita', `${fmtVal(circ.braccio)} / ${fmtVal(circ.vita)}`, false],
+    ['  Fianchi', fmtVal(circ.fianchi), false],
+    ['  Coscia Rad. / Med.', `${fmtVal(circ.coscia_radice)} / ${fmtVal(circ.coscia_mediana)}`, false],
+    ['DIAMETRI OSSEI (cm)', '', true],
+    ['  Polso / Gomito', `${fmtVal(diam.polso)} / ${fmtVal(diam.gomito)}`, false],
+    ['  Ginocchio / Caviglia', `${fmtVal(diam.ginocchio)} / ${fmtVal(diam.caviglia)}`, false],
+  ];
+  s += 'BT\n';
+  let measY = 516.0;
+  measRows.forEach(([lbl, val, isHdr]) => {
+    if (isHdr) {
+      s += `0.15 0.35 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 47.00 ${measY.toFixed(2)} Tm\n(${sanitize(lbl)}) Tj\n`;
+      if (val) {
+        s += `0.1 0.15 0.2 rg\n/F2 7.5 Tf\n1 0 0 1 165.00 ${measY.toFixed(2)} Tm\n(${sanitize(val)}) Tj\n`;
+      }
+    } else {
+      s += `0.25 0.30 0.35 rg\n/F1 7.5 Tf\n1 0 0 1 47.00 ${measY.toFixed(2)} Tm\n(${sanitize(lbl)}) Tj\n`;
+      s += `0.1 0.15 0.2 rg\n/F2 7.5 Tf\n1 0 0 1 165.00 ${measY.toFixed(2)} Tm\n(${sanitize(val)}) Tj\n`;
+    }
+    measY -= 11.2;
+  });
+  s += 'ET\n';
+
+  // Destra Alto: Grafico Distribuzione Grasso Sottocutaneo (6 Pliche) (x=245..555, y=432..528)
+  s += 'BT\n';
+  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 245.00 532.00 Tm\n(DISTRIBUZIONE GRASSO SOTTOCUTANEO \\(PLICHE\\)) Tj\n';
+  s += 'ET\n';
+  s += 'q\n0.98 0.99 1.00 rg\n245.00 432.00 310.00 96.00 re\nf\nQ\n';
+  s += 'q\n0.75 0.85 0.95 RG\n0.8 w\n245.00 432.00 310.00 96.00 re\ns\nQ\n';
+
+  const skinfoldBars = [
+    ['TRICIPITE', parseFloat(String(pliche.tricipite || 0).replace(',', '.')) || 0],
+    ['SCAPOLA', parseFloat(String(pliche.sottoscapola || 0).replace(',', '.')) || 0],
+    ['TORACE', parseFloat(String(pliche.torace || 0).replace(',', '.')) || 0],
+    ['ADDOMINALE', parseFloat(String(pliche.addominale || 0).replace(',', '.')) || 0],
+    ['ILIACA', parseFloat(String(pliche.iliaca || 0).replace(',', '.')) || 0],
+    ['COSCIA', parseFloat(String(pliche.coscia || 0).replace(',', '.')) || 0],
+  ];
+  const sfRef = (res.sesso || inp.sesso) === 'F' ? 14 : 10; // soglia riferimento mm
+  const sfChartX = 325.0;
+  const sfChartW = 180.0;
+  const sfMaxMm = Math.max(25, ...skinfoldBars.map((b) => Math.ceil(b[1] / 5) * 5));
+  // Linea verticale di riferimento OK
+  const sfRefX = sfChartX + (sfRef / sfMaxMm) * sfChartW;
+  s += `q\n0.70 0.80 0.70 RG\n0.6 w\n${sfRefX.toFixed(2)} 438.00 m\n${sfRefX.toFixed(2)} 522.00 l\nS\nQ\n`;
+
+  let sfY = 513.0;
+  skinfoldBars.forEach(([lbl, mm]) => {
+    const bw = Math.min(sfChartW, Math.max(2, (mm / sfMaxMm) * sfChartW));
+    const isHigh = mm > sfRef * 1.4;
+    const barRgb = isHigh ? '0.90 0.45 0.15' : '0.35 0.72 0.25';
+    s += 'BT\n';
+    s += `0.25 0.30 0.35 rg\n/F1 7 Tf\n1 0 0 1 253.00 ${sfY.toFixed(2)} Tm\n(${lbl}) Tj\n`;
+    s += 'ET\n';
+    // Sfondo barra
+    s += `q\n0.92 0.94 0.96 rg\n${sfChartX.toFixed(2)} ${(sfY - 1.5).toFixed(2)} ${sfChartW.toFixed(2)} 8.00 re\nf\nQ\n`;
+    // Barra valore
+    if (mm > 0) {
+      s += `q\n${barRgb} rg\n${sfChartX.toFixed(2)} ${(sfY - 1.5).toFixed(2)} ${bw.toFixed(2)} 8.00 re\nf\nQ\n`;
+    }
+    s += 'BT\n';
+    s += `0.1 0.15 0.2 rg\n/F2 7 Tf\n1 0 0 1 512.00 ${sfY.toFixed(2)} Tm\n(${mm > 0 ? mm.toFixed(1) + ' mm' : '-'}) Tj\n`;
+    s += 'ET\n';
+    sfY -= 14.0;
+  });
+
+  // Destra Basso: Scale Graduate BMI & % Grasso Corporeo (x=245..555, y=348..424)
+  s += 'q\n0.98 0.99 0.98 rg\n245.00 348.00 310.00 76.00 re\nf\nQ\n';
+  s += 'q\n0.82 0.88 0.82 RG\n0.8 w\n245.00 348.00 310.00 76.00 re\ns\nQ\n';
+
+  const drawScaleBar = (label, val, minV, maxV, okMin, okMax, yPos, unit) => {
+    const sx = 325.0;
+    const sw = 195.0;
+    const okX = sx + ((Math.max(minV, okMin) - minV) / (maxV - minV)) * sw;
+    const okW = ((Math.min(maxV, okMax) - Math.max(minV, okMin)) / (maxV - minV)) * sw;
+    s += `q\n0.90 0.92 0.94 rg\n${sx.toFixed(2)} ${yPos.toFixed(2)} ${sw.toFixed(2)} 7.00 re\nf\nQ\n`;
+    s += `q\n0.72 0.90 0.72 rg\n${okX.toFixed(2)} ${yPos.toFixed(2)} ${okW.toFixed(2)} 7.00 re\nf\nQ\n`;
+    const clamped = Math.min(maxV, Math.max(minV, Number(val) || minV));
+    const markerX = sx + ((clamped - minV) / (maxV - minV)) * sw;
+    s += `q\n0.10 0.20 0.45 rg\n${(markerX - 2).toFixed(2)} ${(yPos - 2).toFixed(2)} 4.00 11.00 re\nf\nQ\n`;
+    s += 'BT\n';
+    s += `0.15 0.30 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 253.00 ${(yPos + 1).toFixed(2)} Tm\n(${sanitize(label)}) Tj\n`;
+    s += `0.1 0.15 0.2 rg\n/F2 7.5 Tf\n1 0 0 1 524.00 ${(yPos + 1).toFixed(2)} Tm\n(${sanitize(val ? String(val) + unit : '-')}) Tj\n`;
+    s += `0.45 0.50 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 ${sx.toFixed(2)} ${(yPos - 9).toFixed(2)} Tm\n(${minV}) Tj\n`;
+    s += `0.45 0.50 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 ${(sx + sw - 10).toFixed(2)} ${(yPos - 9).toFixed(2)} Tm\n(${maxV}) Tj\n`;
+    s += 'ET\n';
+  };
+  drawScaleBar('BMI (kg/m2)', res.bmi, 10, 45, 18.5, 24.9, 400.0, '');
+  drawScaleBar('Grasso %', res.grasso?.pct, 5, 45, (res.sesso || inp.sesso) === 'F' ? 16 : 8, (res.sesso || inp.sesso) === 'F' ? 25 : 18, 366.0, '%');
+
+  // ─── RIGA 3: METABOLISMO BASALE & ZONE CARDIACHE (y=248..336) ──────────────
+  s += 'BT\n';
+  s += '0.70 0.35 0.05 rg\n/F2 9 Tf\n1 0 0 1 40.00 332.00 Tm\n(3. METABOLISMO BASALE & PARAMETRI FISIOLOGICI) Tj\n';
+  s += 'ET\n';
+
+  s += 'q\n0.99 0.98 0.95 rg\n40.00 248.00 515.00 78.00 re\nf\nQ\n';
+  s += 'q\n0.90 0.80 0.70 RG\n0.8 w\n40.00 248.00 515.00 78.00 re\ns\nQ\n';
 
   s += 'BT\n';
-  s += '0.15 0.30 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 508.00 Tm\n(Plicometria \\(mm\\):) Tj\n';
-  s += '0.2 0.25 0.3 rg\n/F1 7.5 Tf\n1 0 0 1 142.00 508.00 Tm\n(' + sanitize(`Tric: ${pliche.tricipite ?? '-'} | Sottosc: ${pliche.sottoscapola ?? '-'} | Tor: ${pliche.torace ?? '-'} | Add: ${pliche.addominale ?? '-'} | Ileo: ${pliche.iliaca ?? '-'} | Cosc: ${pliche.coscia ?? '-'}`) + ') Tj\n';
-  s += '0.15 0.30 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 478.00 508.00 Tm\n(' + sanitize(`Somma: ${res.sommaPliche || '-'} mm`) + ') Tj\n';
+  s += '0.55 0.25 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 310.00 Tm\n(BMR Basale Muscolare \\(FITcompX\\):) Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F2 10 Tf\n1 0 0 1 215.00 310.00 Tm\n(' + sanitize(`${meta.bmrFITcompX || '-'} kcal/die`) + ') Tj\n';
 
-  s += '0.15 0.30 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 488.00 Tm\n(Circonferenze \\(cm\\):) Tj\n';
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 145.00 488.00 Tm\n(' + sanitize(`Braccio: ${circ.braccio ?? '-'} | Vita: ${circ.vita ?? '-'} | Fianchi: ${circ.fianchi ?? '-'} | Coscia radice: ${circ.coscia_radice ?? '-'} | Coscia med.: ${circ.coscia_mediana ?? '-'}`) + ') Tj\n';
+  s += '0.35 0.40 0.45 rg\n/F1 8 Tf\n1 0 0 1 50.00 294.00 Tm\n(BMR Harris-Benedict Standard:) Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 215.00 294.00 Tm\n(' + sanitize(`${meta.bmrHarrisBenedict || '-'} kcal/die`) + ') Tj\n';
 
-  s += '0.15 0.30 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 468.00 Tm\n(Diametri Ossei \\(cm\\):) Tj\n';
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 145.00 468.00 Tm\n(' + sanitize(`Polso: ${diam.polso ?? '-'} | Gomito: ${diam.gomito ?? '-'} | Ginocchio: ${diam.ginocchio ?? '-'} | Caviglia: ${diam.caviglia ?? '-'}`) + ') Tj\n';
-
-  if (res.distretti) {
-    s += '0.15 0.30 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 448.00 Tm\n(Stima Segmentale:) Tj\n';
-    s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 145.00 448.00 Tm\n(' + sanitize(`Muscolo Braccio: ~${res.distretti.braccio?.muscolo_kg || '-'} kg (${res.distretti.braccio?.muscolo_pct || '-'}%)  |  Muscolo Coscia: ~${res.distretti.coscia?.muscolo_kg || '-'} kg (${res.distretti.coscia?.muscolo_pct || '-'}%)`) + ') Tj\n';
+  const tbwVal = res.tbw ?? res.fisiologia?.tbwLitri;
+  const glicVal = res.glicogeno ?? res.fisiologia?.glicogenoGr;
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 50.00 276.00 Tm\n(' + sanitize(`Acqua Corporea (TBW): ${tbwVal ? tbwVal + ' L' : '-'}   |   Glicogeno: ${glicVal ? glicVal + ' g' : '-'}`) + ') Tj\n';
+  if (res.distretti || res.muscolo?.superioreKg) {
+    const supLabel = res.distretti?.braccio?.muscolo_kg
+      ? `Muscolo Braccio: ~${res.distretti.braccio.muscolo_kg} kg (${res.distretti.braccio.muscolo_pct || '-'}%)  |  Coscia: ~${res.distretti.coscia?.muscolo_kg || '-'} kg (${res.distretti.coscia?.muscolo_pct || '-'}%)`
+      : `Distretto Superiore: ${res.muscolo.superioreKg} kg (${res.muscolo.scoreSup || '-'}/10)  |  Inferiore: ${res.muscolo.inferioreKg} kg (${res.muscolo.scoreInf || '-'}/10)`;
+    s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 50.00 260.00 Tm\n(' + sanitize(supLabel) + ') Tj\n';
   }
+
+  // Colonna destra del box 3: Frequenze Cardiache Karvonen
+  s += '0.55 0.25 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 350.00 310.00 Tm\n(Zone Cardiache \\(Karvonen\\):) Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 294.00 Tm\n(' + sanitize(`Aerobica: ${fq.aerobica ? fq.aerobica + ' bpm' : '-'}`) + ') Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 278.00 Tm\n(' + sanitize(`Anaerobica: ${fq.anaerobica ? fq.anaerobica + ' bpm' : '-'}`) + ') Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 262.00 Tm\n(' + sanitize(`FC Max Teorica: ${fq.massima ? fq.massima + ' bpm' : '-'}`) + ') Tj\n';
   s += 'ET\n';
 
-  // SEZIONE 3: METABOLISMO BASALE & FISIOLOGIA
+  // ─── RIGA 4: VALUTAZIONE CLINICA DEL NUTRIZIONISTA (y=64..234) ──────────────
   s += 'BT\n';
-  s += '0.70 0.35 0.05 rg\n/F2 10 Tf\n1 0 0 1 40.00 422.00 Tm\n(3. METABOLISMO BASALE & PARAMETRI FISIOLOGICI) Tj\n';
+  s += '0.10 0.45 0.20 rg\n/F2 9 Tf\n1 0 0 1 40.00 232.00 Tm\n(4. VALUTAZIONE CLINICA DEL NUTRIZIONISTA) Tj\n';
   s += 'ET\n';
 
-  s += 'q\n0.99 0.98 0.95 rg\n40.00 342.00 515.00 70.00 re\nf\nQ\n';
-  s += 'q\n0.90 0.80 0.70 RG\n0.8 w\n40.00 342.00 515.00 70.00 re\ns\nQ\n';
+  s += 'q\n0.95 0.98 0.94 rg\n40.00 64.00 515.00 162.00 re\nf\nQ\n';
+  s += 'q\n0.65 0.85 0.65 RG\n0.8 w\n40.00 64.00 515.00 162.00 re\ns\nQ\n';
 
   s += 'BT\n';
-  s += '0.55 0.25 0.05 rg\n/F2 9 Tf\n1 0 0 1 50.00 395.00 Tm\n(BMR Basale Muscolare \\(FITcompX - massa magra e muscolo\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F2 9.5 Tf\n1 0 0 1 360.00 395.00 Tm\n(' + sanitize(`${meta.bmrFITcompX || '-'} kcal / die`) + ') Tj\n';
-
-  s += '0.4 0.45 0.5 rg\n/F1 8.5 Tf\n1 0 0 1 50.00 380.00 Tm\n(BMR Basale Standard \\(Formula Harris-Benedict\\):) Tj\n';
-  s += '0.3 0.35 0.4 rg\n/F1 8.5 Tf\n1 0 0 1 360.00 380.00 Tm\n(' + sanitize(`${meta.bmrHarrisBenedict || '-'} kcal / die`) + ') Tj\n';
-
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 50.00 365.00 Tm\n(' + sanitize(`Acqua Corporea Totale (TBW): ${res.tbw ? res.tbw + ' litri' : '-'}   |   Riserve Glicogeno muscolare + epatico stimato: ${res.glicogeno ? res.glicogeno + ' g' : '-'}`) + ') Tj\n';
-
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 50.00 351.00 Tm\n(' + sanitize(`Frequenze Cardiache Allenamento (Karvonen): Aerobica: ${fq.aerobica ? fq.aerobica + ' bpm' : '-'}  |  Anaerobica: ${fq.anaerobica ? fq.anaerobica + ' bpm' : '-'}  |  FC Max: ${fq.massima ? fq.massima + ' bpm' : '-'}`) + ') Tj\n';
-  s += 'ET\n';
-
-  // SEZIONE 4: VALUTAZIONE CLINICA DEL NUTRIZIONISTA
-  s += 'BT\n';
-  s += '0.10 0.45 0.20 rg\n/F2 10 Tf\n1 0 0 1 40.00 322.00 Tm\n(4. VALUTAZIONE CLINICA DEL NUTRIZIONISTA) Tj\n';
-  s += 'ET\n';
-
-  s += 'q\n0.95 0.98 0.94 rg\n40.00 70.00 515.00 242.00 re\nf\nQ\n';
-  s += 'q\n0.65 0.85 0.65 RG\n0.8 w\n40.00 70.00 515.00 242.00 re\ns\nQ\n';
-
-  s += 'BT\n';
-  s += '0.10 0.35 0.15 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 294.00 Tm\n(Referto e Diagnosi Funzionale:) Tj\n';
+  s += '0.10 0.35 0.15 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 208.00 Tm\n(Referto e Diagnosi Funzionale:) Tj\n';
   s += '0.15 0.25 0.15 rg\n/F1 8.5 Tf\n';
 
   const diagnosiText = res.diagnosi || 'Valutazione della composizione corporea effettuata mediante metodica antropometrica e plicometrica a 4 compartimenti. La distribuzione dei tessuti e il metabolismo basale calcolato forniscono la base per la pianificazione nutrizionale personalizzata.';
   const diagWords = diagnosiText.split(' ');
   let curLine = '';
-  let curY = 278.00;
+  let curY = 192.00;
   diagWords.forEach((w) => {
-    if ((curLine + ' ' + w).trim().length > 82) {
-      s += `1 0 0 1 50.00 ${curY.toFixed(2)} Tm\n(${sanitize(curLine.trim())}) Tj\n`;
-      curY -= 13.00;
+    if ((curLine + ' ' + w).trim().length > 86) {
+      if (curY >= 72.0) {
+        s += `1 0 0 1 50.00 ${curY.toFixed(2)} Tm\n(${sanitize(curLine.trim())}) Tj\n`;
+      }
+      curY -= 12.50;
       curLine = w;
     } else {
       curLine += (curLine ? ' ' : '') + w;
     }
   });
-  if (curLine.trim()) {
+  if (curLine.trim() && curY >= 72.0) {
     s += `1 0 0 1 50.00 ${curY.toFixed(2)} Tm\n(${sanitize(curLine.trim())}) Tj\n`;
   }
   s += 'ET\n';
