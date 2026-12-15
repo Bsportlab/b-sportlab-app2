@@ -2171,7 +2171,36 @@ export default function AdminForm({
                 })() : null}
               </View>
 
+              {(() => {
+                const selfKjWeek = cur.diario_alimentare?.__self_kj_week;
+                const selfDaysWithVal = (selfKjWeek?.days || []).filter((d) => d.kj !== null && d.kj !== undefined && d.kj !== '');
+                if (selfDaysWithVal.length === 0) return null;
+                return (
+                  <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 8, padding: 10, marginBottom: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#065F46', marginBottom: 4 }}>
+                      🏃 kJ inseriti dall’atleta in autogestione:
+                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {selfDaysWithVal.map((sd, sIdx) => (
+                        <View key={sd.id || sIdx} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#A7F3D0', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#047857' }}>
+                            {sd.nome || sd.data}: {sd.kj} kJ
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                );
+              })()}
+
               {(cur.piano_dati?.giorni_atleta || []).map((g, idx) => {
+                const selfKjWeek = cur.diario_alimentare?.__self_kj_week;
+                const gIso = g.data && String(g.data).includes('/') ? String(g.data).split('/').reverse().join('-') : null;
+                const rawSelfFromMap = selfKjWeek?.map?.[g.id] ?? selfKjWeek?.map?.[g.data] ?? selfKjWeek?.days?.find((d) => (g.id && d.id === g.id) || (g.data && d.data === g.data))?.kj;
+                const rawSelfFromDiary = gIso ? cur.diario_alimentare?.[gIso]?.customKj : null;
+                const athleteSelfKj = (rawSelfFromMap !== undefined && rawSelfFromMap !== null && rawSelfFromMap !== '')
+                  ? rawSelfFromMap
+                  : ((rawSelfFromDiary !== undefined && rawSelfFromDiary !== null && rawSelfFromDiary !== '') ? rawSelfFromDiary : null);
                 const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
                 const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
                 const kj1 = safeNum(g.kj) || 0;
@@ -2328,10 +2357,17 @@ export default function AdminForm({
 
                     {isDayCollapsed ? (
                       <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                        📅 {g.data} • ⚡ {kj} kJ • 🔥 {totKcalEst} kcal (P:{totP}g • C:{totC}g • G:{totF}g)
+                        📅 {g.data} • ⚡ {kj} kJ{athleteSelfKj !== null ? ` (🏃 Atleta: ${athleteSelfKj} kJ)` : ''} • 🔥 {totKcalEst} kcal (P:{totP}g • C:{totC}g • G:{totF}g)
                       </Text>
                     ) : (
                       <>
+                    {athleteSelfKj !== null ? (
+                      <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5, marginTop: 4, marginBottom: 4 }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#065F46' }}>
+                          🏃 kJ inseriti dall’atleta in autonomia: {athleteSelfKj} kJ (piano: {kj} kJ)
+                        </Text>
+                      </View>
+                    ) : null}
 
                     {/* SELETTORE DESTINAZIONE DUPLICAZIONE (Mantiene nome e data del giorno scelto) */}
                     {isDupOpen ? (
@@ -3571,7 +3607,7 @@ export default function AdminForm({
       {/* ─── 7. DIARIO ALIMENTARE & ALIMENTI PERSONALI DEL PAZIENTE ──────── */}
       {(() => {
         const diaryMap = cur.diario_alimentare && typeof cur.diario_alimentare === 'object' ? cur.diario_alimentare : {};
-        const foodDiaryDates = Object.keys(diaryMap).sort().reverse();
+        const foodDiaryDates = Object.keys(diaryMap).filter((k) => !k.startsWith('__')).sort().reverse();
         const activeDiaryDate = (selectedFoodDiaryDate && diaryMap[selectedFoodDiaryDate]) ? selectedFoodDiaryDate : (foodDiaryDates[0] || null);
         const dayLog = activeDiaryDate ? diaryMap[activeDiaryDate] : null;
         const personalFoods = Array.isArray(cur.alimenti_personali) ? cur.alimenti_personali : [];
