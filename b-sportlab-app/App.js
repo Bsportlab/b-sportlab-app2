@@ -52,6 +52,8 @@ export default function App() {
 
   const [lang, setLang] = useState('it');
   const [role, setRole] = useState(null);
+  const [doctorPreview, setDoctorPreview] = useState(null);
+  const [restoreAdminCur, setRestoreAdminCur] = useState(null);
   const [paziente, setPaziente] = useState(null);
   const [passInput, setPassInput] = useState(() => {
     if (typeof window !== 'undefined' && window.location && window.location.search) {
@@ -178,12 +180,57 @@ const lastCloudDailyCoreRef = useRef(null);
         setSeason(data.stagione || 'all');
         if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
         setRole('patient');
+        setQuizDone(true);
         setPassErr('');
       }
     } catch (e) {
       setPassErr(tRef.current.connErr);
     }
   }, []);
+
+  const openPatientFromDoctor = useCallback(async (patientOrCode, fromFormCur = null) => {
+    try {
+      let data = typeof patientOrCode === 'object' && patientOrCode ? patientOrCode : null;
+      if (!data && typeof patientOrCode === 'string' && patientOrCode.trim()) {
+        data = await getPaziente(patientOrCode.trim().toUpperCase());
+      }
+      if (!data) return;
+      setDoctorPreview({ returnCur: fromFormCur || null });
+      setPaziente(data);
+      setFlt(data.intolleranze || []);
+      setSeason(data.stagione || 'all');
+      if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
+      setTab('calc');
+      setRole('patient');
+      setQuizDone(true);
+      setPassErr('');
+    } catch (e) {
+      console.warn('Errore apertura anteprima paziente:', e);
+    }
+  }, []);
+
+  const exitDoctorPreview = useCallback(() => {
+    const retCur = doctorPreview?.returnCur || null;
+    dailyLogLoadedKeyRef.current = null;
+    customFoodsLoadedKeyRef.current = null;
+    selfKjLoadedKeyRef.current = null;
+    selfRecoveryLoadedKeyRef.current = null;
+    lastCloudDailyCoreRef.current = null;
+    setRestoreAdminCur(retCur);
+    setDoctorPreview(null);
+    setPaziente(null);
+    setQuizDone(false);
+    setShowTour(false);
+    setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+    setConsumedPlateItems({});
+    setPeriConsumed({ intra: false, post: false });
+    setCustomIntraC(null);
+    setIntraAdjustMode(null);
+    setCustomAthleteKjMap({});
+    setCustomRecovery(null);
+    setCustomFoods([]);
+    setRole('doctor');
+  }, [doctorPreview]);
 
   useEffect(() => {
     let active = true;
@@ -241,10 +288,10 @@ const lastCloudDailyCoreRef = useRef(null);
 
   const savedCode = paziente?.codice || '';
   useEffect(() => {
-    if (loaded) {
+    if (loaded && !doctorPreview) {
       M.saveLocal({ lang, savedCode, pantry, bad, weekPlan, favs });
     }
-  }, [lang, savedCode, pantry, bad, weekPlan, favs, loaded]);
+  }, [lang, savedCode, pantry, bad, weekPlan, favs, loaded, doctorPreview]);
 
   // ─── MEMORIZZAZIONE GIORNALIERA DIARIO LIBERO & COMPONI PIATTO ─────────
   const todayIsoKey = M.formatIsoDate(new Date());
@@ -513,7 +560,7 @@ const lastCloudDailyCoreRef = useRef(null);
   langRef.current = lang;
 
   const checkSilentUpdate = useCallback(async (isManual = false) => {
-    if (role !== 'patient' || !paziente?.codice) return;
+    if (doctorPreview || role !== 'patient' || !paziente?.codice) return;
     const code = paziente.codice;
 
     const now = Date.now();
@@ -656,7 +703,9 @@ const lastCloudDailyCoreRef = useRef(null);
     setPesoMsg(t.weightSaved || '✅ Peso salvato!');
     setTimeout(() => setPesoMsg(''), 3000);
     try {
-      await salvaPesoPaziente(paziente.codice, val, todayStr);
+      if (!doctorPreview) {
+        await salvaPesoPaziente(paziente.codice, val, todayStr);
+      }
     } catch (e) {
       console.warn('Errore salvataggio peso:', e);
     }
@@ -671,13 +720,19 @@ const lastCloudDailyCoreRef = useRef(null);
     };
     setPaziente(updatedPaz);
     try {
-      await eliminaPesoPaziente(paziente.codice, dataStr);
+      if (!doctorPreview) {
+        await eliminaPesoPaziente(paziente.codice, dataStr);
+      }
     } catch (e) {
       console.warn('Errore eliminazione peso:', e);
     }
   };
 
   const handleLogout = () => {
+    if (doctorPreview) {
+      exitDoctorPreview();
+      return;
+    }
     confirmAction({
       title: t?.confirmLogoutTitle || 'Conferma uscita',
       message: t?.confirmLogoutMsg || 'Sei sicuro di voler uscire dal tuo piano?',
@@ -756,7 +811,7 @@ const handleAddCustomFood = (foodObj) => {
   if (!foodObj || !foodObj.id) return;
   setCustomFoods((prev) => {
     const next = [foodObj, ...prev.filter((x) => x.id !== foodObj.id)];
-    if (savedCode) {
+    if (savedCode && !doctorPreview) {
       salvaAlimentiPersonali(savedCode, next).catch(() => {});
       setPaziente((p) => (p ? { ...p, alimenti_personali: next } : p));
     }
@@ -767,7 +822,7 @@ const handleAddCustomFood = (foodObj) => {
 const handleRemoveCustomFood = (foodId) => {
   setCustomFoods((prev) => {
     const next = prev.filter((x) => x.id !== foodId);
-    if (savedCode) {
+    if (savedCode && !doctorPreview) {
       salvaAlimentiPersonali(savedCode, next).catch(() => {});
       setPaziente((p) => (p ? { ...p, alimenti_personali: next } : p));
     }
@@ -775,6 +830,19 @@ const handleRemoveCustomFood = (foodId) => {
   });
 };
   const todayDMY = useMemo(() => M.formatDateDMY(new Date()), []);
+  const prevDiaryEntries = useMemo(() => {
+    const diaryMap = normPaz?.diario_alimentare || {};
+    const prevKeys = Object.keys(diaryMap)
+      .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && k < todayIsoKey)
+      .sort((a, b) => b.localeCompare(a));
+    for (const k of prevKeys) {
+      const entries = diaryMap[k]?.diaryEntries;
+      if (entries && Object.values(entries).some((arr) => Array.isArray(arr) && arr.length > 0)) {
+        return entries;
+      }
+    }
+    return {};
+  }, [normPaz?.diario_alimentare, todayIsoKey]);
   const athleteDays = useMemo(() => {
     const rawDays = normPaz?.piano_dati?.giorni_atleta || [];
     if (normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta || rawDays.length === 0) {
@@ -797,6 +865,7 @@ const handleRemoveCustomFood = (foodId) => {
 
   // Sync cloud dei kJ settimanali inseriti dall'atleta in autogestione
   useEffect(() => {
+    if (doctorPreview) return;
     if (!activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
     if (!savedCode || normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta) return;
     const timer = setTimeout(() => {
@@ -971,7 +1040,7 @@ const allTargetDays = useMemo(() => {
 
   // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
   useEffect(() => {
-    if (role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
+    if (doctorPreview || role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
     const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode, customKj: activeOverrideKj, customRecovery });
     if (lastCloudDailyCoreRef.current === coreSerialized) return;
 
@@ -1040,6 +1109,10 @@ const allTargetDays = useMemo(() => {
 
   useEffect(() => {
     if (quizDone && daily && daily.mealTargets) {
+      if (dietMode === 'RICETTE' && (!results.Colazione || results.Colazione.length === 0)) {
+        setResults(M.generateAllMeals(RECIPES, { daily, prepMode, mealKinds, flt, season, bad, pantry }));
+        return;
+      }
       setResults((prev) => {
         const next = {};
         let hasChanges = false;
@@ -1056,7 +1129,7 @@ const allTargetDays = useMemo(() => {
         return hasChanges ? next : prev;
       });
     }
-  }, [daily, quizDone]);
+  }, [daily, quizDone, dietMode]);
 
   const startWithQuiz = (selectedMood) => {
     setPrepMode(selectedMood);
@@ -1068,6 +1141,20 @@ const allTargetDays = useMemo(() => {
 
   const patientName = (paziente?.anagrafica?.nome || paziente?.nome || '').trim();
 
+  const doctorBanner = doctorPreview ? (
+    <View style={{ backgroundColor: '#0284C7', paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800', flex: 1 }} numberOfLines={1}>
+        👨‍⚕️ Anteprima Paziente • {paziente?.codice}
+      </Text>
+      <TouchableOpacity
+        onPress={exitDoctorPreview}
+        style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, flexShrink: 0 }}
+      >
+        <Text style={{ color: '#0369A1', fontSize: 11.5, fontWeight: '800' }}>← Torna al Dottore</Text>
+      </TouchableOpacity>
+    </View>
+  ) : null;
+
   let screenContent = null;
 
   if (role === 'doctor') {
@@ -1076,8 +1163,13 @@ const allTargetDays = useMemo(() => {
         onLogout={async () => {
           await signOutDoctor();
           setRole(null);
+          setDoctorPreview(null);
+          setRestoreAdminCur(null);
           setPassInput('');
         }}
+        onOpenPatientView={openPatientFromDoctor}
+        restoreCur={restoreAdminCur}
+        onConsumedRestoreCur={() => setRestoreAdminCur(null)}
       />
     );
   } else if (role !== 'patient' || !paziente) {
@@ -1096,6 +1188,7 @@ const allTargetDays = useMemo(() => {
   } else if (!quizDone) {
     screenContent = (
       <SafeAreaView style={[s.bg, { backgroundColor: '#F8FAFC', flex: 1, minHeight: 0 }]}>
+        {doctorBanner}
         <View style={[s.top, { backgroundColor: '#0F172A', borderBottomColor: '#1E293B' }]}>
           <Image
             source={require('./assets/logo.png')}
@@ -1356,7 +1449,7 @@ const allTargetDays = useMemo(() => {
               >
                 <View style={s.rowBet}>
                   <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
-                    🍽️ {lang === 'fr' ? 'Composer Assiette Simple' : lang === 'en' ? 'Build Simple Plate' : 'Componi Piatto Semplice'}
+                    🍽️ {t.modePlate || 'Componi Piatto Semplice'}
                   </Text>
                   <Text style={{ fontSize: 13 }}>👉</Text>
                 </View>
@@ -1380,7 +1473,7 @@ const allTargetDays = useMemo(() => {
               >
                 <View style={s.rowBet}>
                   <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
-                    🥗 {lang === 'fr' ? 'Livre de Recettes B-sportlab' : lang === 'en' ? 'B-sportlab Recipe Book' : 'Ricettario B-sportlab'}
+                    🥗 {t.modeRecipes || 'Ricettario B-sportlab'}
                   </Text>
                   <Text style={{ fontSize: 13 }}>👉</Text>
                 </View>
@@ -1478,6 +1571,7 @@ const allTargetDays = useMemo(() => {
 
     screenContent = (
     <SafeAreaView style={[s.bg, { backgroundColor: '#F8FAFC', flex: 1, minHeight: 0 }]}>
+      {doctorBanner}
       <View style={[s.top, { backgroundColor: '#0F172A', borderBottomColor: '#1E293B' }]}>
         <Image
           source={require('./assets/logo.png')}
@@ -1514,7 +1608,7 @@ const allTargetDays = useMemo(() => {
                     ? (lang === 'fr' ? '⚙︎ Mode' : lang === 'en' ? '⚙︎ Mode' : '⚙︎ Modalità')
                     : (lang === 'fr' ? '📅 Jour / Mode' : lang === 'en' ? '📅 Day / Mode' : '📅 Giorno / Modalità'))
                 : (normPaz?.metodo === 'BENESSERE'
-                    ? (lang === 'fr' ? '⚙︎ Prép' : '⚙︎ Prep')
+                    ? (lang === 'fr' ? '⚙︎ Réglages' : lang === 'en' ? '⚙︎ Setup' : '⚙︎ Setup')
                     : (lang === 'fr' ? '📅 Changer Jour' : lang === 'en' ? '📅 Change Day' : '📅 Cambia Giorno'))}
             </Text>
           </TouchableOpacity>
@@ -1549,7 +1643,17 @@ const allTargetDays = useMemo(() => {
               </View>
             ) : null}
 
-            {/* Card Unica Compatta: Saluto + Giornata + Idratazione (+ Passi / kJ autonomi) */}
+            {/* Avviso piano scaduto (Atleta) */}
+            {normPaz?.metodo === 'ATLETA' && isPlanExpired ? (
+              <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 10 }]}>
+                <Text style={[s.wTit, { color: '#1E40AF' }]}>{t.microcycleEndedTitle || '📅 Microciclo Terminato'}</Text>
+                <Text style={[s.wSub, { color: '#1D4ED8' }]}>
+                  {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo piano del dottore, puoi continuare selezionando una qualsiasi delle giornate:'}
+                </Text>
+              </View>
+            ) : null}
+
+            {/* Card Unica Compatta: Saluto + Giornata + Idratazione (+ Passi / kJ autonomi / Cambio Rapido) */}
             <View style={[s.card, { borderLeftWidth: 4, borderLeftColor: '#0F172A', paddingVertical: 13, paddingHorizontal: 15, marginBottom: 14 }]}>
               <View style={[s.rowBet, { alignItems: 'center', marginBottom: 4 }]}>
                 <Text style={[s.bold, { fontSize: 15.5, color: '#0F172A', marginTop: 0, marginBottom: 0, flex: 1, marginRight: 8 }]}>
@@ -1632,6 +1736,113 @@ const allTargetDays = useMemo(() => {
                   </Text>
                 </View>
               ) : null}
+
+              {/* Barra Rapida Inline: Cambio Giorno (Atleta/Fitness) & Cambio Modalità */}
+              {normPaz?.metodo === 'ATLETA' && athleteDays.length > 0 ? (
+                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {athleteDays.map((g) => {
+                      const active = g.id === activeAthleteDay?.id;
+                      return (
+                        <TouchableOpacity
+                          key={g.id}
+                          onPress={() => setAthleteDayId(g.id)}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 8,
+                            borderWidth: active ? 1.5 : 1,
+                            borderColor: active ? LIME_DARK : '#CBD5E1',
+                            backgroundColor: active ? '#F7FEE7' : '#F8FAFC',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
+                            {trDayLabel(g.nome, lang)} ({g.data})
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : normPaz?.metodo === 'FITNESS' ? (
+                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    <TouchableOpacity
+                      onPress={() => { setDayType('OFF'); setFitnessWorkoutId(null); }}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        borderWidth: (!fitnessWorkoutId && dayType === 'OFF') ? 1.5 : 1,
+                        borderColor: (!fitnessWorkoutId && dayType === 'OFF') ? LIME_DARK : '#CBD5E1',
+                        backgroundColor: (!fitnessWorkoutId && dayType === 'OFF') ? '#F7FEE7' : '#F8FAFC',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: (!fitnessWorkoutId && dayType === 'OFF') ? '800' : '600', color: (!fitnessWorkoutId && dayType === 'OFF') ? LIME_TEXT : '#334155' }}>
+                        🛌 {t.dayOff}
+                      </Text>
+                    </TouchableOpacity>
+                    {(normPaz.piano_dati?.workouts_fitness || []).map((w) => {
+                      const active = fitnessWorkoutId === w.id || (dayType === 'ON' && !fitnessWorkoutId && w.id === normPaz.piano_dati.workouts_fitness[0]?.id);
+                      return (
+                        <TouchableOpacity
+                          key={w.id}
+                          onPress={() => { setDayType('ON'); setFitnessWorkoutId(w.id); }}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 8,
+                            borderWidth: active ? 1.5 : 1,
+                            borderColor: active ? LIME_DARK : '#CBD5E1',
+                            backgroundColor: active ? '#F7FEE7' : '#F8FAFC',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
+                            🔥 {w.nome}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              {!isFixedMode ? (
+                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0', flexDirection: 'row', gap: 6 }}>
+                  {[
+                    ['PIATTO', `🍽️ ${t.modePlate || 'Componi Piatto'}`],
+                    ['RICETTE', `🥗 ${t.modeRecipes || 'Ricettario'}`],
+                    ['DIARIO', `🎯 ${t.modeDiary || 'Diario Libero'}`],
+                  ].map(([mId, mLbl]) => {
+                    const active = dietMode === mId;
+                    return (
+                      <TouchableOpacity
+                        key={mId}
+                        onPress={() => {
+                          setDietMode(mId);
+                          if (mId === 'RICETTE' && daily && (!results.Colazione || results.Colazione.length === 0)) {
+                            setResults(M.generateAllMeals(RECIPES, { daily, prepMode, mealKinds, flt, season, bad, pantry }));
+                          }
+                        }}
+                        style={{
+                          flex: 1,
+                          paddingVertical: 6,
+                          paddingHorizontal: 6,
+                          borderRadius: 8,
+                          borderWidth: active ? 1.5 : 1,
+                          borderColor: active ? '#0F172A' : '#CBD5E1',
+                          backgroundColor: active ? '#0F172A' : '#F8FAFC',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#A3E635' : '#334155', textAlign: 'center' }} numberOfLines={1}>
+                          {mLbl}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ) : null}
             </View>
 
             {/* Card Peri-Workout per Atleta */}
@@ -1665,6 +1876,31 @@ const allTargetDays = useMemo(() => {
 {/* Modalità 2: Ricettario B-sportlab */}
 {dietMode === 'RICETTE' ? (
   <View>
+    {/* Selezione rapida tempo di preparazione */}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 8 }}>
+      {M.MOODS.map(([k]) => {
+        const active = prepMode === k;
+        return (
+          <TouchableOpacity
+            key={k}
+            onPress={() => startWithQuiz(k)}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 8,
+              borderWidth: active ? 1.5 : 1,
+              borderColor: active ? LIME_DARK : '#CBD5E1',
+              backgroundColor: active ? '#F7FEE7' : '#FFFFFF',
+            }}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
+              {t.moods[k]?.at(0) || k}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+
     {/* Selezione Pasti del Giorno */}
     <View style={s.row}>
       {M.MEALS.map((m) => (
@@ -1732,6 +1968,7 @@ const allTargetDays = useMemo(() => {
   <DiarioLiberoView
     daily={daily}
     diaryEntries={diaryEntries}
+    prevDiaryEntries={prevDiaryEntries}
     onAddEntry={handleAddDiaryEntry}
     onRemoveEntry={handleRemoveDiaryEntry}
     consumedPlateItems={consumedPlateItems}
