@@ -329,6 +329,7 @@ export const normalizePaziente = (p) => {
       nome: p.anagrafica?.nome || p.nome || piano.anagrafica?.nome || '',
       cognome: p.anagrafica?.cognome || p.cognome || piano.anagrafica?.cognome || '',
       sesso: p.anagrafica?.sesso || p.sesso || piano.anagrafica?.sesso || 'M',
+      altezza: p.anagrafica?.altezza || p.altezza || piano.anagrafica?.altezza || '',
       data_nascita: p.anagrafica?.data_nascita || p.data_nascita || piano.anagrafica?.data_nascita || '',
       codice_fiscale: p.anagrafica?.codice_fiscale || p.codice_fiscale || piano.anagrafica?.codice_fiscale || '',
       telefono: p.anagrafica?.telefono || p.telefono || piano.anagrafica?.telefono || '',
@@ -355,6 +356,7 @@ export const normalizePaziente = (p) => {
         nome: p.anagrafica?.nome || p.nome || piano.anagrafica?.nome || '',
         cognome: p.anagrafica?.cognome || p.cognome || piano.anagrafica?.cognome || '',
         sesso: p.anagrafica?.sesso || p.sesso || piano.anagrafica?.sesso || 'M',
+        altezza: p.anagrafica?.altezza || p.altezza || piano.anagrafica?.altezza || '',
         data_nascita: p.anagrafica?.data_nascita || p.data_nascita || piano.anagrafica?.data_nascita || '',
         codice_fiscale: p.anagrafica?.codice_fiscale || p.codice_fiscale || piano.anagrafica?.codice_fiscale || '',
         telefono: p.anagrafica?.telefono || p.telefono || piano.anagrafica?.telefono || '',
@@ -1438,6 +1440,18 @@ export const loadLocal = () => AsyncStorage.getItem(STORAGE_KEY).then((raw) => (
 export const saveLocal = (data) => AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data)).catch(() => {});
 
 // ─── MOTORE COMPONI PIATTO SEMPLICE (GRAMMATURE CRUDO & COTTO) ───────────────
+const calcCookedGrams = (rawG, it) => {
+  if (!it?.isCookable || !rawG || rawG <= 0) return rawG;
+  const ratio = Number(it.cookedRatio) || 1.0;
+  if (ratio === 1.0) return rawG;
+  const exact = Math.round(rawG * ratio);
+  if (exact >= 100) {
+    const r5 = round5(exact);
+    return r5 !== rawG ? r5 : exact;
+  }
+  return exact;
+};
+
 const BKF_CARB_IDS = new Set([
   'avena_fiocchi', 'farina_avena', 'crusca_avena', 'fette_biscottate', 'fette_biscottate_int',
   'pane_bauletto_integrale', 'pane_integrale', 'pane_segale', 'gallette_riso', 'gallette_mais', 'gallette_farro',
@@ -1706,7 +1720,15 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
           gCrudo = 150;
         }
 
-        const gCotto = cookable ? round5(gCrudo * (it.cookedRatio || 1.0)) : gCrudo;
+        const itemBase = {
+          id: it.id,
+          nome: it.nome,
+          cat: it.cat,
+          isPrimary: Boolean(it.isPrimary),
+          isCookable: cookable,
+          cookedRatio: it.cookedRatio || 1.0,
+        };
+        const gCotto = calcCookedGrams(gCrudo, itemBase);
         return {
           id: it.id,
           nome: it.nome,
@@ -1854,31 +1876,55 @@ export function solveComponiPiattoMeal(mealData, checkedIds = []) {
       return;
     }
     const per100Key = macroKey === 'c' ? 'c100' : macroKey === 'p' ? 'p100' : 'f100';
-    const enriched = items.map((it) => {
+    const isMulti = items.length > 1;
+    let pool = items.map((it) => {
       const d = getDensity(it);
       const val100 = d[per100Key] > 0.2 ? d[per100Key] : 0;
-      return { it, d, val100, maxCapMacro: (d.maxG * val100) / 100 };
-    }).sort((a, b) => a.maxCapMacro - b.maxCapMacro);
+      const effMinG = isMulti
+        ? Math.max(it.cat === 'F' ? 2 : 5, Math.round(d.minG / items.length))
+        : d.minG;
+      return {
+        it,
+        d,
+        effMinG,
+        val100,
+        minCapMacro: (effMinG * val100) / 100,
+        maxCapMacro: (d.maxG * val100) / 100,
+      };
+    });
 
     let remaining = neededMacro;
-    let remCount = enriched.length;
-    enriched.forEach((entry) => {
-      if (entry.val100 <= 0) {
-        gMap[entry.it.id] = Math.min(entry.d.maxG, entry.d.minG);
-        remCount -= 1;
-        return;
+    // Rimuove dal pool chi non apporta il macro o satura su min/max, poi divide equamente il residuo
+    for (let pass = 0; pass < items.length; pass++) {
+      if (pool.length === 0) break;
+      const share = remaining / pool.length;
+      let lockedAny = false;
+      const nextPool = [];
+      for (const entry of pool) {
+        if (entry.val100 <= 0) {
+          gMap[entry.it.id] = Math.min(entry.d.maxG, entry.effMinG);
+          lockedAny = true;
+        } else if (entry.maxCapMacro <= share) {
+          gMap[entry.it.id] = entry.d.maxG;
+          remaining = Math.max(0, remaining - entry.maxCapMacro);
+          lockedAny = true;
+        } else if (entry.minCapMacro >= share) {
+          gMap[entry.it.id] = entry.effMinG;
+          remaining = Math.max(0, remaining - entry.minCapMacro);
+          lockedAny = true;
+        } else {
+          nextPool.push(entry);
+        }
       }
-      const share = remaining / Math.max(1, remCount);
-      if (entry.maxCapMacro <= share) {
-        gMap[entry.it.id] = entry.d.maxG;
-        remaining = Math.max(0, remaining - entry.maxCapMacro);
-      } else {
-        const g = Math.max(entry.d.minG, Math.min(entry.d.maxG, (share / entry.val100) * 100));
-        gMap[entry.it.id] = g;
-        remaining = Math.max(0, remaining - (g * entry.val100) / 100);
+      if (!lockedAny) {
+        for (const entry of nextPool) {
+          const g = Math.max(entry.effMinG, Math.min(entry.d.maxG, (share / entry.val100) * 100));
+          gMap[entry.it.id] = g;
+        }
+        break;
       }
-      remCount -= 1;
-    });
+      pool = nextPool;
+    }
   };
 
   const workG = {};
@@ -1912,18 +1958,21 @@ export function solveComponiPiattoMeal(mealData, checkedIds = []) {
 
   // Arrotondamento pulito degli alimenti spuntati
   const gramsById = {};
-  const quantizeChecked = (it, raw) => {
+  const quantizeChecked = (it, raw, groupLen = 1) => {
     if (raw <= 0) return 0;
     const d = getDensity(it);
-    if (it.cat === 'F' && d.maxG <= 45) {
-      return raw < 2 ? 0 : Math.max(d.minG, Math.min(d.maxG, Math.round(raw)));
+    const effMinG = groupLen > 1
+      ? Math.max(it.cat === 'F' ? 2 : 5, Math.round(d.minG / groupLen))
+      : d.minG;
+    if (it.cat === 'F' && (d.maxG <= 45 || groupLen > 1)) {
+      return raw < 2 ? 0 : Math.max(effMinG, Math.min(d.maxG, Math.round(raw)));
     }
-    return Math.max(d.minG, Math.min(d.maxG, round5(raw)));
+    return Math.max(effMinG, Math.min(d.maxG, round5(raw)));
   };
 
-  checkedC.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id]); });
-  checkedP.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id]); });
-  checkedF.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id]); });
+  checkedC.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id], checkedC.length); });
+  checkedP.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id], checkedP.length); });
+  checkedF.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id], checkedF.length); });
   checkedFR.forEach((it) => { gramsById[it.id] = it.gCrudo || 60; });
 
   const finalC = sumRaw(checkedC, gramsById);
@@ -1996,7 +2045,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = []) {
       f: Math.round((d.f100 * g) / 100),
       kcal: Math.round((d.kcal100 * g) / 100),
     };
-    gCottoById[it.id] = it.isCookable ? round5(g * (it.cookedRatio || 1.0)) : g;
+    gCottoById[it.id] = calcCookedGrams(g, it);
   });
 
   const mealTotals = {
