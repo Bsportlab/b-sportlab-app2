@@ -3320,9 +3320,24 @@ export function ComponiPiattoView({
   const protDone = !hasProtSection || Boolean(solved?.covered?.protein) || (hasCheckedP && !solved?.needsMoreProteinWithChecked);
   const fatDone = !hasFatSection || Boolean(solved?.covered?.fat) || hasCheckedF;
 
+  const needsSecondCarbo = Boolean(hasCheckedC && solved?.needsMoreCarboWithChecked);
+  const needsSecondProt = Boolean(hasCheckedP && solved?.needsMoreProteinWithChecked);
+
   const missingSteps = [];
-  if (!carboDone) missingSteps.push(lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carboidrati');
-  if (!protDone) missingSteps.push(lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine');
+  if (!carboDone) {
+    missingSteps.push(
+      needsSecondCarbo
+        ? (lang === 'fr' ? '2ᵉ source de glucides' : lang === 'en' ? '2nd carb source' : '2ª fonte di carboidrati')
+        : (lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carboidrati')
+    );
+  }
+  if (!protDone) {
+    missingSteps.push(
+      needsSecondProt
+        ? (lang === 'fr' ? '2ᵉ source de protéines' : lang === 'en' ? '2nd protein source' : '2ª fonte proteica')
+        : (lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine')
+    );
+  }
   if (!fatDone) missingSteps.push(lang === 'fr' ? 'Bons lipides' : lang === 'en' ? 'Healthy fats' : 'Grassi buoni');
 
   const isMealComplete = missingSteps.length === 0 && (mealCheckedIds.length > 0 || (solved && solved.checkedCount > 0));
@@ -3507,6 +3522,34 @@ export function ComponiPiattoView({
                   </View>
                 ) : null}
               </View>
+
+              {!isFixedMode && ((sec.catKey === 'C' && needsSecondCarbo) || (sec.catKey === 'P' && needsSecondProt)) ? (
+                <View
+                  style={{
+                    backgroundColor: '#FEF3C7',
+                    borderWidth: 1,
+                    borderColor: '#F59E0B',
+                    borderRadius: 6,
+                    paddingVertical: 5,
+                    paddingHorizontal: 8,
+                    marginBottom: 6,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309' }}>
+                    {sec.catKey === 'C'
+                      ? (lang === 'fr'
+                          ? '⚠️ Portion max atteinte : ajoutez une 2ᵉ source de glucides ci-dessous pour couvrir le repas.'
+                          : lang === 'en'
+                          ? '⚠️ Max portion reached: add a 2nd carb source below to cover this meal.'
+                          : '⚠️ Porzione massima raggiunta: aggiungi una 2ª fonte di carboidrati qui sotto per completare il pasto.')
+                      : (lang === 'fr'
+                          ? '⚠️ Portion max atteinte : ajoutez une 2ᵉ source de protéines ci-dessous pour couvrir le repas.'
+                          : lang === 'en'
+                          ? '⚠️ Max portion reached: add a 2nd protein source below to cover this meal.'
+                          : '⚠️ Porzione massima raggiunta: aggiungi una 2ª fonte proteica qui sotto per completare il pasto.')}
+                  </Text>
+                </View>
+              ) : null}
 
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 6 }}>
                 <TextInput
