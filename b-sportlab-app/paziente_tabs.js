@@ -415,7 +415,7 @@ export function ShopTab({
               <TouchableOpacity
                 onPress={() => {
                   const mealName = t.meals[m] || m;
-                  const dayName = t.days[shopDay] || shopDay;
+                  const dayName = trDayLabel(t.days[shopDay] || shopDay, lang);
                   const delTitle = t?.confirmDeleteMealTitle || 'Rimuovi pasto';
                   const delMsg = t?.confirmDeleteMealMsg || 'Vuoi rimuovere questo pasto dal menù?';
                   confirmAction({
@@ -442,7 +442,7 @@ export function ShopTab({
             <TouchableOpacity
               style={[s.sBtn, { flex: 1, marginTop: 0, marginLeft: 4 }]}
               onPress={() => {
-                const dayName = t.days[shopDay] || shopDay;
+                const dayName = trDayLabel(t.days[shopDay] || shopDay, lang);
                 const fillTitle = t?.confirmFillAllTitle || 'Rigenera pasti';
                 const fillMsg = t?.confirmFillAllMsg || 'Vuoi rigenerare tutti i 4 pasti? I pasti già scelti per questa giornata verranno sostituiti.';
                 confirmAction({
@@ -517,16 +517,36 @@ export function ShopTab({
       {t.pantryBaseDesc || 'In modalità Componi Piatto puoi fare la spesa rifornendo la tua dispensa con questi alimenti base nelle quantità più comode per la settimana:'}
     </Text>
     <Text style={{ fontSize: 11.5, color: '#1E293B', marginBottom: 4 }}>
-      🌾 <Text style={{ fontWeight: 'bold' }}>Carboidrati:</Text> Pasta di semola/riso, pane di segale, fiocchi d'avena, patate.
+      🌾 <Text style={{ fontWeight: 'bold' }}>{lang === 'fr' ? 'Glucides :' : lang === 'en' ? 'Carbs:' : 'Carboidrati:'}</Text>{' '}
+      {lang === 'fr'
+        ? 'Pâtes/riz, pain de seigle, flocons d’avoine, pommes de terre.'
+        : lang === 'en'
+        ? 'Pasta/rice, rye bread, rolled oats, potatoes.'
+        : 'Pasta di semola/riso, pane di segale, fiocchi d\'avena, patate.'}
     </Text>
     <Text style={{ fontSize: 11.5, color: '#1E293B', marginBottom: 4 }}>
-      🥩 <Text style={{ fontWeight: 'bold' }}>Proteine:</Text> Petto di pollo/tacchino, salmone/merluzzo, uova fresche, yogurt greco intero, tonno al naturale.
+      🥩 <Text style={{ fontWeight: 'bold' }}>{lang === 'fr' ? 'Protéines :' : lang === 'en' ? 'Protein:' : 'Proteine:'}</Text>{' '}
+      {lang === 'fr'
+        ? 'Blanc de poulet/dinde, saumon/cabillaud, œufs frais, yaourt grec entier, thon au naturel.'
+        : lang === 'en'
+        ? 'Chicken/turkey breast, salmon/cod, fresh eggs, whole Greek yogurt, tuna in water.'
+        : 'Petto di pollo/tacchino, salmone/merluzzo, uova fresche, yogurt greco intero, tonno al naturale.'}
     </Text>
     <Text style={{ fontSize: 11.5, color: '#1E293B', marginBottom: 4 }}>
-      🫒 <Text style={{ fontWeight: 'bold' }}>Grassi & Condimenti:</Text> Olio extravergine d'oliva, mandorle/noci, burro d'arachidi 100%.
+      🫒 <Text style={{ fontWeight: 'bold' }}>{lang === 'fr' ? 'Lipides & Assaisonnements :' : lang === 'en' ? 'Fats & Dressings:' : 'Grassi & Condimenti:'}</Text>{' '}
+      {lang === 'fr'
+        ? 'Huile d’olive vierge extra, amandes/noix, beurre de cacahuète 100 %.'
+        : lang === 'en'
+        ? 'Extra virgin olive oil, almonds/walnuts, 100% peanut butter.'
+        : 'Olio extravergine d\'oliva, mandorle/noci, burro d\'arachidi 100%.'}
     </Text>
     <Text style={{ fontSize: 11.5, color: '#1E293B' }}>
-      🥗 <Text style={{ fontWeight: 'bold' }}>Verdure & Frutta:</Text> Verdure fresche o surgelate e frutta di stagione a piacere.
+      🥗 <Text style={{ fontWeight: 'bold' }}>{lang === 'fr' ? 'Légumes & Fruits :' : lang === 'en' ? 'Vegetables & Fruit:' : 'Verdure & Frutta:'}</Text>{' '}
+      {lang === 'fr'
+        ? 'Légumes frais ou surgelés et fruits de saison à volonté.'
+        : lang === 'en'
+        ? 'Fresh or frozen vegetables and seasonal fruit as desired.'
+        : 'Verdure fresche o surgelate e frutta di stagione a piacere.'}
     </Text>
   </View>
 </View>
@@ -789,13 +809,25 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
 }
 
 // ─── PERI-WORKOUT CARD PER ATLETA ────────────────────────────────────────────
-export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false, customRecovery = null, onChangeCustomRecovery = null }) {
+export function PeriWorkoutCard({
+  daily,
+  lang = 'it',
+  allowSelfRecovery = false,
+  customRecovery = null,
+  onChangeCustomRecovery = null,
+  allowCustomIntra = false,
+  customIntraC = null,
+  onChangeCustomIntra = null,
+}) {
   const t = UI[lang] || UI.it;
   const [editingRec, setEditingRec] = useState(false);
   if (!daily || daily.metodo !== 'ATLETA' || !daily.hasWorkout) return null;
 
-  const hasIntra = Boolean(daily.intraC > 0 || daily.intraNome);
+  const hasIntra = Boolean(daily.intraC > 0 || daily.intraNome || allowCustomIntra);
   const hasRecovery = Boolean(daily.postC > 0 || daily.postP > 0 || daily.postNome || allowSelfRecovery);
+  const effIntraC = (allowCustomIntra && customIntraC !== null && customIntraC !== undefined && customIntraC !== '')
+    ? Math.max(0, Math.min(600, parseInt(customIntraC, 10) || 0))
+    : (daily.intraC || 0);
 
   if (!hasIntra && !hasRecovery) return null;
 
@@ -834,12 +866,51 @@ export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false,
               {t.intraTitle || '🍶 Intra-Workout (in borraccia)'}
             </Text>
             <Text style={{ fontWeight: 'bold', color: '#166534', fontSize: 13 }}>
-              {daily.intraC}g {lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo'}
+              {effIntraC}g {lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo'}
             </Text>
           </View>
           <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
             {daily.intraNome || 'Maltodestrine / Gel'} {lang === 'fr' ? 'dissous dans la gourde avec de l’eau' : lang === 'en' ? 'dissolved in water bottle' : 'sciolti in borraccia con acqua'} ({daily.curAthleteDay?.intra?.ore || 2}h @ {daily.curAthleteDay?.intra?.gh_carbo || 60}g/h).
           </Text>
+          {allowCustomIntra && onChangeCustomIntra ? (
+            <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderColor: '#DCFCE7', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D', flex: 1 }}>
+                {lang === 'fr' ? '✏️ Glucides réels (g) :' : lang === 'en' ? '✏️ Actual carbs (g):' : '✏️ Grammi carbo effettivi:'}
+              </Text>
+              <TextInput
+                nativeID="peri-card-intra-carbs"
+                keyboardType="numeric"
+                value={customIntraC !== null && customIntraC !== undefined ? String(customIntraC) : String(daily.intraC || 0)}
+                onChangeText={(v) => {
+                  const digits = String(v).replace(/[^0-9]/g, '');
+                  onChangeCustomIntra(digits === '' ? '' : String(Math.max(0, Math.min(600, parseInt(digits, 10) || 0))));
+                }}
+                style={{
+                  width: 66,
+                  backgroundColor: '#F8FAFC',
+                  borderWidth: 1,
+                  borderColor: '#86EFAC',
+                  borderRadius: 6,
+                  paddingVertical: 4,
+                  paddingHorizontal: 6,
+                  fontSize: 13,
+                  fontWeight: 'bold',
+                  color: '#0F172A',
+                  textAlign: 'center',
+                }}
+              />
+              {customIntraC !== null && customIntraC !== undefined ? (
+                <TouchableOpacity
+                  onPress={() => onChangeCustomIntra(null)}
+                  style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#E2E8F0' }}
+                >
+                  <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#334155' }}>
+                    ↺ {lang === 'fr' ? 'Plan' : lang === 'en' ? 'Plan' : 'Piano'} ({daily.intraC || 0}g)
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       ) : null}
 
@@ -858,7 +929,7 @@ export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false,
               {t.recoveryTitle || '🥤 Post-Workout Immediato (Recovery Shake)'}
             </Text>
             <Text style={{ fontWeight: 'bold', color: '#166534', fontSize: 13 }}>
-              P: {daily.postP}g | C: {daily.postC}g{daily.postF > 0 ? ` | G: ${daily.postF}g` : ''}
+              {macroLetters(lang).p}: {daily.postP}g | {macroLetters(lang).c}: {daily.postC}g{daily.postF > 0 ? ` | ${macroLetters(lang).f}: ${daily.postF}g` : ''}
             </Text>
           </View>
           <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
@@ -871,8 +942,10 @@ export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false,
                 <TouchableOpacity onPress={() => setEditingRec(!editingRec)} activeOpacity={0.7}>
                   <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#15803D' }}>
                     {editingRec
-                      ? '▴ Chiudi modifica dosi'
-                      : (customRecovery ? '✏️ Modifica dosi abituali (personalizzate)' : '✏️ Modifica dosi Recovery Shake')}
+                      ? (lang === 'fr' ? '▴ Fermer modification' : lang === 'en' ? '▴ Close dose edit' : '▴ Chiudi modifica dosi')
+                      : (customRecovery
+                          ? (lang === 'fr' ? '✏️ Modifier doses habituelles (personnalisées)' : lang === 'en' ? '✏️ Edit usual doses (custom)' : '✏️ Modifica dosi abituali (personalizzate)')
+                          : (lang === 'fr' ? '✏️ Modifier doses Recovery Shake' : lang === 'en' ? '✏️ Edit Recovery Shake doses' : '✏️ Modifica dosi Recovery Shake'))}
                   </Text>
                 </TouchableOpacity>
                 {customRecovery ? (
@@ -881,7 +954,7 @@ export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false,
                     style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: '#E2E8F0' }}
                   >
                     <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#334155' }}>
-                      ↺ Piano ({daily.basePostP || 0}P/{daily.basePostC || 0}C)
+                      ↺ {lang === 'fr' ? 'Plan' : lang === 'en' ? 'Plan' : 'Piano'} ({daily.basePostP || 0}{macroLetters(lang).p}/{daily.basePostC || 0}{macroLetters(lang).c})
                     </Text>
                   </TouchableOpacity>
                 ) : null}
@@ -891,9 +964,9 @@ export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false,
                 <View style={{ marginTop: 8 }}>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     {[
-                      ['p', 'Proteine (g)', String(customRecovery?.p ?? daily.postP ?? 0)],
-                      ['c', 'Carbo (g)', String(customRecovery?.c ?? daily.postC ?? 0)],
-                      ['f', 'Grassi (g)', String(customRecovery?.f ?? daily.postF ?? 0)],
+                      ['p', lang === 'fr' ? 'Protéines (g)' : lang === 'en' ? 'Protein (g)' : 'Proteine (g)', String(customRecovery?.p ?? daily.postP ?? 0)],
+                      ['c', lang === 'fr' ? 'Glucides (g)' : lang === 'en' ? 'Carbs (g)' : 'Carbo (g)', String(customRecovery?.c ?? daily.postC ?? 0)],
+                      ['f', lang === 'fr' ? 'Lipides (g)' : lang === 'en' ? 'Fat (g)' : 'Grassi (g)', String(customRecovery?.f ?? daily.postF ?? 0)],
                     ].map(([field, lbl, val]) => (
                       <View key={field} style={{ flex: 1 }}>
                         <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#166534', marginBottom: 3 }}>{lbl}</Text>
@@ -929,7 +1002,11 @@ export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false,
                     ))}
                   </View>
                   <Text style={{ fontSize: 10.5, color: '#475569', marginTop: 5 }}>
-                    La scelta resta memorizzata per i tuoi prossimi allenamenti e ricalcola i pasti della giornata.
+                    {lang === 'fr'
+                      ? 'Ce choix reste enregistré pour vos prochains entraînements et recalcule les repas du jour.'
+                      : lang === 'en'
+                      ? 'This choice stays saved for your next workouts and recalculates today’s meals.'
+                      : 'La scelta resta memorizzata per i tuoi prossimi allenamenti e ricalcola i pasti della giornata.'}
                   </Text>
                 </View>
               ) : null}
@@ -945,36 +1022,50 @@ export function PeriWorkoutCard({ daily, lang = 'it', allowSelfRecovery = false,
   );
 }
 
+const trCookedShort = (label, lang = 'it') => {
+  const base = label ? String(label).split('/')[0].split('(')[0].trim() : '';
+  if (lang === 'it') return base || 'cotto';
+  return lang === 'fr' ? 'cuit' : 'cooked';
+};
+
 // ─── TESTO COMPLETO DEL PROSPETTO PER CONDIVISIONE / COPIA ────────────────────
 export const buildProspectusText = (paziente, daily, lang = 'it') => {
+  const t = UI[lang] || UI.it;
+  const ml = macroLetters(lang);
   const norm = M.normalizePaziente(paziente);
   const pData = norm.piano_dati || {};
   const peso = parseFloat(norm.peso_visita) || 70;
+  const isEn = lang === 'en';
+  const isFr = lang === 'fr';
   const lines = [
     '========================================',
     'B-SPORTLAB • DR. FEDERICO BALDASSARRE',
-    'Biologo Nutrizionista Sportivo',
+    isFr ? 'Biologiste Nutritionniste du Sport' : isEn ? 'Sports Nutrition Biologist' : 'Biologo Nutrizionista Sportivo',
     '========================================',
-    `Paziente: ${norm.codice}`,
-    `Profilo: ${norm.metodo}`,
-    `Peso Visita: ${peso} kg`,
+    `${isFr ? 'Patient' : isEn ? 'Patient' : 'Paziente'}: ${norm.codice}`,
+    `${isFr ? 'Profil' : isEn ? 'Profile' : 'Profilo'}: ${norm.metodo}`,
+    `${isFr ? 'Poids de visite' : isEn ? 'Visit Weight' : 'Peso Visita'}: ${peso} kg`,
     '',
   ];
 
+  const lblP = isFr ? 'Protéines' : isEn ? 'Protein' : 'Proteine';
+  const lblC = isFr ? 'Glucides' : isEn ? 'Carbs' : 'Carboidrati';
+  const lblF = isFr ? 'Lipides' : isEn ? 'Fat' : 'Grassi';
+
   if (norm.metodo === 'BENESSERE') {
-    lines.push('--- PROSPETTO BENESSERE & SALUTE ---');
-    lines.push(`• Fabbisogno Stimato: ${daily?.kcalGiorno || 0} kcal`);
-    lines.push(`• Proteine: ${daily?.totP || 0}g (${daily?.gPerKg?.p || '-'} g/kg)`);
-    lines.push(`• Carboidrati: ${daily?.totC || 0}g (${daily?.gPerKg?.c || '-'} g/kg)`);
-    lines.push(`• Grassi: ${daily?.totF || 0}g (${daily?.gPerKg?.f || '-'} g/kg)`);
-    lines.push(`• Obiettivo Passi: ${norm.passi_target} passi/giorno`);
-    lines.push(`• Idratazione Base: ${daily?.waterLiters || '2.2'} Litri/giorno`);
+    lines.push(isFr ? '--- APERÇU BIEN-ÊTRE & SANTÉ ---' : isEn ? '--- WELLNESS & HEALTH OVERVIEW ---' : '--- PROSPETTO BENESSERE & SALUTE ---');
+    lines.push(`• ${isFr ? 'Besoins estimés' : isEn ? 'Estimated Needs' : 'Fabbisogno Stimato'}: ${daily?.kcalGiorno || 0} kcal`);
+    lines.push(`• ${lblP}: ${daily?.totP || 0}g (${daily?.gPerKg?.p || '-'} g/kg)`);
+    lines.push(`• ${lblC}: ${daily?.totC || 0}g (${daily?.gPerKg?.c || '-'} g/kg)`);
+    lines.push(`• ${lblF}: ${daily?.totF || 0}g (${daily?.gPerKg?.f || '-'} g/kg)`);
+    lines.push(`• ${isFr ? 'Objectif pas' : isEn ? 'Step Goal' : 'Obiettivo Passi'}: ${norm.passi_target} ${isFr ? 'pas/jour' : isEn ? 'steps/day' : 'passi/giorno'}`);
+    lines.push(`• ${isFr ? 'Hydratation de base' : isEn ? 'Base Hydration' : 'Idratazione Base'}: ${daily?.waterLiters || '2.2'} ${isFr ? 'Litres/jour' : isEn ? 'Liters/day' : 'Litri/giorno'}`);
   } else if (norm.metodo === 'FITNESS') {
     const r = pData.riposo_fitness || {};
     const kcalRiposo = (Number(r.p || 0) * 4) + (Number(r.f || 0) * 9) + (Number(r.c || 0) * 4);
-    lines.push('--- PROSPETTO FITNESS / AMATORIALE ---');
-    lines.push(`• Giornata di Riposo: ~${kcalRiposo} kcal`);
-    lines.push(`  P: ${r.p}g | L: ${r.f}g | C: ${r.c}g`);
+    lines.push(isFr ? '--- APERÇU FITNESS / AMATEUR ---' : isEn ? '--- FITNESS / AMATEUR OVERVIEW ---' : '--- PROSPETTO FITNESS / AMATORIALE ---');
+    lines.push(`• ${isFr ? 'Journée de repos' : isEn ? 'Rest Day' : 'Giornata di Riposo'}: ~${kcalRiposo} kcal`);
+    lines.push(`  ${ml.p}: ${r.p}g | ${ml.f}: ${r.f}g | ${ml.c}: ${r.c}g`);
     (pData.workouts_fitness || []).forEach((w, idx) => {
       let pW = Number(w.p);
       let fW = Number(w.f);
@@ -987,45 +1078,45 @@ export const buildProspectusText = (paziente, daily, lang = 'it') => {
       }
       const totKcal = (pW * 4) + (fW * 9) + (cW * 4);
       const diffKcal = totKcal - kcalRiposo;
-      lines.push(`• ${w.nome || `Allenamento ${idx + 1}`}: ~${totKcal} kcal (${diffKcal >= 0 ? `+${diffKcal}` : diffKcal} kcal vs riposo)`);
-      lines.push(`  P: ${pW}g | L: ${fW}g | C: ${cW}g`);
+      lines.push(`• ${trDayLabel(w.nome || `${isFr ? 'Entraînement' : isEn ? 'Workout' : 'Allenamento'} ${idx + 1}`, lang)}: ~${totKcal} kcal (${diffKcal >= 0 ? `+${diffKcal}` : diffKcal} kcal vs ${isFr ? 'repos' : isEn ? 'rest' : 'riposo'})`);
+      lines.push(`  ${ml.p}: ${pW}g | ${ml.f}: ${fW}g | ${ml.c}: ${cW}g`);
     });
-    lines.push(`• Idratazione: ${(peso * 33 / 1000).toFixed(1)} L (riposo) / ${((peso * 33 + 500) / 1000).toFixed(1)} L (allenamento)`);
+    lines.push(`• ${isFr ? 'Hydratation' : isEn ? 'Hydration' : 'Idratazione'}: ${(peso * 33 / 1000).toFixed(1)} L (${isFr ? 'repos' : isEn ? 'rest' : 'riposo'}) / ${((peso * 33 + 500) / 1000).toFixed(1)} L (${isFr ? 'entraînement' : isEn ? 'training' : 'allenamento'})`);
   } else if (norm.metodo === 'ATLETA') {
-    lines.push('--- PROSPETTO ATLETA / PERFORMANCE ---');
-    lines.push(`• BMR Basale: ${pData.bmr_base || 1500} kcal | Moltiplicatore LAF: ${pData.coeff_laf || 1.2}`);
-    lines.push(`• Inizio Microciclo: ${pData.data_inizio || '-'}`);
-    lines.push('CALENDARIO MICROCICLO:');
+    lines.push(isFr ? '--- APERÇU ATHLÈTE / PERFORMANCE ---' : isEn ? '--- ATHLETE / PERFORMANCE OVERVIEW ---' : '--- PROSPETTO ATLETA / PERFORMANCE ---');
+    lines.push(`• BMR: ${pData.bmr_base || 1500} kcal | LAF: ${pData.coeff_laf || 1.2}`);
+    lines.push(`• ${isFr ? 'Début microcycle' : isEn ? 'Microcycle start' : 'Inizio Microciclo'}: ${pData.data_inizio || '-'}`);
+    lines.push(isFr ? 'CALENDRIER MICROCYCLE :' : isEn ? 'MICROCYCLE CALENDAR:' : 'CALENDARIO MICROCICLO:');
     (pData.giorni_atleta || []).forEach((g) => {
       const gKcal = Math.round((Number(pData.bmr_base || 1500) * Number(pData.coeff_laf || 1.2)) + (Number(g.kj) || 0));
-      lines.push(`- ${g.data} (${g.nome}): ${g.kj || 0} kJ (~${gKcal} kcal)`);
+      lines.push(`- ${g.data} (${trDayLabel(g.nome, lang)}): ${g.kj || 0} kJ (~${gKcal} kcal)`);
       if (g.target_macro) {
-        lines.push(`  P ${g.target_macro.p}g | C ${g.target_macro.c}g | L ${g.target_macro.f}g`);
+        lines.push(`  ${ml.p} ${g.target_macro.p}g | ${ml.c} ${g.target_macro.c}g | ${ml.f} ${g.target_macro.f}g`);
       }
       if (Number(g.kj) > 0) {
         lines.push(`  Intra: ${g.intra?.ore || 0}h @ ${g.intra?.gh_carbo || 0}g/h (${g.intra?.nome || 'Maltodestrine/gel'})`);
-        lines.push(`  Recupero: ${g.recovery?.nome || 'Recovery Shake'}`);
+        lines.push(`  ${isFr ? 'Récupération' : isEn ? 'Recovery' : 'Recupero'}: ${g.recovery?.nome || 'Recovery Shake'}`);
       }
       if (g.nota_giorno && g.mostra_nota_giorno !== false) {
-        lines.push(`  Nota specifica: ${g.nota_giorno}`);
+        lines.push(`  ${isFr ? 'Note spécifique' : isEn ? 'Specific note' : 'Nota specifica'}: ${g.nota_giorno}`);
       }
     });
   }
 
   lines.push('');
-  lines.push('--- PROTOCOLLO INTEGRATORI ---');
+  lines.push(isFr ? '--- PROTOCOLE DE COMPLÉMENTS ---' : isEn ? '--- SUPPLEMENT PROTOCOL ---' : '--- PROTOCOLLO INTEGRATORI ---');
   if (norm.integratori && norm.integratori.length > 0) {
     norm.integratori.forEach((it) => {
       const mLabel = M.MOMENTI_INTEGRATORI.find((m) => m.id === it.momento)?.label || it.momento;
       lines.push(`• [${mLabel}] ${it.nome} - ${it.dosaggio}${it.note ? ` (${it.note})` : ''}`);
     });
   } else {
-    lines.push('Nessun integratore prescritto.');
+    lines.push(isFr ? 'Aucun complément prescrit.' : isEn ? 'No supplements prescribed.' : 'Nessun integratore prescritto.');
   }
 
   if (norm.note_dottore) {
     lines.push('');
-    lines.push('--- INDICAZIONI DEL NUTRIZIONISTA ---');
+    lines.push(isFr ? '--- INDICATIONS DU NUTRITIONNISTE ---' : isEn ? '--- NUTRITIONIST NOTES ---' : '--- INDICAZIONI DEL NUTRIZIONISTA ---');
     lines.push(norm.note_dottore);
   }
 
@@ -1097,9 +1188,14 @@ function bytesToBase64(bytes) {
 
 // ─── TESTO COMPLETO DEL MENU (PER CONDIVISIONE DA APP NATIVA) ────────────────
 export const buildFullMenuText = ({ norm, allTargetDays, pdfDay, weekPlan, results, shopDay, daily, flt, lang = 'it' }) => {
+  const t = UI[lang] || UI.it;
+  const ml = macroLetters(lang);
+  const isEn = lang === 'en';
+  const isFr = lang === 'fr';
+  const rawWord = isFr ? 'cru' : isEn ? 'raw' : 'a crudo';
   const lines = [buildProspectusText(norm, daily, lang), ''];
   lines.push('========================================');
-  lines.push('MENÙ DEI PASTI:');
+  lines.push(isFr ? 'MENU DES REPAS :' : isEn ? 'MEAL MENU:' : 'MENÙ DEI PASTI:');
   lines.push('========================================');
 
   let daysToRender = allTargetDays;
@@ -1109,7 +1205,7 @@ export const buildFullMenuText = ({ norm, allTargetDays, pdfDay, weekPlan, resul
   }
 
   daysToRender.forEach((target) => {
-    lines.push(`\n📅 ${target.label.toUpperCase()}`);
+    lines.push(`\n📅 ${trDayLabel(target.label, lang).toUpperCase()}`);
 const targetDaily = (target.isAthlete && target.athleteDay)
   ? (M.calcAthleteDay ? M.calcAthleteDay(norm, target.dayKey, target.athleteDay.tipo_wo || 'REST', target.athleteDay) : daily)
   : daily;
@@ -1120,35 +1216,45 @@ const mealsList = M.getComponiMealsOrder ? M.getComponiMealsOrder(targetDaily ||
 mealsList.forEach((m) => {
   const mData = plateMeals[m];
   if (!mData) return;
+  const mealTitle = (t.meals?.[m] || m).toUpperCase();
 
   if (m === 'Pre-nanna') {
-    lines.push(`\n🍽️ PRE-NANNA [Spuntino Serale Antiossidante]:`);
-    lines.push(`  • Frutta antiossidante precompilata: 60g di Mirtilli freschi o surgelati`);
-    lines.push(`    Alternative a scelta (porzione 60g): Lamponi freschi, Altri frutti di bosco, Kiwi a fette, Melograno in chicchi.`);
+    lines.push(`\n🍽️ ${mealTitle} [${isFr ? 'Collation du soir antioxydante' : isEn ? 'Antioxidant Evening Snack' : 'Spuntino Serale Antiossidante'}]:`);
+    lines.push(isFr
+      ? `  • Fruit antioxydant : 60g de ${trFood('Mirtilli freschi o surgelati', lang)}`
+      : isEn
+      ? `  • Antioxidant fruit: 60g ${trFood('Mirtilli freschi o surgelati', lang)}`
+      : `  • Frutta antiossidante precompilata: 60g di Mirtilli freschi o surgelati`);
+    lines.push(isFr
+      ? `    Alternatives (60g) : Framboises fraîches, Fruits rouges, Kiwi, Grenade.`
+      : isEn
+      ? `    Alternatives (60g): Fresh raspberries, Mixed berries, Kiwi, Pomegranate.`
+      : `    Alternative a scelta (porzione 60g): Lamponi freschi, Altri frutti di bosco, Kiwi a fette, Melograno in chicchi.`);
     return;
   }
 
-  lines.push(`\n🍽️ ${m.toUpperCase()}${mData.isPeriWorkout ? '  [Target Carboidrati Pre/Post ~2.0 g/kg]' : ''}:`);
-  
+  const periTagTxt = mData.isPeriWorkout
+    ? (isFr ? '  [Objectif Glucides Pré/Post ~2.0 g/kg]' : isEn ? '  [Pre/Post Carb Target ~2.0 g/kg]' : '  [Target Carboidrati Pre/Post ~2.0 g/kg]')
+    : '';
+  lines.push(`\n🍽️ ${mealTitle}${periTagTxt}:`);
+
   if (mData.carbo?.primary?.length > 0) {
-    lines.push(`  • Carboidrati (1 scelta tra):`);
+    lines.push(`  • ${isFr ? 'Glucides (1 choix parmi)' : isEn ? 'Carbs (pick 1)' : 'Carboidrati (1 scelta tra)'}:`);
     mData.carbo.primary.forEach((it) => {
-      const cottoTxt = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${it.cookedLabel})` : '';
-      const unitTxt = it.servingUnit ? ` [${it.servingUnit}]` : '';
-      lines.push(`    - ${it.nome}: ${it.gCrudo}g a crudo${cottoTxt} (${it.c}C • ${it.p}P • ${it.f}G)${unitTxt}`);
+      const cottoTxt = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${trCookedShort(it.cookedLabel, lang)})` : '';
+      lines.push(`    - ${trFood(it.nome, lang)}: ${it.gCrudo}g ${rawWord}${cottoTxt} (${it.c}${ml.c} • ${it.p}${ml.p} • ${it.f}${ml.f})`);
     });
   }
   if (mData.protein?.primary?.length > 0) {
-    lines.push(`  • Proteine (1 scelta tra):`);
+    lines.push(`  • ${isFr ? 'Protéines (1 choix parmi)' : isEn ? 'Protein (pick 1)' : 'Proteine (1 scelta tra)'}:`);
     mData.protein.primary.forEach((it) => {
-      const cottoTxt = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${it.cookedLabel})` : '';
-      const unitTxt = it.servingUnit ? ` [${it.servingUnit}]` : '';
-      lines.push(`    - ${it.nome}: ${it.gCrudo}g a crudo${cottoTxt} (${it.c}C • ${it.p}P • ${it.f}G)${unitTxt}`);
+      const cottoTxt = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${trCookedShort(it.cookedLabel, lang)})` : '';
+      lines.push(`    - ${trFood(it.nome, lang)}: ${it.gCrudo}g ${rawWord}${cottoTxt} (${it.c}${ml.c} • ${it.p}${ml.p} • ${it.f}${ml.f})`);
     });
   }
   if (mData.fat?.primary?.length > 0) {
-    const fats = mData.fat.primary.map((it) => `${it.nome} ${it.gCrudo}g (${it.c}C • ${it.p}P • ${it.f}G)`).join(' / ');
-    lines.push(`  • Grassi / Condimento: ${fats}`);
+    const fats = mData.fat.primary.map((it) => `${trFood(it.nome, lang)} ${it.gCrudo}g (${it.c}${ml.c} • ${it.p}${ml.p} • ${it.f}${ml.f})`).join(' / ');
+    lines.push(`  • ${isFr ? 'Lipides / Assaisonnement' : isEn ? 'Fats / Dressing' : 'Grassi / Condimento'}: ${fats}`);
   }
   if (M.solveComponiPiattoMeal && mData.carbo?.primary?.[0] && mData.protein?.primary?.[0]) {
     const sampleIds = [mData.carbo.primary[0].id, mData.protein.primary[0].id, mData.fat?.primary?.[0]?.id].filter(Boolean);
@@ -1157,18 +1263,26 @@ mealsList.forEach((m) => {
       .map((sid) => {
         const found = [mData.carbo.primary[0], mData.protein.primary[0], mData.fat?.primary?.[0]].find((x) => x && x.id === sid);
         const g = ex.gramsById[sid] || 0;
-        return g > 0 && found ? `${found.nome} ${g}g` : null;
+        return g > 0 && found ? `${trFood(found.nome, lang)} ${g}g` : null;
       })
       .filter(Boolean);
     if (parts.length > 0) {
-      lines.push(`  => Esempio piatto bilanciato (macro totali): ${parts.join(' + ')} [= ${ex.mealTotals.c}C • ${ex.mealTotals.p}P • ${ex.mealTotals.f}G]`);
+      lines.push(`  => ${isFr ? 'Exemple d’assiette équilibrée (totaux)' : isEn ? 'Balanced plate example (totals)' : 'Esempio piatto bilanciato (macro totali)'}: ${parts.join(' + ')} [= ${ex.mealTotals.c}${ml.c} • ${ex.mealTotals.p}${ml.p} • ${ex.mealTotals.f}${ml.f}]`);
     }
   }
   if (mData.veggies?.primary?.length > 0) {
-    lines.push(`  • Verdure: ~200g a piacere crude o cotte (zucchine, insalata, finocchi...)`);
+    lines.push(isFr
+      ? `  • Légumes : ~200g à volonté crus ou cuits (courgettes, salade, fenouil...)`
+      : isEn
+      ? `  • Vegetables: ~200g as desired raw or cooked (zucchini, salad, fennel...)`
+      : `  • Verdure: ~200g a piacere crude o cotte (zucchine, insalata, finocchi...)`);
   }
   if (mData.fruits?.primary?.length > 0) {
-    lines.push(`  • Frutta fresca di stagione: ~150g (1 mela, banana o arancia media)`);
+    lines.push(isFr
+      ? `  • Fruit frais de saison : ~150g (1 pomme, banane ou orange moyenne)`
+      : isEn
+      ? `  • Fresh seasonal fruit: ~150g (1 medium apple, banana or orange)`
+      : `  • Frutta fresca di stagione: ~150g (1 mela, banana o arancia media)`);
   }
 });
   });
@@ -1210,16 +1324,24 @@ function buildMenuPdfData({ norm, allTargetDays, pdfDay, weekPlan, results, shop
     }
   };
 
-  const metodoLabel = norm.metodo === 'BENESSERE' ? 'Benessere' : norm.metodo === 'FITNESS' ? 'Fitness' : 'Atleta';
+  const t = UI[lang] || UI.it;
+  const ml = macroLetters(lang);
+  const isEn = lang === 'en';
+  const isFr = lang === 'fr';
+  const metodoLabel = norm.metodo === 'BENESSERE'
+    ? (isFr ? 'Bien-être' : isEn ? 'Wellness' : 'Benessere')
+    : norm.metodo === 'FITNESS'
+    ? 'Fitness'
+    : (isFr ? 'Athlète' : isEn ? 'Athlete' : 'Atleta');
   addWrappedText(
-    `Paziente: ${norm.codice}  |  Peso Visita: ${norm.peso_visita || 70} kg  |  Profilo: ${metodoLabel}  |  Data: ${M.formatDateDMY(new Date())}`,
+    `${isFr ? 'Patient' : isEn ? 'Patient' : 'Paziente'}: ${norm.codice}  |  ${isFr ? 'Poids' : isEn ? 'Weight' : 'Peso Visita'}: ${norm.peso_visita || 70} kg  |  ${isFr ? 'Profil' : isEn ? 'Profile' : 'Profilo'}: ${metodoLabel}  |  ${isFr ? 'Date' : isEn ? 'Date' : 'Data'}: ${M.formatDateDMY(new Date())}`,
     10,
     true,
     [0.1, 0.1, 0.1],
     85
   );
 
-  const waterStr = `Idratazione consigliata: ${daily?.waterLiters || '2.2'} Litri al giorno${norm.metodo === 'BENESSERE' ? `  |  Passi target (NEAT): ${norm.passi_target || 8000}/die` : ''}`;
+  const waterStr = `${isFr ? 'Hydratation conseillée' : isEn ? 'Recommended hydration' : 'Idratazione consigliata'}: ${daily?.waterLiters || '2.2'} ${isFr ? 'L/jour' : isEn ? 'L/day' : 'Litri al giorno'}${norm.metodo === 'BENESSERE' ? `  |  ${isFr ? 'Objectif pas (NEAT)' : isEn ? 'Step goal (NEAT)' : 'Passi target (NEAT)'}: ${norm.passi_target || 8000}/${isFr ? 'jour' : isEn ? 'day' : 'die'}` : ''}`;
   addWrappedText(waterStr, 9, false, [0.1, 0.3, 0.6], 85);
   lines.push({ text: '--------------------------------------------------------------------------------', size: 8, color: [0.7, 0.7, 0.7] });
 
@@ -1231,13 +1353,13 @@ function buildMenuPdfData({ norm, allTargetDays, pdfDay, weekPlan, results, shop
   }
 
   daysToRender.forEach((target) => {
-    lines.push({ text: `GIORNO: ${target.label.toUpperCase()}`, size: 12, bold: true, color: [0.1, 0.25, 0.45] });
+    lines.push({ text: `${isFr ? 'JOUR' : isEn ? 'DAY' : 'GIORNO'}: ${trDayLabel(target.label, lang).toUpperCase()}`, size: 12, bold: true, color: [0.1, 0.25, 0.45] });
 
     // Peri-workout se applicabile
     if (target.isAthlete && target.athleteDay && Number(target.athleteDay.kj) > 0) {
       const intraC = Math.round((Number(target.athleteDay.intra?.ore) || 0) * (Number(target.athleteDay.intra?.gh_carbo) || 0));
       addWrappedText(
-        `* Peri-Workout: Borraccia ${intraC}g carbo (${target.athleteDay.intra?.nome || 'Maltodestrine/gel'}) | ${target.athleteDay.recovery?.nome || 'Recovery Shake post-workout'}`,
+        `* ${isFr ? 'Péri-Workout : Gourde' : isEn ? 'Peri-Workout: Bottle' : 'Peri-Workout: Borraccia'} ${intraC}g ${isFr ? 'glucides' : isEn ? 'carbs' : 'carbo'} (${target.athleteDay.intra?.nome || 'Maltodestrine/gel'}) | ${target.athleteDay.recovery?.nome || 'Recovery Shake post-workout'}`,
         9,
         true,
         [0.8, 0.4, 0.0],
@@ -1245,7 +1367,7 @@ function buildMenuPdfData({ norm, allTargetDays, pdfDay, weekPlan, results, shop
       );
     } else if (daily?.hasWorkout && (daily.intraC > 0 || daily.postNome)) {
       addWrappedText(
-        `* Peri-Workout: ${daily.intraC > 0 ? `Borraccia ${daily.intraC}g carbo | ` : ''}${daily.postNome ? `${daily.postNome} post-workout` : ''}`,
+        `* ${isFr ? 'Péri-Workout' : isEn ? 'Peri-Workout' : 'Peri-Workout'}: ${daily.intraC > 0 ? `${isFr ? 'Gourde' : isEn ? 'Bottle' : 'Borraccia'} ${daily.intraC}g ${isFr ? 'glucides' : isEn ? 'carbs' : 'carbo'} | ` : ''}${daily.postNome ? `${daily.postNome} post-workout` : ''}`,
         9,
         true,
         [0.8, 0.4, 0.0],
@@ -1264,41 +1386,54 @@ const mealsListPdf = M.getComponiMealsOrder ? M.getComponiMealsOrder(targetDaily
 mealsListPdf.forEach((m) => {
   const mData = plateMeals[m];
   if (!mData) return;
+  const mealTitle = (t.meals?.[m] || m).toUpperCase();
 
   if (m === 'Pre-nanna') {
-    lines.push({ text: 'PRE-NANNA (Spuntino Serale)', size: 10, bold: true, color: [0.1, 0.25, 0.45] });
-    addWrappedText('* Frutta antiossidante precompilata: 60g di Mirtilli freschi (Alternative a scelta: Lamponi 60g, Frutti di bosco misti 60g, Kiwi 60g, Melograno 60g)', 8.5, false, [0.15, 0.15, 0.15], 84);
+    lines.push({ text: `${mealTitle} (${isFr ? 'Collation du soir' : isEn ? 'Evening Snack' : 'Spuntino Serale'})`, size: 10, bold: true, color: [0.1, 0.25, 0.45] });
+    addWrappedText(
+      isFr
+        ? `* Fruit antioxydant : 60g ${trFood('Mirtilli freschi o surgelati', lang)} (Alternatives : Framboises 60g, Fruits rouges 60g, Kiwi 60g, Grenade 60g)`
+        : isEn
+        ? `* Antioxidant fruit: 60g ${trFood('Mirtilli freschi o surgelati', lang)} (Alternatives: Raspberries 60g, Mixed berries 60g, Kiwi 60g, Pomegranate 60g)`
+        : '* Frutta antiossidante precompilata: 60g di Mirtilli freschi (Alternative a scelta: Lamponi 60g, Frutti di bosco misti 60g, Kiwi 60g, Melograno 60g)',
+      8.5,
+      false,
+      [0.15, 0.15, 0.15],
+      84
+    );
     return;
   }
 
-  const periTag = mData.isPeriWorkout ? ' [Target Carbo Pre/Post ~2.0 g/kg]' : '';
-  lines.push({ text: `${m.toUpperCase()}${periTag}`, size: 10, bold: true, color: [0.1, 0.25, 0.45] });
+  const periTag = mData.isPeriWorkout
+    ? (isFr ? ' [Objectif Glucides Pré/Post ~2.0 g/kg]' : isEn ? ' [Pre/Post Carb Target ~2.0 g/kg]' : ' [Target Carbo Pre/Post ~2.0 g/kg]')
+    : '';
+  lines.push({ text: `${mealTitle}${periTag}`, size: 10, bold: true, color: [0.1, 0.25, 0.45] });
 
   if (mData.carbo?.primary?.length > 0) {
     const cStr = mData.carbo.primary
       .map((it) => {
-        const cotto = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${it.cookedLabel})` : '';
-        return `${it.nome}: ${it.gCrudo}g${cotto} [${it.c}C/${it.p}P/${it.f}G]`;
+        const cotto = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${trCookedShort(it.cookedLabel, lang)})` : '';
+        return `${trFood(it.nome, lang)}: ${it.gCrudo}g${cotto} [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`;
       })
       .join('  |  ');
-    addWrappedText(`* Carboidrati (1 a scelta): ${cStr}`, 8.5, false, [0.15, 0.15, 0.15], 84);
+    addWrappedText(`* ${isFr ? 'Glucides (1 au choix)' : isEn ? 'Carbs (pick 1)' : 'Carboidrati (1 a scelta)'}: ${cStr}`, 8.5, false, [0.15, 0.15, 0.15], 84);
   }
 
   if (mData.protein?.primary?.length > 0) {
     const pStr = mData.protein.primary
       .map((it) => {
-        const cotto = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${it.cookedLabel})` : '';
-        return `${it.nome}: ${it.gCrudo}g${cotto} [${it.c}C/${it.p}P/${it.f}G]`;
+        const cotto = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${trCookedShort(it.cookedLabel, lang)})` : '';
+        return `${trFood(it.nome, lang)}: ${it.gCrudo}g${cotto} [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`;
       })
       .join('  |  ');
-    addWrappedText(`* Proteine (1 a scelta): ${pStr}`, 8.5, false, [0.15, 0.15, 0.15], 84);
+    addWrappedText(`* ${isFr ? 'Protéines (1 au choix)' : isEn ? 'Protein (pick 1)' : 'Proteine (1 a scelta)'}: ${pStr}`, 8.5, false, [0.15, 0.15, 0.15], 84);
   }
 
   if (mData.fat?.primary?.length > 0) {
     const fStr = mData.fat.primary
-      .map((it) => `${it.nome}: ${it.gCrudo}g [${it.c}C/${it.p}P/${it.f}G]`)
+      .map((it) => `${trFood(it.nome, lang)}: ${it.gCrudo}g [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`)
       .join('  |  ');
-    addWrappedText(`* Grassi / Condimento: ${fStr}`, 8.5, false, [0.2, 0.2, 0.2], 84);
+    addWrappedText(`* ${isFr ? 'Lipides / Assaisonnement' : isEn ? 'Fats / Dressing' : 'Grassi / Condimento'}: ${fStr}`, 8.5, false, [0.2, 0.2, 0.2], 84);
   }
 
   if (M.solveComponiPiattoMeal && mData.carbo?.primary?.[0] && mData.protein?.primary?.[0]) {
@@ -1308,26 +1443,46 @@ mealsListPdf.forEach((m) => {
       .map((sid) => {
         const found = [mData.carbo.primary[0], mData.protein.primary[0], mData.fat?.primary?.[0]].find((x) => x && x.id === sid);
         const g = ex.gramsById[sid] || 0;
-        return g > 0 && found ? `${found.nome} ${g}g` : null;
+        return g > 0 && found ? `${trFood(found.nome, lang)} ${g}g` : null;
       })
       .filter(Boolean);
     if (parts.length > 0) {
-      addWrappedText(`  => Piatto combinato bilanciato: ${parts.join(' + ')} (Tot: ${ex.mealTotals.c}C, ${ex.mealTotals.p}P, ${ex.mealTotals.f}G)`, 7.5, true, [0.1, 0.45, 0.2], 84);
+      addWrappedText(`  => ${isFr ? 'Assiette combinée équilibrée' : isEn ? 'Balanced combo plate' : 'Piatto combinato bilanciato'}: ${parts.join(' + ')} (Tot: ${ex.mealTotals.c}${ml.c}, ${ex.mealTotals.p}${ml.p}, ${ex.mealTotals.f}${ml.f})`, 7.5, true, [0.1, 0.45, 0.2], 84);
     }
   }
 
   if (mData.veggies?.primary?.length > 0) {
-    addWrappedText(`* Verdure: ~200g a piacere crude o cotte (insalata, zucchine, pomodori, spinaci)`, 8, false, [0.35, 0.35, 0.35], 84);
+    addWrappedText(
+      isFr
+        ? '* Légumes : ~200g à volonté crus ou cuits (salade, courgettes, tomates, épinards)'
+        : isEn
+        ? '* Vegetables: ~200g as desired raw or cooked (salad, zucchini, tomatoes, spinach)'
+        : '* Verdure: ~200g a piacere crude o cotte (insalata, zucchine, pomodori, spinaci)',
+      8,
+      false,
+      [0.35, 0.35, 0.35],
+      84
+    );
   }
   if (mData.fruits?.primary?.length > 0) {
-    addWrappedText(`* Frutta fresca: ~150g (1 frutto medio di stagione)`, 8, false, [0.35, 0.35, 0.35], 84);
+    addWrappedText(
+      isFr
+        ? '* Fruit frais : ~150g (1 fruit moyen de saison)'
+        : isEn
+        ? '* Fresh fruit: ~150g (1 medium seasonal fruit)'
+        : '* Frutta fresca: ~150g (1 frutto medio di stagione)',
+      8,
+      false,
+      [0.35, 0.35, 0.35],
+      84
+    );
   }
 });
     lines.push({ text: '--------------------------------------------------------------------------------', size: 8, color: [0.8, 0.8, 0.8] });
   });
 
   // Integratori
-  lines.push({ text: 'PROTOCOLLO INTEGRATORI:', size: 11, bold: true, color: [0.1, 0.4, 0.1] });
+  lines.push({ text: isFr ? 'PROTOCOLE DE COMPLÉMENTS :' : isEn ? 'SUPPLEMENT PROTOCOL:' : 'PROTOCOLLO INTEGRATORI:', size: 11, bold: true, color: [0.1, 0.4, 0.1] });
   if (norm.integratori && norm.integratori.length > 0) {
     norm.integratori.forEach((it) => {
       const mEntry = M.MOMENTI_INTEGRATORI.find((m) => (Array.isArray(m) ? m[0] === it.momento : m.id === it.momento));
@@ -1335,12 +1490,12 @@ mealsListPdf.forEach((m) => {
       addWrappedText(`* [${mLabel}] ${it.nome} (${it.dose || it.dosaggio || 'standard'})${it.note ? ` - ${it.note}` : ''}`, 9, false, [0.2, 0.2, 0.2], 82);
     });
   } else {
-    lines.push({ text: 'Nessun integratore prescritto.', size: 9, color: [0.5, 0.5, 0.5] });
+    lines.push({ text: isFr ? 'Aucun complément prescrit.' : isEn ? 'No supplements prescribed.' : 'Nessun integratore prescritto.', size: 9, color: [0.5, 0.5, 0.5] });
   }
 
   // Note Dottore
   if (norm.note_dottore) {
-    lines.push({ text: 'INDICAZIONI DEL NUTRIZIONISTA:', size: 11, bold: true, color: [0.1, 0.4, 0.1] });
+    lines.push({ text: isFr ? 'INDICATIONS DU NUTRITIONNISTE :' : isEn ? 'NUTRITIONIST NOTES:' : 'INDICAZIONI DEL NUTRIZIONISTA:', size: 11, bold: true, color: [0.1, 0.4, 0.1] });
     addWrappedText(norm.note_dottore, 9, false, [0.25, 0.25, 0.25], 82);
   }
 
@@ -1390,13 +1545,23 @@ mealsListPdf.forEach((m) => {
       else if (code === 40) clean += '\\(';
       else if (code === 41) clean += '\\)';
       else if (code === 224) clean += "a'"; // à
+      else if (code === 226) clean += "a";  // â
       else if (code === 228) clean += "a";  // ä
+      else if (code === 231) clean += "c";  // ç
       else if (code === 232 || code === 233) clean += "e'"; // è, é
+      else if (code === 234 || code === 235) clean += "e";  // ê, ë
       else if (code === 236) clean += "i'"; // ì
+      else if (code === 238 || code === 239) clean += "i";  // î, ï
       else if (code === 242) clean += "o'"; // ò
+      else if (code === 244) clean += "o";  // ô
       else if (code === 249) clean += "u'"; // ù
+      else if (code === 251 || code === 252) clean += "u";  // û, ü
+      else if (code === 339) clean += "oe"; // œ
+      else if (code === 338) clean += "OE"; // Œ
       else if (code === 192) clean += "A'"; // À
+      else if (code === 199) clean += "C";  // Ç
       else if (code === 200 || code === 201) clean += "E'"; // È, É
+      else if (code === 202 || code === 203) clean += "E";  // Ê, Ë
       else if (code === 204) clean += "I'"; // Ì
       else if (code === 210) clean += "O'"; // Ò
       else if (code === 217) clean += "U'"; // Ù
@@ -2246,7 +2411,8 @@ export function ProfileTab({
     if (norm.metodo === "ATLETA" && (norm.piano_dati?.giorni_atleta || []).length > 0) {
       return norm.piano_dati.giorni_atleta.map((g) => ({
         id: g.id,
-        label: `${g.nome} (${g.data})`,
+        label: `${trDayLabel(g.nome, lang)} (${g.data})`,
+        shortLabel: trDayLabel(g.nome || g.data, lang),
         dayKey: g.data,
         isAthlete: true,
         athleteDay: g,
@@ -2255,10 +2421,11 @@ export function ProfileTab({
     return M.DAYS.map((d) => ({
       id: d,
       label: t.days[d]?.toUpperCase() || d,
+      shortLabel: t.days[d] || d,
       dayKey: d,
       isAthlete: false,
     }));
-  }, [norm, t]);
+  }, [norm, t, lang]);
 
   const handleDownloadPdf = async () => {
     setDownloading(true);
@@ -2357,7 +2524,7 @@ export function ProfileTab({
     if (!it) {
       return (
         <View key={m} style={{ marginBottom: 10, paddingBottom: 8, borderBottomWidth: 1, borderColor: "#F1F5F9" }}>
-          <Text style={[s.bold, { color: "#0F172A" }]}>{mealIcons[m] || "🍽️"} {m.toUpperCase()}</Text>
+          <Text style={[s.bold, { color: "#0F172A" }]}>{mealIcons[m] || "🍽️"} {(t.meals?.[m] || m).toUpperCase()}</Text>
           <Text style={[s.txt, { fontStyle: "italic", color: "#94A3B8" }]}>{lang === 'fr' ? 'À sélectionner dans le plan de repas.' : lang === 'en' ? 'To be selected in the meal plan.' : 'Da selezionare nel piano pasti.'}</Text>
         </View>
       );
@@ -2384,7 +2551,7 @@ export function ProfileTab({
       >
         <View style={s.rowBet}>
           <Text style={[s.bold, { color: "#0F172A", fontSize: 14 }]}>
-            {mealIcons[m] || "🍽️"} {m.toUpperCase()}: {trRec.title}
+            {mealIcons[m] || "🍽️"} {(t.meals?.[m] || m).toUpperCase()}: {trRec.title}
           </Text>
         </View>
 
@@ -2784,7 +2951,7 @@ export function ProfileTab({
                 📅 {target.label}
               </Text>
               {M.MEALS.map((m) => {
-                const it = weekPlan?.[target.dayKey]?.[m] || results?.[m]?.[0] || null;
+                const it = weekPlan?.[target.dayKey]?.[m] || null;
                 return renderSingleMealCard(m, it);
               })}
               {target.isAthlete && target.athleteDay && Number(target.athleteDay.kj) > 0 ? (
@@ -2811,12 +2978,12 @@ export function ProfileTab({
         ) : (
           <View>
             <Text style={[s.bold, { fontSize: 16, color: "#0F172A", marginBottom: 10, borderBottomWidth: 1, borderColor: "#CBD5E1", paddingBottom: 4 }]}>
-              {lang === 'fr' ? '🍽️ MENU DES REPAS' : lang === 'en' ? '🍽️ MEAL MENU' : '🍽️ MENÙ DEI PASTI'} {pdfDay !== "OGGI" ? `(${t.days[pdfDay] || pdfDay})` : ""}
+              {lang === 'fr' ? '🍽️ MENU DES REPAS' : lang === 'en' ? '🍽️ MEAL MENU' : '🍽️ MENÙ DEI PASTI'} {pdfDay !== "OGGI" ? `(${trDayLabel(t.days[pdfDay] || pdfDay, lang)})` : ""}
             </Text>
             {M.MEALS.map((m) => {
               const it = pdfDay === "OGGI"
-                ? (results?.[m]?.[0] || weekPlan?.[shopDay]?.[m] || null)
-                : (weekPlan?.[pdfDay]?.[m] || results?.[m]?.[0] || null);
+                ? (weekPlan?.[shopDay]?.[m] || null)
+                : (weekPlan?.[pdfDay]?.[m] || null);
               return renderSingleMealCard(m, it);
             })}
             {daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
@@ -2839,7 +3006,7 @@ export function ProfileTab({
             {daily.intraC > 0 ? (
               <Text style={[s.txt, { color: "#15803D", fontSize: 13, marginBottom: 3 }]}>
                 🍶 <Text style={s.bTxt}>{lang === 'fr' ? 'Pendant l’entraînement : ' : lang === 'en' ? 'During workout: ' : 'Durante l’allenamento: '}</Text>
-                {daily.intraC}g carboidrati ({daily.intraNome || "Maltodestrine / Gel"}) {lang === 'fr' ? 'dissous dans la gourde avec de l’eau.' : lang === 'en' ? 'dissolved in water bottle.' : 'sciolti in borraccia con acqua.'}
+                {daily.intraC}g {lang === 'fr' ? 'glucides' : lang === 'en' ? 'carbs' : 'carboidrati'} ({daily.intraNome || "Maltodestrine / Gel"}) {lang === 'fr' ? 'dissous dans la gourde avec de l’eau.' : lang === 'en' ? 'dissolved in water bottle.' : 'sciolti in borraccia con acqua.'}
               </Text>
             ) : null}
             {daily.postNome ? (
@@ -3013,7 +3180,7 @@ export function ComponiPiattoView({
 
   const renderPlateItem = (m, item, isPrimary = true, solved = null) => {
     const isChecked = Boolean(consumedItems[`${m}_${item.id}`]);
-    const shortCooked = item.cookedLabel ? item.cookedLabel.split('/')[0].split('(')[0].trim() : (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto');
+    const shortCooked = trCookedShort(item.cookedLabel, lang);
     const displayG = solved?.gramsById?.[item.id] !== undefined ? solved.gramsById[item.id] : item.gCrudo;
     const effCotto = solved?.gCottoById?.[item.id] !== undefined ? solved.gCottoById[item.id] : item.gCotto;
     const effMacros = solved?.macrosById?.[item.id] || { c: item.c || 0, p: item.p || 0, f: item.f || 0, kcal: item.kcal || 0 };
@@ -3023,7 +3190,7 @@ export function ComponiPiattoView({
     return (
       <TouchableOpacity
         key={item.id}
-        disabled={isFixedMode || isZeroCovered}
+        disabled={isFixedMode || (isZeroCovered && !isChecked)}
         onPress={() => onToggleConsumed && onToggleConsumed(m, item.id, itemWithSolved)}
         style={{
           flexDirection: 'row',
@@ -3052,10 +3219,6 @@ export function ComponiPiattoView({
             {isZeroCovered ? (
               <Text style={{ fontSize: 10.5, color: '#16A34A', fontWeight: '600', marginTop: 1 }}>
                 ✅ {lang === 'fr' ? 'Déjà couvert par les aliments choisis' : lang === 'en' ? 'Already covered by selected foods' : 'Già coperto dagli alimenti scelti'}
-              </Text>
-            ) : item.servingUnit ? (
-              <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 1 }}>
-                {item.servingUnit}
               </Text>
             ) : null}
           </View>
@@ -3109,7 +3272,7 @@ export function ComponiPiattoView({
     seenReadyIds.add(it.id);
     const displayG = solved?.gramsById?.[it.id] !== undefined ? solved.gramsById[it.id] : it.gCrudo;
     const effCotto = solved?.gCottoById?.[it.id] !== undefined ? solved.gCottoById[it.id] : it.gCotto;
-    const shortCooked = it.cookedLabel ? it.cookedLabel.split('/')[0].split('(')[0].trim() : (lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto');
+    const shortCooked = trCookedShort(it.cookedLabel, lang);
     if (displayG > 0) {
       selectedReadyItems.push({ ...it, displayG, effCotto, shortCooked });
     }
@@ -3292,13 +3455,15 @@ export function ComponiPiattoView({
           const normQ = rawQ.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
           const allSecItems = [...(sec.catData.primary || []), ...(sec.catData.alternatives || [])];
           const filteredItems = normQ
-            ? allSecItems.filter((it) =>
-                String(it.nome || '')
+            ? allSecItems.filter((it) => {
+                const rawName = String(it.nome || '');
+                const locName = trFood(rawName, lang);
+                const hay = `${rawName} ${locName}`
                   .toLowerCase()
                   .normalize('NFD')
-                  .replace(/[\u0300-\u036f]/g, '')
-                  .includes(normQ)
-              )
+                  .replace(/[\u0300-\u036f]/g, '');
+                return hay.includes(normQ);
+              })
             : null;
 
           return (
@@ -3483,6 +3648,9 @@ export function DiarioLiberoView({
   onChangeCustomIntra,
   intraAdjustMode = null,
   onChangeIntraAdjustMode,
+  allowSelfRecovery = false,
+  customRecovery = null,
+  onChangeCustomRecovery = null,
   customFoods = [],
   onAddCustomFood,
   onRemoveCustomFood,
@@ -3498,6 +3666,7 @@ export function DiarioLiberoView({
   const [selectedFood, setSelectedFood] = useState(null);
   const [gramsInput, setGramsInput] = useState('100');
   const [isCookedChoice, setIsCookedChoice] = useState(false);
+  const [editingDiaryRec, setEditingDiaryRec] = useState(false);
   const [localIntraConsumed, setLocalIntraConsumed] = useState(false);
   const [localPostConsumed, setLocalPostConsumed] = useState(false);
   const [showCreateCustomFood, setShowCreateCustomFood] = useState(false);
@@ -3641,20 +3810,25 @@ export function DiarioLiberoView({
     setCustomError('');
     const mTarget = daily?.mealTargets?.[activeMealSearch] || { c: 50, p: 30, f: 15 };
     const mEntries = diaryEntries[activeMealSearch] || [];
-    let curC = 0, curP = 0;
-    mEntries.forEach((e) => { curC += e.c || 0; curP += e.p || 0; });
+    const plateEntries = Object.values(consumedPlateItems || {}).filter((x) => x.meal === activeMealSearch);
+    let curC = 0, curP = 0, curF = 0;
+    mEntries.forEach((e) => { curC += e.c || 0; curP += e.p || 0; curF += e.f || 0; });
+    plateEntries.forEach((e) => { curC += e.c || 0; curP += e.p || 0; curF += e.f || 0; });
 
     let suggested = 100;
     if (item.cat === 'C' && item.c > 0) {
-      const remC = Math.max(20, mTarget.c - curC);
-      suggested = Math.round(remC / (item.c / 100));
-      suggested = Math.max(30, Math.min(220, suggested));
+      const remC = Math.max(0, (mTarget.c || 0) - curC);
+      suggested = remC > 3 ? Math.round(remC / (item.c / 100)) : 30;
+      suggested = Math.max(15, Math.min(350, suggested));
     } else if (item.cat === 'P' && item.p > 0) {
-      const remP = Math.max(15, mTarget.p - curP);
-      suggested = Math.round(remP / (item.p / 100));
-      suggested = Math.max(50, Math.min(250, suggested));
-    } else if (item.cat === 'F') {
-      suggested = String(item.id || '').includes('olio') ? 10 : 25;
+      const remP = Math.max(0, (mTarget.p || 0) - curP);
+      suggested = remP > 2 ? Math.round(remP / (item.p / 100)) : 50;
+      suggested = Math.max(20, Math.min(300, suggested));
+    } else if (item.cat === 'F' && item.f > 0) {
+      const remF = Math.max(0, (mTarget.f || 0) - curF);
+      suggested = remF > 1 ? Math.round(remF / (item.f / 100)) : (String(item.id || '').includes('olio') ? 5 : 10);
+      const maxFatG = String(item.id || '').includes('olio') || String(item.id || '').includes('burro_ghee') ? 40 : 120;
+      suggested = Math.max(3, Math.min(maxFatG, suggested));
     } else if (item.cat === 'V') {
       suggested = 200;
     } else if (item.cat === 'FR') {
@@ -3964,34 +4138,102 @@ export function DiarioLiberoView({
                 ) : null}
               </View>
             ) : null}
-            {(postC > 0 || postP > 0 || postF > 0) ? (
-              <TouchableOpacity
-                onPress={() => setPostConsumed(!postConsumed)}
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  backgroundColor: postConsumed ? '#DCFCE7' : '#FFFFFF',
-                  borderWidth: 1,
-                  borderColor: postConsumed ? '#16A34A' : '#86EFAC',
-                  borderRadius: 6,
-                  padding: 8,
-                }}
-              >
-                <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
-                    {postConsumed ? '☑️' : '⚪'} 🥤 {daily?.hasWorkout2 ? (daily?.post1?.nome || 'Recovery 1° Allenamento') : (daily?.postNome || 'Recovery Post-Workout')}
-                  </Text>
-                  {daily?.hasWorkout2 && ((daily?.post2?.c || 0) + (daily?.post2?.p || 0) + (daily?.post2?.f || 0) > 0) ? (
-                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#166534', marginTop: 2 }}>
-                      + 🥤 {daily?.post2?.nome || 'Recovery 2° Allenamento'}: {daily.post2.c}C • {daily.post2.p}P • {daily.post2.f}G
+            {(postC > 0 || postP > 0 || postF > 0 || allowSelfRecovery) ? (
+              <View>
+                <TouchableOpacity
+                  onPress={() => setPostConsumed(!postConsumed)}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    backgroundColor: postConsumed ? '#DCFCE7' : '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: postConsumed ? '#16A34A' : '#86EFAC',
+                    borderRadius: 6,
+                    padding: 8,
+                  }}
+                >
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
+                      {postConsumed ? '☑️' : '⚪'} 🥤 {daily?.hasWorkout2 ? (daily?.post1?.nome || 'Recovery 1° Allenamento') : (daily?.postNome || 'Recovery Post-Workout')}
                     </Text>
-                  ) : null}
-                </View>
-                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>
-                  {postC}C • {postP}P • {postF}G • {postKcal} kcal
-                </Text>
-              </TouchableOpacity>
+                    {daily?.hasWorkout2 && ((daily?.post2?.c || 0) + (daily?.post2?.p || 0) + (daily?.post2?.f || 0) > 0) ? (
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#166534', marginTop: 2 }}>
+                        + 🥤 {daily?.post2?.nome || 'Recovery 2° Allenamento'}: {daily.post2.c}C • {daily.post2.p}P • {daily.post2.f}G
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>
+                    {postC}C • {postP}P • {postF}G • {postKcal} kcal
+                  </Text>
+                </TouchableOpacity>
+                {allowSelfRecovery && onChangeCustomRecovery ? (
+                  <View style={{ marginTop: 6, paddingHorizontal: 4 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <TouchableOpacity onPress={() => setEditingDiaryRec(!editingDiaryRec)} activeOpacity={0.7}>
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>
+                          {editingDiaryRec
+                            ? (lang === 'fr' ? '▴ Fermer modification' : lang === 'en' ? '▴ Close edit' : '▴ Chiudi modifica dosi')
+                            : (customRecovery
+                                ? (lang === 'fr' ? '✏️ Modifier doses (personnalisées)' : lang === 'en' ? '✏️ Edit doses (custom)' : '✏️ Modifica dosi (personalizzate)')
+                                : (lang === 'fr' ? '✏️ Modifier doses Recovery' : lang === 'en' ? '✏️ Edit Recovery doses' : '✏️ Modifica dosi Recovery'))}
+                        </Text>
+                      </TouchableOpacity>
+                      {customRecovery ? (
+                        <TouchableOpacity
+                          onPress={() => onChangeCustomRecovery(null)}
+                          style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: '#E2E8F0' }}
+                        >
+                          <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#334155' }}>
+                            ↺ {lang === 'fr' ? 'Plan' : lang === 'en' ? 'Plan' : 'Piano'} ({daily?.basePostP || 0}P/{daily?.basePostC || 0}C)
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                    {editingDiaryRec ? (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                        {[
+                          ['p', lang === 'fr' ? 'Protéines (g)' : lang === 'en' ? 'Protein (g)' : 'Proteine (g)', String(customRecovery?.p ?? daily?.postP ?? 0)],
+                          ['c', lang === 'fr' ? 'Glucides (g)' : lang === 'en' ? 'Carbs (g)' : 'Carbo (g)', String(customRecovery?.c ?? daily?.postC ?? 0)],
+                          ['f', lang === 'fr' ? 'Lipides (g)' : lang === 'en' ? 'Fat (g)' : 'Grassi (g)', String(customRecovery?.f ?? daily?.postF ?? 0)],
+                        ].map(([field, lbl, val]) => (
+                          <View key={field} style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534', marginBottom: 2 }}>{lbl}</Text>
+                            <TextInput
+                              nativeID={`diary-self-recovery-${field}`}
+                              keyboardType="numeric"
+                              value={val}
+                              onChangeText={(txtVal) => {
+                                const digits = String(txtVal).replace(/[^0-9]/g, '');
+                                const maxV = field === 'p' ? 100 : field === 'c' ? 150 : 50;
+                                const nextNum = digits === '' ? '' : String(Math.max(0, Math.min(maxV, parseInt(digits, 10) || 0)));
+                                onChangeCustomRecovery({
+                                  p: customRecovery?.p ?? String(daily?.postP ?? 0),
+                                  c: customRecovery?.c ?? String(daily?.postC ?? 0),
+                                  f: customRecovery?.f ?? String(daily?.postF ?? 0),
+                                  [field]: nextNum,
+                                });
+                              }}
+                              style={{
+                                backgroundColor: '#FFFFFF',
+                                borderWidth: 1,
+                                borderColor: '#86EFAC',
+                                borderRadius: 6,
+                                paddingVertical: 4,
+                                paddingHorizontal: 6,
+                                fontSize: 12.5,
+                                fontWeight: 'bold',
+                                color: '#0F172A',
+                                textAlign: 'center',
+                              }}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
             ) : null}
           </View>
         </View>
@@ -4403,13 +4645,29 @@ export function DiarioLiberoView({
                 {selectedFood.cookedRatio && selectedFood.cookedRatio !== 1.0 ? (
                   <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
                     <TouchableOpacity
-                      onPress={() => setIsCookedChoice(false)}
+                      onPress={() => {
+                        if (isCookedChoice) {
+                          const curG = parseFloat(String(gramsInput).replace(',', '.'));
+                          if (Number.isFinite(curG) && curG > 0 && selectedFood.cookedRatio > 0) {
+                            setGramsInput(String(Math.round(curG / selectedFood.cookedRatio)));
+                          }
+                          setIsCookedChoice(false);
+                        }
+                      }}
                       style={[s.chip, !isCookedChoice && s.chipAct, { flex: 1, alignItems: 'center' }]}
                     >
                       <Text style={[s.cTxt, !isCookedChoice && s.cTxtAct]}>{lang === 'fr' ? 'Poids Cru' : lang === 'en' ? 'Raw Weight' : 'Peso a Crudo'}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      onPress={() => setIsCookedChoice(true)}
+                      onPress={() => {
+                        if (!isCookedChoice) {
+                          const curG = parseFloat(String(gramsInput).replace(',', '.'));
+                          if (Number.isFinite(curG) && curG > 0 && selectedFood.cookedRatio > 0) {
+                            setGramsInput(String(Math.round(curG * selectedFood.cookedRatio)));
+                          }
+                          setIsCookedChoice(true);
+                        }
+                      }}
                       style={[s.chip, isCookedChoice && s.chipAct, { flex: 1, alignItems: 'center' }]}
                     >
                       <Text style={[s.cTxt, isCookedChoice && s.cTxtAct]}>{lang === 'fr' ? 'Poids Cuit' : lang === 'en' ? 'Cooked Weight' : 'Peso da Cotto'}</Text>
@@ -4422,15 +4680,30 @@ export function DiarioLiberoView({
                     {lang === 'fr' ? 'Grammes à consommer :' : lang === 'en' ? 'Grams to consume:' : 'Grammi da consumare:'}
                   </Text>
                   <Text style={{ fontSize: 10.5, color: '#0284C7', fontWeight: 'bold' }}>
-                    {lang === 'fr' ? `💡 Suggérés pour ce repas : ${gramsInput}g` : lang === 'en' ? `💡 Suggested for this meal: ${gramsInput}g` : `💡 Suggeriti per questo pasto: ${gramsInput}g`}
+                    {lang === 'fr' ? `💡 Suggérés : ${gramsInput}g` : lang === 'en' ? `💡 Suggested: ${gramsInput}g` : `💡 Suggeriti: ${gramsInput}g`}
                   </Text>
                 </View>
                 <TextInput
-                  style={[s.inp, { textAlign: 'center', marginBottom: 10, outlineStyle: 'none' }]}
+                  style={[s.inp, { textAlign: 'center', marginBottom: 6, outlineStyle: 'none' }]}
                   inputMode="decimal"
                   value={gramsInput}
                   onChangeText={setGramsInput}
                 />
+                {(() => {
+                  const gNum = parseFloat(String(gramsInput).replace(',', '.')) || 0;
+                  const effRaw = isCookedChoice && selectedFood.cookedRatio > 0 ? (gNum / selectedFood.cookedRatio) : gNum;
+                  const ml = macroLetters(lang);
+                  const pvK = Math.round(((selectedFood.kcal || 0) * effRaw) / 100);
+                  const pvC = Math.round(((selectedFood.c || 0) * effRaw) / 100);
+                  const pvP = Math.round(((selectedFood.p || 0) * effRaw) / 100);
+                  const pvF = Math.round(((selectedFood.f || 0) * effRaw) / 100);
+                  return (
+                    <Text style={{ fontSize: 11, color: '#475569', textAlign: 'center', marginBottom: 8, fontWeight: '600' }}>
+                      {pvK} kcal • {ml.c}: {pvC}g • {ml.p}: {pvP}g • {ml.f}: {pvF}g
+                      {isCookedChoice && selectedFood.cookedRatio > 0 ? ` (~${Math.round(effRaw)}g ${lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'})` : ''}
+                    </Text>
+                  );
+                })()}
 
                 <TouchableOpacity
                   style={[s.btn, { backgroundColor: '#16A34A', marginTop: 0 }]}
