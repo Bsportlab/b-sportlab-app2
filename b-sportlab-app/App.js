@@ -424,19 +424,23 @@ const lastCloudDailyCoreRef = useRef(null);
     AsyncStorage.getItem(activeSelfKjKey)
       .then((raw) => {
         if (!active) return;
+        let localMap = {};
         if (raw) {
           try {
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-              setCustomAthleteKjMap(parsed);
-            } else {
-              setCustomAthleteKjMap({});
+              localMap = parsed;
             }
-          } catch {
-            setCustomAthleteKjMap({});
-          }
+          } catch {}
+        }
+        const cloudWeek = pazienteRef.current?.diario_alimentare?.__self_kj_week;
+        const cloudMap = (cloudWeek?.map && typeof cloudWeek.map === 'object' && !Array.isArray(cloudWeek.map))
+          ? cloudWeek.map
+          : {};
+        if (Object.keys(localMap).length === 0 && Object.keys(cloudMap).length > 0) {
+          setCustomAthleteKjMap(cloudMap);
         } else {
-          setCustomAthleteKjMap({});
+          setCustomAthleteKjMap(localMap);
         }
         selfKjLoadedKeyRef.current = activeSelfKjKey;
       })
@@ -450,7 +454,26 @@ const lastCloudDailyCoreRef = useRef(null);
   useEffect(() => {
     if (!activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
     AsyncStorage.setItem(activeSelfKjKey, JSON.stringify(customAthleteKjMap)).catch(() => {});
-  }, [activeSelfKjKey, customAthleteKjMap]);
+    if (!savedCode || normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta) return;
+    const timer = setTimeout(() => {
+      const daysSummary = (athleteDays || []).map((g, idx) => {
+        const k = g.id || g.data;
+        const v = customAthleteKjMap[k];
+        return {
+          id: g.id || `ath_week_${idx + 1}`,
+          data: g.data || '',
+          nome: g.nome || '',
+          kj: (v !== undefined && v !== '') ? Number(v) : null,
+        };
+      });
+      salvaDiarioPaziente(savedCode, '__self_kj_week', {
+        updatedAt: Date.now(),
+        map: customAthleteKjMap,
+        days: daysSummary,
+      }).catch(() => {});
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [activeSelfKjKey, customAthleteKjMap, savedCode, normPaz?.metodo, normPaz?.allow_self_kj_atleta]);
 
   // ─── MEMORIZZAZIONE DOSI ABITUALI RECOVERY SHAKE (ATLETA AUTONOMO) ──────
   const activeSelfRecoveryKey = (role === 'patient' && savedCode)
