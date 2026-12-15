@@ -66,6 +66,7 @@ export default function AdminForm({
   const [dupSourceIdx, setDupSourceIdx] = useState(null);
   const [dupFeedback, setDupFeedback] = useState('');
   const [openMealCustomDayIdx, setOpenMealCustomDayIdx] = useState(null);
+  const [collapsedAthleteDays, setCollapsedAthleteDays] = useState({});
   const [selectedFoodDiaryDate, setSelectedFoodDiaryDate] = useState(null);
 
   // Stato per la generazione guidata del microciclo Atleta (data nel formato GG/MM/AAAA)
@@ -2144,9 +2145,31 @@ export default function AdminForm({
             ) : null}
 
             <View style={{ marginTop: 14 }}>
-              <Text style={[s.bold, { color: '#0F172A', marginBottom: 6 }]}>
-                Tabella Giornate Microciclo ({(cur.piano_dati?.giorni_atleta || []).length} giorni):
-              </Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
+                <Text style={[s.bold, { color: '#0F172A', marginBottom: 0 }]}>
+                  Tabella Giornate Microciclo ({(cur.piano_dati?.giorni_atleta || []).length} giorni):
+                </Text>
+                {(cur.piano_dati?.giorni_atleta || []).length > 0 ? (() => {
+                  const allList = cur.piano_dati?.giorni_atleta || [];
+                  const allCollapsed = allList.every((d, i) => Boolean(collapsedAthleteDays[d.id || `idx_${i}`]));
+                  return (
+                    <TouchableOpacity
+                      onPress={() => {
+                        const next = {};
+                        if (!allCollapsed) {
+                          allList.forEach((d, i) => { next[d.id || `idx_${i}`] = true; });
+                        }
+                        setCollapsedAthleteDays(next);
+                      }}
+                      style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#334155' }}>
+                        {allCollapsed ? '📂 Apri tutti i giorni' : '📁 Chiudi tutti i giorni'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })() : null}
+              </View>
 
               {(cur.piano_dati?.giorni_atleta || []).map((g, idx) => {
                 const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
@@ -2274,6 +2297,8 @@ export default function AdminForm({
                 const isPeriCarboOverflow = (intraC + postC + pnC) > totC;
 
                 const isDupOpen = dupSourceIdx === idx;
+                const dayCollapseKey = g.id || `idx_${idx}`;
+                const isDayCollapsed = Boolean(collapsedAthleteDays[dayCollapseKey]);
 
                 return (
                   <View key={g.id || idx} style={[s.card, { marginTop: 10, padding: 12, backgroundColor: '#F8FAFC' }]}>
@@ -2284,6 +2309,14 @@ export default function AdminForm({
                         onChangeText={(v) => handleUpdAthleteDay(idx, 'nome', v)}
                       />
                       <TouchableOpacity
+                        onPress={() => setCollapsedAthleteDays((prev) => ({ ...prev, [dayCollapseKey]: !isDayCollapsed }))}
+                        style={{ flexShrink: 0, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: isDayCollapsed ? '#DCFCE7' : '#F1F5F9', borderRadius: 6, borderWidth: 1, borderColor: isDayCollapsed ? '#16A34A' : '#CBD5E1' }}
+                      >
+                        <Text style={{ color: isDayCollapsed ? '#166534' : '#334155', fontSize: 12, fontWeight: 'bold' }}>
+                          {isDayCollapsed ? '▸ Apri' : '▾ Chiudi'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
                         onPress={() => setDupSourceIdx(isDupOpen ? null : idx)}
                         style={{ flexShrink: 0, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: isDupOpen ? '#DBEAFE' : '#FFFFFF', borderRadius: 6, borderWidth: 1, borderColor: '#3B82F6' }}
                       >
@@ -2292,6 +2325,13 @@ export default function AdminForm({
                         </Text>
                       </TouchableOpacity>
                     </View>
+
+                    {isDayCollapsed ? (
+                      <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                        📅 {g.data} • ⚡ {kj} kJ • 🔥 {totKcalEst} kcal (P:{totP}g • C:{totC}g • G:{totF}g)
+                      </Text>
+                    ) : (
+                      <>
 
                     {/* SELETTORE DESTINAZIONE DUPLICAZIONE (Mantiene nome e data del giorno scelto) */}
                     {isDupOpen ? (
@@ -3274,6 +3314,8 @@ export default function AdminForm({
                         </Text>
                       </View>
                     </View>
+                      </>
+                    )}
                   </View>
                 );
               })}
