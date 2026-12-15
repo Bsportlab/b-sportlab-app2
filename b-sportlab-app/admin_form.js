@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Text, View, TextInput, TouchableOpacity, ScrollView, Linking, Alert, Modal } from 'react-native';
+import { Text, View, TextInput, TouchableOpacity, ScrollView, Linking, Alert, Modal, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { confirmAction } from './confirm';
 import { s } from './stile';
@@ -44,6 +44,7 @@ export default function AdminForm({
   existingCodes = [],
   isNew = false,
   initialCodice = '',
+  onOpenPatientView = null,
   loading,
   msg,
 }) {
@@ -68,6 +69,7 @@ export default function AdminForm({
   const [openMealCustomDayIdx, setOpenMealCustomDayIdx] = useState(null);
   const [collapsedAthleteDays, setCollapsedAthleteDays] = useState({});
   const [selectedFoodDiaryDate, setSelectedFoodDiaryDate] = useState(null);
+  const [adminTab, setAdminTab] = useState('anagrafica'); // 'anagrafica' | 'piano' | 'note' | 'diario'
 
   // Stato per la generazione guidata del microciclo Atleta (data nel formato GG/MM/AAAA)
   const [athStartDate, setAthStartDate] = useState(
@@ -219,7 +221,7 @@ export default function AdminForm({
         fatPct: diff(lRes.grasso?.pct, fRes.grasso?.pct),
         muscKg: diff(lRes.muscolo?.kg, fRes.muscolo?.kg),
         muscPct: diff(lRes.muscolo?.pct, fRes.muscolo?.pct),
-        sommaPliche: diff(lRes.pliche?.sommaPliche, fRes.pliche?.sommaPliche),
+        sommaPliche: diff(lRes.sommaPliche ?? lRes.pliche?.sommaPliche, fRes.sommaPliche ?? fRes.pliche?.sommaPliche),
         vita: diff(lRes.circ?.vita, fRes.circ?.vita),
         fianchi: diff(lRes.circ?.fianchi, fRes.circ?.fianchi),
         braccio: diff(lRes.circ?.braccio, fRes.circ?.braccio),
@@ -231,7 +233,7 @@ export default function AdminForm({
         fatPct: diff(lRes.grasso?.pct, pRes.grasso?.pct),
         muscKg: diff(lRes.muscolo?.kg, pRes.muscolo?.kg),
         muscPct: diff(lRes.muscolo?.pct, pRes.muscolo?.pct),
-        sommaPliche: diff(lRes.pliche?.sommaPliche, pRes.pliche?.sommaPliche),
+        sommaPliche: diff(lRes.sommaPliche ?? lRes.pliche?.sommaPliche, pRes.sommaPliche ?? pRes.pliche?.sommaPliche),
         vita: diff(lRes.circ?.vita, pRes.circ?.vita),
         fianchi: diff(lRes.circ?.fianchi, pRes.circ?.fianchi),
       } : null,
@@ -275,13 +277,15 @@ export default function AdminForm({
   };
 
   const getAntropoParams = () => {
-    let calculatedEta = safeNum(cur.anagrafica?.eta);
-    if (!calculatedEta && cur.anagrafica?.data_nascita) {
-      const parts = String(cur.anagrafica.data_nascita).split(/[\/\-\.]/);
+    let calculatedEta = safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta);
+    const dobRaw = cur.anagrafica?.data_nascita || cur.piano_dati?.anagrafica?.data_nascita;
+    if (!calculatedEta && dobRaw) {
+      const parts = String(dobRaw).split(/[\/\-\.]/);
       if (parts.length === 3) {
-        const d = parseInt(parts[0], 10);
+        const isIso = parts[0].length === 4;
+        const d = parseInt(isIso ? parts[2] : parts[0], 10);
         const m = parseInt(parts[1], 10) - 1;
-        const y = parseInt(parts[2], 10);
+        const y = parseInt(isIso ? parts[0] : parts[2], 10);
         const birth = new Date(y, m, d);
         if (!isNaN(birth.getTime())) {
           const now = new Date();
@@ -295,9 +299,9 @@ export default function AdminForm({
     const safeEta = calculatedEta > 5 ? calculatedEta : 25;
 
     const base = {
-      sesso: cur.anagrafica?.sesso || 'M',
+      sesso: cur.anagrafica?.sesso || cur.piano_dati?.anagrafica?.sesso || 'M',
       eta: safeEta,
-      altezza: safeNum(antropoForm.altezza) || safeNum(cur.anagrafica?.altezza) || 175,
+      altezza: safeNum(antropoForm.altezza) || safeNum(cur.anagrafica?.altezza) || safeNum(cur.piano_dati?.anagrafica?.altezza) || 175,
       peso: safeNum(antropoForm.peso) || safeNum(cur.peso_visita) || 70,
       fcr: safeNum(antropoForm.fcr) || 60,
       tricipite: safeNum(antropoForm.tricipite),
@@ -437,7 +441,7 @@ export default function AdminForm({
         };
         let etaCalc = parseNum(inp.eta, 0);
         const dataNascita = cur.piano_dati?.anagrafica?.data_nascita || cur.anagrafica?.data_nascita || '';
-        if (dataNascita) {
+        if (!etaCalc && dataNascita) {
           const parts = dataNascita.split(/[-/.]/);
           if (parts.length === 3) {
             const bDate = parts[0].length === 4
@@ -459,11 +463,12 @@ export default function AdminForm({
             }
           }
         }
-        if (!etaCalc || etaCalc <= 0) etaCalc = 25;
+        if (!etaCalc || etaCalc <= 0) etaCalc = safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta) || 25;
         const cosRad = parseNum(inp.cosciaRadice, 54);
+        const fallbackAlt = parseNum(cur.anagrafica?.altezza, parseNum(cur.piano_dati?.anagrafica?.altezza, 175));
         const newRes = calcolaAntropometria({
           peso: parseNum(inp.peso, cur.peso_visita || 70),
-          altezza: parseNum(inp.altezza, 175),
+          altezza: parseNum(inp.altezza, fallbackAlt),
           sesso: inp.sesso || cur.piano_dati?.anagrafica?.sesso || cur.anagrafica?.sesso || 'M',
           eta: etaCalc,
           fcr: parseNum(inp.fcr, 60),
@@ -487,11 +492,11 @@ export default function AdminForm({
         const oldR = v.risultati;
         const needsRepair = !oldR
           || (Math.abs(inputSum - 44) > 1 && oldR.sommaPliche === 44)
-          || Math.abs((oldR.grasso?.pct || 0) - newRes.grasso.pct) > 0.05
-          || Math.abs((oldR.ossa?.kg || 0) - newRes.ossa.kg) > 0.05
-          || Math.abs((oldR.muscolo?.kg || 0) - newRes.muscolo.kg) > 0.05
-          || Math.abs((oldR.metabolismo?.bmrFITcompX || 0) - newRes.metabolismo.bmrFITcompX) > 2
-          || Math.abs((oldR.fisiologia?.tbwLitri || 0) - newRes.fisiologia.tbwLitri) > 0.1
+          || Math.abs((oldR.grasso?.pct || 0) - newRes.grasso.pct) > 0.25
+          || Math.abs((oldR.ossa?.kg || 0) - newRes.ossa.kg) > 0.25
+          || Math.abs((oldR.muscolo?.kg || 0) - newRes.muscolo.kg) > 0.25
+          || Math.abs((oldR.metabolismo?.bmrFITcompX || 0) - newRes.metabolismo.bmrFITcompX) > 10
+          || Math.abs((oldR.fisiologia?.tbwLitri || 0) - newRes.fisiologia.tbwLitri) > 0.25
           || oldR.ossa?.biotipo !== newRes.ossa.biotipo;
         if (needsRepair) {
           hasMismatch = true;
@@ -1013,9 +1018,26 @@ export default function AdminForm({
 
   return (
     <View style={{ marginBottom: 40 }}>
-      <TouchableOpacity onPress={onBack} style={{ marginBottom: 12 }}>
-        <Text style={{ color: LIME_TEXT, fontWeight: 'bold', fontSize: 14 }}>← Torna all’elenco pazienti</Text>
-      </TouchableOpacity>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        <TouchableOpacity onPress={onBack}>
+          <Text style={{ color: LIME_TEXT, fontWeight: 'bold', fontSize: 14 }}>← Torna all’elenco pazienti</Text>
+        </TouchableOpacity>
+        {onOpenPatientView ? (
+          <TouchableOpacity
+            onPress={() => onOpenPatientView(cur)}
+            style={{
+              backgroundColor: '#E0F2FE',
+              borderWidth: 1,
+              borderColor: '#38BDF8',
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 8,
+            }}
+          >
+            <Text style={{ color: '#0369A1', fontWeight: '800', fontSize: 12 }}>👁️ Apri App Paziente</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
 
       <Text style={[s.sec, { fontSize: 20, marginBottom: 8 }]}>
         {cur.codice ? `Scheda Paziente: ${cur.codice}` : 'Nuovo Paziente'}
@@ -1092,6 +1114,108 @@ export default function AdminForm({
         </View>
       )}
 
+      {/* ─── BARRA SALVATAGGIO RAPIDO + 4 TAB PULITI ─────────────────────── */}
+      <View
+        style={[
+          s.card,
+          {
+            marginTop: 6,
+            marginBottom: 10,
+            padding: 10,
+            borderWidth: 1.5,
+            borderColor: '#CBD5E1',
+            backgroundColor: '#FFFFFF',
+          },
+          Platform.OS === 'web' ? { position: 'sticky', top: 6, zIndex: 30, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8 } : {},
+        ]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+              {cur.anagrafica?.nome || cur.anagrafica?.cognome
+                ? `${cur.anagrafica?.nome || ''} ${cur.anagrafica?.cognome || ''}`.trim()
+                : 'Scheda Clinica'}
+              {cur.codice ? ` • ${cur.codice}` : ''}
+            </Text>
+            {msg ? (
+              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: msg.includes('✅') ? '#16A34A' : '#DC2626', marginTop: 2 }}>
+                {msg}
+              </Text>
+            ) : (
+              <Text style={{ fontSize: 11, color: '#64748B' }}>
+                {metodo === 'BENESSERE' ? '🌱 Benessere' : metodo === 'FITNESS' ? '⚡ Fitness' : '🔥 Atleta'} • Salva in qualsiasi scheda
+              </Text>
+            )}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {onOpenPatientView ? (
+              <TouchableOpacity
+                style={{
+                  backgroundColor: '#E0F2FE',
+                  borderWidth: 1,
+                  borderColor: '#38BDF8',
+                  paddingHorizontal: 11,
+                  paddingVertical: 9,
+                  borderRadius: 8,
+                }}
+                onPress={() => onOpenPatientView(cur)}
+              >
+                <Text style={{ color: '#0369A1', fontWeight: '800', fontSize: 12.5 }}>
+                  👁️ App Paziente
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              style={{
+                backgroundColor: LIME_DARK,
+                paddingHorizontal: 14,
+                paddingVertical: 9,
+                borderRadius: 8,
+                opacity: loading ? 0.7 : 1,
+              }}
+              onPress={onSave}
+              disabled={loading}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 13 }}>
+                {loading ? 'Salvataggio...' : '💾 Salva Scheda Paziente'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {[
+            { id: 'anagrafica', lbl: `👤 Anagrafica & Visite (${(cur.visite_antropometriche || []).length})` },
+            { id: 'piano', lbl: metodo === 'ATLETA' ? `📅 Piano & Macro (${(cur.piano_dati?.giorni_atleta || []).length}g)` : '📅 Piano & Macro' },
+            { id: 'note', lbl: `💊 Integratori & Note (${(cur.integratori || []).length})` },
+            { id: 'diario', lbl: `📊 Diario & Alimenti (${diary.length})` },
+          ].map((tb) => {
+            const active = adminTab === tb.id;
+            return (
+              <TouchableOpacity
+                key={tb.id}
+                onPress={() => setAdminTab(tb.id)}
+                style={{
+                  flexGrow: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  borderWidth: 1.5,
+                  borderColor: active ? LIME_DARK : '#E2E8F0',
+                  backgroundColor: active ? LIME_SOFT : '#F8FAFC',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#475569' }}>
+                  {tb.lbl}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      {adminTab === 'anagrafica' ? (<>
       {/* ─── 1. SELEZIONE MODELLO CLINICO (I 3 PROFILI) ─────────────────── */}
       <View style={[s.card, { borderWidth: 2, borderColor: LIME_DARK }]}>
         <Text style={[s.sec, { color: LIME_TEXT, marginBottom: 4 }]}>
@@ -1513,7 +1637,9 @@ export default function AdminForm({
           <Text style={{ fontSize: 12, fontWeight: '600', color: cur.ha_antropometria ? '#166534' : '#64748B' }}>
             {cur.ha_antropometria
               ? '📊 Referto Composizione Corporea ATTIVO e visibile nell’app del paziente'
-              : '🙈 Referto Composizione Corporea NASCOSTO (paziente senza visita plicometrica)'}
+              : (cur.visite_antropometriche || []).length > 0
+                ? '🙈 Referto Composizione Corporea NASCOSTO nell’app del paziente (attiva la spunta per mostrarlo)'
+                : '🙈 Referto Composizione Corporea NASCOSTO (nessuna visita registrata)'}
           </Text>
         </TouchableOpacity>
 
@@ -1599,7 +1725,9 @@ export default function AdminForm({
           </Text>
         ) : null}
       </View>
+      </>) : null}
 
+      {adminTab === 'piano' ? (<>
       {/* ─── 3. PARAMETRI NUTRIZIONALI & BASALE ─────────────────────────── */}
       <View style={s.card}>
         <Text style={s.sec}>
@@ -2107,7 +2235,12 @@ export default function AdminForm({
                 style={[s.sBtn, { backgroundColor: '#F0FDF4', borderColor: '#16A34A', marginTop: 6 }]}
                 onPress={() => {
                   const weekLabels = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
-                  const startD = M.parseDMY(athStartDate || M.formatDateDMY(new Date()));
+                  const rawD = M.parseDMY(athStartDate || M.formatDateDMY(new Date()));
+                  const dow = rawD.getDay();
+                  const diffToMon = dow === 0 ? -6 : (1 - dow);
+                  const startD = new Date(rawD.getTime());
+                  startD.setDate(startD.getDate() + diffToMon);
+                  setAthStartDate(M.formatDateDMY(startD));
                   const weekDays = weekLabels.map((lbl, idx) => {
                     const d = new Date(startD.getTime());
                     d.setDate(d.getDate() + idx);
@@ -2195,9 +2328,10 @@ export default function AdminForm({
 
               {(cur.piano_dati?.giorni_atleta || []).map((g, idx) => {
                 const selfKjWeek = cur.diario_alimentare?.__self_kj_week;
+                const hasSelfWeekSnap = Boolean(selfKjWeek && (selfKjWeek.map || (Array.isArray(selfKjWeek.days) && selfKjWeek.days.length > 0)));
                 const gIso = g.data && String(g.data).includes('/') ? String(g.data).split('/').reverse().join('-') : null;
                 const rawSelfFromMap = selfKjWeek?.map?.[g.id] ?? selfKjWeek?.map?.[g.data] ?? selfKjWeek?.days?.find((d) => (g.id && d.id === g.id) || (g.data && d.data === g.data))?.kj;
-                const rawSelfFromDiary = gIso ? cur.diario_alimentare?.[gIso]?.customKj : null;
+                const rawSelfFromDiary = (!hasSelfWeekSnap && gIso) ? cur.diario_alimentare?.[gIso]?.customKj : null;
                 const athleteSelfKj = (rawSelfFromMap !== undefined && rawSelfFromMap !== null && rawSelfFromMap !== '')
                   ? rawSelfFromMap
                   : ((rawSelfFromDiary !== undefined && rawSelfFromDiary !== null && rawSelfFromDiary !== '') ? rawSelfFromDiary : null);
@@ -3359,7 +3493,9 @@ export default function AdminForm({
           </View>
         ) : null}
       </View>
+      </>) : null}
 
+      {adminTab === 'note' ? (<>
       {/* ─── 4. NOTE CLINICHE DEL NUTRIZIONISTA ──────────────────────────── */}
       <View style={s.card}>
         <View style={s.rowBet}>
@@ -3581,7 +3717,9 @@ export default function AdminForm({
           </Text>
         )}
       </View>
+      </>) : null}
 
+      {adminTab === 'diario' ? (<>
       {/* ─── 6. DIARIO PESO DEL PAZIENTE ─────────────────────────────────── */}
       <View style={s.card}>
         <Text style={s.sec}>6. Diario Peso ({diary.length} pesate)</Text>
@@ -3811,6 +3949,7 @@ export default function AdminForm({
           </View>
         );
       })()}
+      </>) : null}
 
       {/* ─── SALVATAGGIO & ELIMINAZIONE ─────────────────────────────────── */}
       <TouchableOpacity
@@ -4133,13 +4272,14 @@ export default function AdminForm({
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
+                gap: 10,
                 paddingBottom: 14,
                 borderBottomWidth: 1,
                 borderColor: "#E2E8F0",
                 marginBottom: 14,
               }}
             >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
                 <View
                   style={{
                     width: 44,
@@ -4148,11 +4288,12 @@ export default function AdminForm({
                     backgroundColor: "#0284C7",
                     alignItems: "center",
                     justifyContent: "center",
+                    flexShrink: 0,
                   }}
                 >
                   <Text style={{ fontSize: 24 }}>📈</Text>
                 </View>
-                <View>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <Text style={{ fontSize: 18, fontWeight: "800", color: "#0F172A" }}>
                       Evoluzione & Ricomposizione Corporea
@@ -4179,6 +4320,7 @@ export default function AdminForm({
               <TouchableOpacity
                 onPress={() => setShowComparisonModal(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{ flexShrink: 0 }}
               >
                 <View
                   style={{
@@ -4304,7 +4446,7 @@ export default function AdminForm({
                           <Text style={{ fontSize: 11, color: "#64748B" }}>Vita: {comparisonData.last.risultati?.circ?.vita || "-"} cm</Text>
                         </View>
                         <Text style={{ fontSize: 22, fontWeight: "800", color: "#0F172A", marginTop: 4 }}>
-                          {comparisonData.last.risultati?.pliche?.sommaPliche || "-"} <Text style={{ fontSize: 13, fontWeight: "normal", color: "#64748B" }}>mm</Text>
+                          {comparisonData.last.risultati?.sommaPliche ?? comparisonData.last.risultati?.pliche?.sommaPliche ?? "-"} <Text style={{ fontSize: 13, fontWeight: "normal", color: "#64748B" }}>mm</Text>
                         </Text>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
                           <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.sommaPliche.val <= 0 ? "#166534" : "#DC2626" }}>
@@ -4428,7 +4570,7 @@ export default function AdminForm({
                           ["Massa Ossea (kg)", (r) => `${r.ossa?.kg || "-"} kg`, "-", false],
                           ["Liquidi / Residuo (kg)", (r) => `${r.altro?.kg || "-"} kg`, "-", false],
                           ["BMR FITcompX (kcal)", (r) => `${r.metabolismo?.bmrFITcompX || "-"}`, comparisonData.deltaTot.bmr.str, false],
-                          ["SOMMA 6 PLICHE (mm)", (r) => `${r.pliche?.sommaPliche || "-"} mm`, comparisonData.deltaTot.sommaPliche.str + " mm", true, "#EFF6FF"],
+                          ["SOMMA 6 PLICHE (mm)", (r) => `${r.sommaPliche ?? r.pliche?.sommaPliche ?? "-"} mm`, comparisonData.deltaTot.sommaPliche.str + " mm", true, "#EFF6FF"],
                           ["• Tricipite (mm)", (r) => `${r.pliche?.tricipite || "-"}`, "-", false],
                           ["• Sottoscapolare (mm)", (r) => `${r.pliche?.scapola || "-"}`, "-", false],
                           ["• Torace / Petto (mm)", (r) => `${r.pliche?.torace || "-"}`, "-", false],
