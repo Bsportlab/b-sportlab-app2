@@ -7,7 +7,7 @@ import { UI, trFood, trRecipeText, LANGS, trDayLabel, macroLetters } from './lin
 import { confirmAction } from './confirm';
 import { copyToClipboard } from './clipboard';
 import { TipsTab, CONSIGLI_DATA } from './consigli_guida';
-import { COLORBLIND_PALETTE } from './antropometria';
+import { COLORBLIND_PALETTE, formatDiagnosiClinica } from './antropometria';
 
 export { TipsTab, CONSIGLI_DATA };
 
@@ -1107,8 +1107,8 @@ export const buildProspectusText = (paziente, daily, lang = 'it') => {
   lines.push(isFr ? '--- PROTOCOLE DE COMPLÉMENTS ---' : isEn ? '--- SUPPLEMENT PROTOCOL ---' : '--- PROTOCOLLO INTEGRATORI ---');
   if (norm.integratori && norm.integratori.length > 0) {
     norm.integratori.forEach((it) => {
-      const mLabel = M.MOMENTI_INTEGRATORI.find((m) => m.id === it.momento)?.label || it.momento;
-      lines.push(`• [${mLabel}] ${it.nome} - ${it.dosaggio}${it.note ? ` (${it.note})` : ''}`);
+      const mLabel = M.trMomentoIntegratore ? M.trMomentoIntegratore(it.momento, lang) : it.momento;
+      lines.push(`• [${mLabel}] ${it.nome} - ${it.dosaggio || it.dose || ''}${it.note ? ` (${it.note})` : ''}`);
     });
   } else {
     lines.push(isFr ? 'Aucun complément prescrit.' : isEn ? 'No supplements prescribed.' : 'Nessun integratore prescritto.');
@@ -1485,8 +1485,7 @@ mealsListPdf.forEach((m) => {
   lines.push({ text: isFr ? 'PROTOCOLE DE COMPLÉMENTS :' : isEn ? 'SUPPLEMENT PROTOCOL:' : 'PROTOCOLLO INTEGRATORI:', size: 11, bold: true, color: [0.1, 0.4, 0.1] });
   if (norm.integratori && norm.integratori.length > 0) {
     norm.integratori.forEach((it) => {
-      const mEntry = M.MOMENTI_INTEGRATORI.find((m) => (Array.isArray(m) ? m[0] === it.momento : m.id === it.momento));
-      const mLabel = Array.isArray(mEntry) ? mEntry[1] : (mEntry?.label || it.momento);
+      const mLabel = M.trMomentoIntegratore ? M.trMomentoIntegratore(it.momento, lang) : it.momento;
       addWrappedText(`* [${mLabel}] ${it.nome} (${it.dose || it.dosaggio || 'standard'})${it.note ? ` - ${it.note}` : ''}`, 9, false, [0.2, 0.2, 0.2], 82);
     });
   } else {
@@ -1701,6 +1700,8 @@ export function buildMenuPdfBase64(params) {
 export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   const pageW = 595.28;
   const pageH = 841.89;
+  const isEn = lang === 'en';
+  const isFr = lang === 'fr';
 
   const logoBytes = decodeBase64ToBytes(BSPORTLAB_LOGO_JPG_B64);
   const hasLogo = logoBytes && logoBytes.length > 0;
@@ -1716,24 +1717,31 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
     iliaca: mis.pliche?.iliaca ?? inp.iliaca ?? res.pliche?.iliaca,
     coscia: mis.pliche?.coscia ?? inp.coscia ?? res.pliche?.coscia,
   };
+  const circSrc = res.circ || res.circonferenze || {};
   const circ = {
-    braccio: mis.circonferenze?.braccio ?? inp.braccio ?? res.circonferenze?.braccio,
-    vita: mis.circonferenze?.vita ?? inp.vita ?? res.circonferenze?.vita,
-    fianchi: mis.circonferenze?.fianchi ?? inp.fianchi ?? res.circonferenze?.fianchi,
-    coscia_radice: mis.circonferenze?.coscia_radice ?? mis.circonferenze?.cosciaRadice ?? inp.cosciaRadice ?? inp.coscia_radice ?? res.circonferenze?.cosciaRadice,
-    coscia_mediana: mis.circonferenze?.coscia_mediana ?? mis.circonferenze?.cosciaMediana ?? inp.cosciaMediana ?? inp.coscia_mediana ?? res.circonferenze?.cosciaMediana,
+    braccio: mis.circonferenze?.braccio ?? inp.braccio ?? circSrc.braccio,
+    vita: mis.circonferenze?.vita ?? inp.vita ?? circSrc.vita,
+    fianchi: mis.circonferenze?.fianchi ?? inp.fianchi ?? circSrc.fianchi,
+    coscia_radice: mis.circonferenze?.coscia_radice ?? mis.circonferenze?.cosciaRadice ?? inp.cosciaRadice ?? inp.coscia_radice ?? circSrc.cosciaRadice ?? circSrc.coscia_radice,
+    coscia_mediana: mis.circonferenze?.coscia_mediana ?? mis.circonferenze?.cosciaMediana ?? inp.cosciaMediana ?? inp.coscia_mediana ?? circSrc.cosciaMediana ?? circSrc.coscia_mediana,
   };
+  const diamSrc = res.diam || res.diametri || {};
   const diam = {
-    polso: mis.diametri?.polso ?? inp.polso ?? res.diametri?.polso,
-    gomito: mis.diametri?.gomito ?? inp.gomito ?? res.diametri?.gomito,
-    ginocchio: mis.diametri?.ginocchio ?? inp.ginocchio ?? res.diametri?.ginocchio,
-    caviglia: mis.diametri?.caviglia ?? inp.caviglia ?? res.diametri?.caviglia,
+    polso: mis.diametri?.polso ?? inp.polso ?? diamSrc.polso,
+    gomito: mis.diametri?.gomito ?? inp.gomito ?? diamSrc.gomito,
+    ginocchio: mis.diametri?.ginocchio ?? inp.ginocchio ?? diamSrc.ginocchio,
+    caviglia: mis.diametri?.caviglia ?? inp.caviglia ?? diamSrc.caviglia,
   };
   const meta = res.metabolismo || {};
   const fq = res.frequenze || {};
+  const cc = res.cardiocircolatorio || {};
+  const whrVal = typeof res.whr === 'object' && res.whr !== null ? res.whr.valore : res.whr;
+  const whrNoteRaw = typeof res.whr === 'object' && res.whr !== null ? (res.whr.rischio || res.whr.biotipo) : res.whr_valutazione;
+  const scoreSupVal = res.muscolo?.superioreScore ?? res.muscolo?.scoreSup;
+  const scoreInfVal = res.muscolo?.inferioreScore ?? res.muscolo?.scoreInf;
   const anag = norm?.anagrafica || {};
 
-  const nomeCompleto = [anag.nome, anag.cognome].filter(Boolean).join(' ') || norm.codice || 'Paziente';
+  const nomeCompleto = [anag.nome, anag.cognome].filter(Boolean).join(' ') || norm.codice || (isFr || isEn ? 'Patient' : 'Paziente');
 
   function sanitize(str) {
     if (!str) return '';
@@ -1749,10 +1757,25 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
       else if (code === 40) clean += '\\(';
       else if (code === 41) clean += '\\)';
       else if (code === 224) clean += "a'";
+      else if (code === 226 || code === 228) clean += 'a';
+      else if (code === 231) clean += 'c';
       else if (code === 232 || code === 233) clean += "e'";
+      else if (code === 234 || code === 235) clean += 'e';
       else if (code === 236) clean += "i'";
+      else if (code === 238 || code === 239) clean += 'i';
       else if (code === 242) clean += "o'";
+      else if (code === 244) clean += 'o';
       else if (code === 249) clean += "u'";
+      else if (code === 251 || code === 252) clean += 'u';
+      else if (code === 339) clean += 'oe';
+      else if (code === 338) clean += 'OE';
+      else if (code === 192) clean += "A'";
+      else if (code === 199) clean += 'C';
+      else if (code === 200 || code === 201) clean += "E'";
+      else if (code === 202 || code === 203) clean += 'E';
+      else if (code === 204) clean += "I'";
+      else if (code === 210) clean += "O'";
+      else if (code === 217) clean += "U'";
       else if (code > 255 || code < 32) clean += ' ';
       else clean += s[i];
     }
@@ -1766,15 +1789,15 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
     s += 'q\n48 0 0 48 40.00 746.00 cm\n/Im1 Do\nQ\n';
     s += 'BT\n';
     s += '0.1 0.15 0.2 rg\n/F2 13 Tf\n1 0 0 1 98.00 778.00 Tm\n(Dr. Federico Baldassarre) Tj\n';
-    s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 764.00 Tm\n(Biologo Nutrizionista Sportivo | B-sportlab) Tj\n';
-    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 360.00 780.00 Tm\n(Sedi: Torino - C.so Moncalieri 47) Tj\n';
+    s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 764.00 Tm\n(' + sanitize(isFr ? 'Biologiste Nutritionniste du Sport | B-sportlab' : isEn ? 'Sports Nutrition Biologist | B-sportlab' : 'Biologo Nutrizionista Sportivo | B-sportlab') + ') Tj\n';
+    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 360.00 780.00 Tm\n(' + sanitize(isFr ? 'Cabinets: Turin - C.so Moncalieri 47' : isEn ? 'Offices: Turin - C.so Moncalieri 47' : 'Sedi: Torino - C.so Moncalieri 47') + ') Tj\n';
     s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 360.00 769.00 Tm\n(Sanremo - P.za Colombo 4) Tj\n';
     s += '0.2 0.25 0.3 rg\n/F1 7.5 Tf\n1 0 0 1 360.00 758.00 Tm\n(Tel: +39 3519246513 | www.b-sportlab.com) Tj\n';
     s += 'ET\n';
   } else {
     s += 'BT\n';
     s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 40.00 780.00 Tm\n(Dr. Federico Baldassarre - B-sportlab) Tj\n';
-    s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(Biologo Nutrizionista Sportivo | Valutazione Antropometrica) Tj\n';
+    s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(' + sanitize(isFr ? 'Biologiste Nutritionniste du Sport | Analyse Anthropometrique' : isEn ? 'Sports Nutrition Biologist | Anthropometric Report' : 'Biologo Nutrizionista Sportivo | Valutazione Antropometrica') + ') Tj\n';
     s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 360.00 770.00 Tm\n(Tel: +39 3519246513 | www.b-sportlab.com) Tj\n';
     s += 'ET\n';
   }
@@ -1786,41 +1809,42 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   s += 'q\n0.94 0.98 0.90 rg\n40.00 710.00 515.00 22.00 re\nf\nQ\n';
   s += 'q\n0.40 0.70 0.10 RG\n1 w\n40.00 710.00 515.00 22.00 re\ns\nQ\n';
   s += 'BT\n';
-  s += '0.15 0.35 0.05 rg\n/F2 10.5 Tf\n1 0 0 1 48.00 717.00 Tm\n(VALUTAZIONE ANTROPOMETRICA E COMPOSIZIONE CORPOREA \\(4 COMPARTIMENTI\\)) Tj\n';
+  s += '0.15 0.35 0.05 rg\n/F2 10.5 Tf\n1 0 0 1 48.00 717.00 Tm\n(' + sanitize(isFr ? 'ANALYSE ANTHROPOMETRIQUE ET COMPOSITION CORPORELLE (4 COMPARTIMENTS)' : isEn ? 'ANTHROPOMETRIC & BODY COMPOSITION ASSESSMENT (4 COMPARTMENTS)' : 'VALUTAZIONE ANTROPOMETRICA E COMPOSIZIONE CORPOREA (4 COMPARTIMENTI)') + ') Tj\n';
   s += 'ET\n';
 
   // Box Dati Paziente
+  const ageUnit = isFr ? 'ans' : isEn ? 'yrs' : 'anni';
   s += 'BT\n';
-  s += '0.1 0.15 0.2 rg\n/F2 9.5 Tf\n1 0 0 1 40.00 694.00 Tm\n(' + sanitize(`Paziente: ${nomeCompleto}  (Codice: ${norm.codice})`) + ') Tj\n';
-  s += '0.3 0.35 0.4 rg\n/F1 8 Tf\n1 0 0 1 40.00 680.00 Tm\n(' + sanitize(`Data Visita: ${visit?.data || '-'}  |  Sesso: ${res.sesso || inp.sesso || '-'}  |  Eta: ${res.eta ? res.eta + ' anni' : '-'}  |  Peso: ${res.peso || inp.peso || '-'} kg  |  Altezza: ${res.altezza || inp.altezza || '-'} cm  |  FCR: ${res.fcr || inp.fcr ? (res.fcr || inp.fcr) + ' bpm' : '-'}`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F2 9.5 Tf\n1 0 0 1 40.00 694.00 Tm\n(' + sanitize(`${isFr || isEn ? 'Patient' : 'Paziente'}: ${nomeCompleto}  (${isFr || isEn ? 'Code' : 'Codice'}: ${norm.codice})`) + ') Tj\n';
+  s += '0.3 0.35 0.4 rg\n/F1 8 Tf\n1 0 0 1 40.00 680.00 Tm\n(' + sanitize(`${isFr ? 'Date' : isEn ? 'Visit Date' : 'Data Visita'}: ${visit?.data || '-'}  |  ${isFr ? 'Sexe' : isEn ? 'Sex' : 'Sesso'}: ${res.sesso || inp.sesso || '-'}  |  ${isFr ? 'Age' : isEn ? 'Age' : 'Eta'}: ${res.eta ? res.eta + ' ' + ageUnit : '-'}  |  ${isFr ? 'Poids' : isEn ? 'Weight' : 'Peso'}: ${res.peso || inp.peso || '-'} kg  |  ${isFr ? 'Taille' : isEn ? 'Height' : 'Altezza'}: ${res.altezza || inp.altezza || '-'} cm  |  ${isFr ? 'FCR' : isEn ? 'RHR' : 'FCR'}: ${res.fcr || inp.fcr ? (res.fcr || inp.fcr) + ' bpm' : '-'}`) + ') Tj\n';
   s += 'ET\n';
   s += 'q\n0.88 0.90 0.92 RG\n0.5 w\n40.00 671.00 m\n555.00 671.00 l\nS\nQ\n';
 
   // ─── RIGA 1: 4 COMPARTIMENTI (SINISTRA) + BARRA GRAFICA 0-100% (DESTRA) ─────
-  // Sinistra: Box Tabella 4 Compartimenti (x=40..305, y=550..662)
   s += 'BT\n';
-  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 40.00 655.00 Tm\n(1. RIPARTIZIONE A 4 COMPARTIMENTI) Tj\n';
+  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 40.00 655.00 Tm\n(' + sanitize(isFr ? '1. REPARTITION EN 4 COMPARTIMENTS' : isEn ? '1. 4-COMPARTMENT BREAKDOWN' : '1. RIPARTIZIONE A 4 COMPARTIMENTI') + ') Tj\n';
   s += 'ET\n';
   s += 'q\n0.96 0.98 1.00 rg\n40.00 550.00 265.00 98.00 re\nf\nQ\n';
   s += 'q\n0.75 0.85 0.95 RG\n0.8 w\n40.00 550.00 265.00 98.00 re\ns\nQ\n';
 
+  const totLbl = isFr ? 'du total' : isEn ? 'of total' : 'sul totale';
   s += 'BT\n';
-  s += '0.01 0.45 0.75 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 632.00 Tm\n(Muscolo \\(SMM\\):) Tj\n';
+  s += '0.01 0.45 0.75 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 632.00 Tm\n(' + sanitize(isFr ? 'Muscle (SMM):' : isEn ? 'Muscle (SMM):' : 'Muscolo (SMM):') + ') Tj\n';
   s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 632.00 Tm\n(' + sanitize(`${res.muscolo?.kg || '-'} kg (${res.muscolo?.pct || '-'}% | ${res.muscolo?.pct_ffm || res.muscolo?.suMassaMagraPct || '-'}% FFM)`) + ') Tj\n';
 
-  s += '0.10 0.25 0.65 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 610.00 Tm\n(Grasso \\(FM\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 610.00 Tm\n(' + sanitize(`${res.grasso?.kg || '-'} kg (${res.grasso?.pct || '-'}% sul totale)`) + ') Tj\n';
+  s += '0.10 0.25 0.65 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 610.00 Tm\n(' + sanitize(isFr ? 'Masse Grasse:' : isEn ? 'Fat Mass (FM):' : 'Grasso (FM):') + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 610.00 Tm\n(' + sanitize(`${res.grasso?.kg || '-'} kg (${res.grasso?.pct || '-'}% ${totLbl})`) + ') Tj\n';
 
-  s += '0.70 0.40 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 588.00 Tm\n(Ossa \\(BM\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 588.00 Tm\n(' + sanitize(`${res.ossa?.kg || '-'} kg (${res.ossa?.pct || '-'}% sul totale)`) + ') Tj\n';
+  s += '0.70 0.40 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 588.00 Tm\n(' + sanitize(isFr ? 'Masse Osseuse:' : isEn ? 'Bone Mass (BM):' : 'Ossa (BM):') + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 588.00 Tm\n(' + sanitize(`${res.ossa?.kg || '-'} kg (${res.ossa?.pct || '-'}% ${totLbl})`) + ') Tj\n';
 
-  s += '0.20 0.40 0.25 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 566.00 Tm\n(Residua \\(Altro\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 566.00 Tm\n(' + sanitize(`${res.altro?.kg || '-'} kg (${res.altro?.pct || '-'}% sul totale)`) + ') Tj\n';
+  s += '0.20 0.40 0.25 rg\n/F2 8.5 Tf\n1 0 0 1 48.00 566.00 Tm\n(' + sanitize(isFr ? 'Residuelle:' : isEn ? 'Residual:' : 'Residua (Altro):') + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 8.5 Tf\n1 0 0 1 135.00 566.00 Tm\n(' + sanitize(`${res.altro?.kg || '-'} kg (${res.altro?.pct || '-'}% ${totLbl})`) + ') Tj\n';
   s += 'ET\n';
 
   // Destra: Grafico Barra Impilata 0% -> 100% + KPI stile FITcompX (x=315..555, y=550..662)
   s += 'BT\n';
-  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 315.00 655.00 Tm\n(COMPOSIZIONE CORPOREA 0% - 100%) Tj\n';
+  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 315.00 655.00 Tm\n(' + sanitize(isFr ? 'COMPOSITION CORPORELLE 0% - 100%' : isEn ? 'BODY COMPOSITION 0% - 100%' : 'COMPOSIZIONE CORPOREA 0% - 100%') + ') Tj\n';
   s += 'ET\n';
   s += 'q\n0.98 0.99 1.00 rg\n315.00 550.00 240.00 98.00 re\nf\nQ\n';
   s += 'q\n0.75 0.85 0.95 RG\n0.8 w\n315.00 550.00 240.00 98.00 re\ns\nQ\n';
@@ -1837,50 +1861,50 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   const wO = (pctO / pctTot) * barW;
   const wA = Math.max(0, barW - wM - wF - wO);
 
+  // Palette colorblind coerente con COLORBLIND_PALETTE (#0284C7, #1E40AF, #D97706, #334155)
   if (wM > 0) s += `q\n0.01 0.52 0.78 rg\n${barX0.toFixed(2)} 614.00 ${wM.toFixed(2)} 20.00 re\nf\nQ\n`;
-  if (wF > 0) s += `q\n0.90 0.35 0.15 rg\n${(barX0 + wM).toFixed(2)} 614.00 ${wF.toFixed(2)} 20.00 re\nf\nQ\n`;
-  if (wO > 0) s += `q\n0.85 0.62 0.10 rg\n${(barX0 + wM + wF).toFixed(2)} 614.00 ${wO.toFixed(2)} 20.00 re\nf\nQ\n`;
-  if (wA > 0) s += `q\n0.40 0.65 0.45 rg\n${(barX0 + wM + wF + wO).toFixed(2)} 614.00 ${wA.toFixed(2)} 20.00 re\nf\nQ\n`;
+  if (wF > 0) s += `q\n0.12 0.25 0.69 rg\n${(barX0 + wM).toFixed(2)} 614.00 ${wF.toFixed(2)} 20.00 re\nf\nQ\n`;
+  if (wO > 0) s += `q\n0.85 0.47 0.02 rg\n${(barX0 + wM + wF).toFixed(2)} 614.00 ${wO.toFixed(2)} 20.00 re\nf\nQ\n`;
+  if (wA > 0) s += `q\n0.20 0.25 0.33 rg\n${(barX0 + wM + wF + wO).toFixed(2)} 614.00 ${wA.toFixed(2)} 20.00 re\nf\nQ\n`;
   s += `q\n0.3 0.35 0.4 RG\n0.6 w\n${barX0.toFixed(2)} 614.00 ${barW.toFixed(2)} 20.00 re\ns\nQ\n`;
 
   // Legenda compatta sotto la barra + KPI
   s += 'q\n0.01 0.52 0.78 rg\n325.00 598.00 7.00 7.00 re\nf\nQ\n';
-  s += 'q\n0.90 0.35 0.15 rg\n435.00 598.00 7.00 7.00 re\nf\nQ\n';
-  s += 'q\n0.85 0.62 0.10 rg\n325.00 584.00 7.00 7.00 re\nf\nQ\n';
-  s += 'q\n0.40 0.65 0.45 rg\n435.00 584.00 7.00 7.00 re\nf\nQ\n';
+  s += 'q\n0.12 0.25 0.69 rg\n435.00 598.00 7.00 7.00 re\nf\nQ\n';
+  s += 'q\n0.85 0.47 0.02 rg\n325.00 584.00 7.00 7.00 re\nf\nQ\n';
+  s += 'q\n0.20 0.25 0.33 rg\n435.00 584.00 7.00 7.00 re\nf\nQ\n';
   s += 'BT\n';
-  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 335.00 598.50 Tm\n(' + sanitize(`Muscolo ${pctM.toFixed(1)}%`) + ') Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 445.00 598.50 Tm\n(' + sanitize(`Grasso ${pctF.toFixed(1)}%`) + ') Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 335.00 584.50 Tm\n(' + sanitize(`Ossa ${pctO.toFixed(1)}%`) + ') Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 445.00 584.50 Tm\n(' + sanitize(`Altro ${pctA.toFixed(1)}%`) + ') Tj\n';
-  s += '0.15 0.35 0.05 rg\n/F2 8 Tf\n1 0 0 1 325.00 562.00 Tm\n(' + sanitize(`BMI: ${res.bmi || '-'}   |   WHR: ${res.whr || '-'} (${res.whr_valutazione || '-'})`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 335.00 598.50 Tm\n(' + sanitize(`${isFr || isEn ? 'Muscle' : 'Muscolo'} ${pctM.toFixed(1)}%`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 445.00 598.50 Tm\n(' + sanitize(`${isFr ? 'Graisse' : isEn ? 'Fat' : 'Grasso'} ${pctF.toFixed(1)}%`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 335.00 584.50 Tm\n(' + sanitize(`${isFr ? 'Os' : isEn ? 'Bone' : 'Ossa'} ${pctO.toFixed(1)}%`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F1 7.5 Tf\n1 0 0 1 445.00 584.50 Tm\n(' + sanitize(`${isFr ? 'Autre' : isEn ? 'Other' : 'Altro'} ${pctA.toFixed(1)}%`) + ') Tj\n';
+  s += '0.15 0.35 0.05 rg\n/F2 8 Tf\n1 0 0 1 325.00 562.00 Tm\n(' + sanitize(`BMI: ${res.bmi || '-'}   |   WHR: ${whrVal || '-'}${whrNoteRaw ? ` (${whrNoteRaw})` : ''}`) + ') Tj\n';
   s += 'ET\n';
 
   // ─── RIGA 2: TABELLA MISURE (SINISTRA) + GRAFICI PLICHE & SCALE (DESTRA) ───
-  // Sinistra: Box Tabella Misure Antropometriche (x=40..235, y=348..538)
   s += 'BT\n';
-  s += '0.25 0.50 0.10 rg\n/F2 9 Tf\n1 0 0 1 40.00 532.00 Tm\n(2. MISURE ANTROPOMETRICHE) Tj\n';
+  s += '0.25 0.50 0.10 rg\n/F2 9 Tf\n1 0 0 1 40.00 532.00 Tm\n(' + sanitize(isFr ? '2. MESURES ANTHROPOMETRIQUES' : isEn ? '2. ANTHROPOMETRIC MEASUREMENTS' : '2. MISURE ANTROPOMETRICHE') + ') Tj\n';
   s += 'ET\n';
   s += 'q\n0.98 0.99 0.98 rg\n40.00 348.00 195.00 180.00 re\nf\nQ\n';
   s += 'q\n0.82 0.88 0.82 RG\n0.8 w\n40.00 348.00 195.00 180.00 re\ns\nQ\n';
 
   const fmtVal = (v) => (v !== undefined && v !== null && v !== '' ? String(v) : '-');
   const measRows = [
-    ['PLICHE (mm)', '', true],
-    ['  Tricipite', fmtVal(pliche.tricipite), false],
-    ['  Scapola', fmtVal(pliche.sottoscapola), false],
-    ['  Torace', fmtVal(pliche.torace), false],
-    ['  Addominale', fmtVal(pliche.addominale), false],
-    ['  Iliaca', fmtVal(pliche.iliaca), false],
-    ['  Coscia', fmtVal(pliche.coscia), false],
-    ['  Somma Pliche', `${fmtVal(res.sommaPliche)} mm`, true],
-    ['CIRCONFERENZE (cm)', '', true],
-    ['  Braccio / Vita', `${fmtVal(circ.braccio)} / ${fmtVal(circ.vita)}`, false],
-    ['  Fianchi', fmtVal(circ.fianchi), false],
-    ['  Coscia Rad. / Med.', `${fmtVal(circ.coscia_radice)} / ${fmtVal(circ.coscia_mediana)}`, false],
-    ['DIAMETRI OSSEI (cm)', '', true],
-    ['  Polso / Gomito', `${fmtVal(diam.polso)} / ${fmtVal(diam.gomito)}`, false],
-    ['  Ginocchio / Caviglia', `${fmtVal(diam.ginocchio)} / ${fmtVal(diam.caviglia)}`, false],
+    [isFr ? 'PLIS CUTANES (mm)' : isEn ? 'SKINFOLDS (mm)' : 'PLICHE (mm)', '', true],
+    ['  ' + (isFr ? 'Triceps' : isEn ? 'Triceps' : 'Tricipite'), fmtVal(pliche.tricipite), false],
+    ['  ' + (isFr ? 'Sous-scapulaire' : isEn ? 'Subscapular' : 'Scapola'), fmtVal(pliche.sottoscapola), false],
+    ['  ' + (isFr ? 'Thorax' : isEn ? 'Chest' : 'Torace'), fmtVal(pliche.torace), false],
+    ['  ' + (isFr ? 'Abdominal' : isEn ? 'Abdominal' : 'Addominale'), fmtVal(pliche.addominale), false],
+    ['  ' + (isFr ? 'Supra-iliaque' : isEn ? 'Suprailiac' : 'Iliaca'), fmtVal(pliche.iliaca), false],
+    ['  ' + (isFr ? 'Cuisse' : isEn ? 'Thigh' : 'Coscia'), fmtVal(pliche.coscia), false],
+    ['  ' + (isFr ? 'Somme Plis' : isEn ? 'Sum Skinfolds' : 'Somma Pliche'), `${fmtVal(res.sommaPliche)} mm`, true],
+    [isFr ? 'CIRCONFERENCES (cm)' : isEn ? 'CIRCUMFERENCES (cm)' : 'CIRCONFERENZE (cm)', '', true],
+    ['  ' + (isFr ? 'Bras / Taille' : isEn ? 'Arm / Waist' : 'Braccio / Vita'), `${fmtVal(circ.braccio)} / ${fmtVal(circ.vita)}`, false],
+    ['  ' + (isFr ? 'Hanches' : isEn ? 'Hips' : 'Fianchi'), fmtVal(circ.fianchi), false],
+    ['  ' + (isFr ? 'Cuisse Rac. / Med.' : isEn ? 'Thigh Prox. / Mid' : 'Coscia Rad. / Med.'), `${fmtVal(circ.coscia_radice)} / ${fmtVal(circ.coscia_mediana)}`, false],
+    [isFr ? 'DIAMETRES OSSEUX (cm)' : isEn ? 'BONE BREADTHS (cm)' : 'DIAMETRI OSSEI (cm)', '', true],
+    ['  ' + (isFr ? 'Poignet / Coude' : isEn ? 'Wrist / Elbow' : 'Polso / Gomito'), `${fmtVal(diam.polso)} / ${fmtVal(diam.gomito)}`, false],
+    ['  ' + (isFr ? 'Genou / Cheville' : isEn ? 'Knee / Ankle' : 'Ginocchio / Caviglia'), `${fmtVal(diam.ginocchio)} / ${fmtVal(diam.caviglia)}`, false],
   ];
   s += 'BT\n';
   let measY = 516.0;
@@ -1900,24 +1924,23 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
 
   // Destra Alto: Grafico Distribuzione Grasso Sottocutaneo (6 Pliche) (x=245..555, y=432..528)
   s += 'BT\n';
-  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 245.00 532.00 Tm\n(DISTRIBUZIONE GRASSO SOTTOCUTANEO \\(PLICHE\\)) Tj\n';
+  s += '0.05 0.35 0.65 rg\n/F2 9 Tf\n1 0 0 1 245.00 532.00 Tm\n(' + sanitize(isFr ? 'REPARTITION GRAISSE SOUS-CUTANEE (PLIS)' : isEn ? 'SUBCUTANEOUS FAT DISTRIBUTION (SKINFOLDS)' : 'DISTRIBUZIONE GRASSO SOTTOCUTANEO (PLICHE)') + ') Tj\n';
   s += 'ET\n';
   s += 'q\n0.98 0.99 1.00 rg\n245.00 432.00 310.00 96.00 re\nf\nQ\n';
   s += 'q\n0.75 0.85 0.95 RG\n0.8 w\n245.00 432.00 310.00 96.00 re\ns\nQ\n';
 
   const skinfoldBars = [
-    ['TRICIPITE', parseFloat(String(pliche.tricipite || 0).replace(',', '.')) || 0],
-    ['SCAPOLA', parseFloat(String(pliche.sottoscapola || 0).replace(',', '.')) || 0],
-    ['TORACE', parseFloat(String(pliche.torace || 0).replace(',', '.')) || 0],
-    ['ADDOMINALE', parseFloat(String(pliche.addominale || 0).replace(',', '.')) || 0],
-    ['ILIACA', parseFloat(String(pliche.iliaca || 0).replace(',', '.')) || 0],
-    ['COSCIA', parseFloat(String(pliche.coscia || 0).replace(',', '.')) || 0],
+    [isFr ? 'TRICEPS' : isEn ? 'TRICEPS' : 'TRICIPITE', parseFloat(String(pliche.tricipite || 0).replace(',', '.')) || 0],
+    [isFr ? 'SCAPULA' : isEn ? 'SUBSCAPULAR' : 'SCAPOLA', parseFloat(String(pliche.sottoscapola || 0).replace(',', '.')) || 0],
+    [isFr ? 'THORAX' : isEn ? 'CHEST' : 'TORACE', parseFloat(String(pliche.torace || 0).replace(',', '.')) || 0],
+    [isFr ? 'ABDOMINAL' : isEn ? 'ABDOMINAL' : 'ADDOMINALE', parseFloat(String(pliche.addominale || 0).replace(',', '.')) || 0],
+    [isFr ? 'ILIAQUE' : isEn ? 'SUPRAILIAC' : 'ILIACA', parseFloat(String(pliche.iliaca || 0).replace(',', '.')) || 0],
+    [isFr ? 'CUISSE' : isEn ? 'THIGH' : 'COSCIA', parseFloat(String(pliche.coscia || 0).replace(',', '.')) || 0],
   ];
-  const sfRef = (res.sesso || inp.sesso) === 'F' ? 14 : 10; // soglia riferimento mm
+  const sfRef = (res.sesso || inp.sesso) === 'F' ? 14 : 10;
   const sfChartX = 325.0;
   const sfChartW = 180.0;
   const sfMaxMm = Math.max(25, ...skinfoldBars.map((b) => Math.ceil(b[1] / 5) * 5));
-  // Linea verticale di riferimento OK
   const sfRefX = sfChartX + (sfRef / sfMaxMm) * sfChartW;
   s += `q\n0.70 0.80 0.70 RG\n0.6 w\n${sfRefX.toFixed(2)} 438.00 m\n${sfRefX.toFixed(2)} 522.00 l\nS\nQ\n`;
 
@@ -1927,11 +1950,9 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
     const isHigh = mm > sfRef * 1.4;
     const barRgb = isHigh ? '0.90 0.45 0.15' : '0.35 0.72 0.25';
     s += 'BT\n';
-    s += `0.25 0.30 0.35 rg\n/F1 7 Tf\n1 0 0 1 253.00 ${sfY.toFixed(2)} Tm\n(${lbl}) Tj\n`;
+    s += `0.25 0.30 0.35 rg\n/F1 7 Tf\n1 0 0 1 253.00 ${sfY.toFixed(2)} Tm\n(${sanitize(lbl)}) Tj\n`;
     s += 'ET\n';
-    // Sfondo barra
     s += `q\n0.92 0.94 0.96 rg\n${sfChartX.toFixed(2)} ${(sfY - 1.5).toFixed(2)} ${sfChartW.toFixed(2)} 8.00 re\nf\nQ\n`;
-    // Barra valore
     if (mm > 0) {
       s += `q\n${barRgb} rg\n${sfChartX.toFixed(2)} ${(sfY - 1.5).toFixed(2)} ${bw.toFixed(2)} 8.00 re\nf\nQ\n`;
     }
@@ -1963,54 +1984,63 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
     s += 'ET\n';
   };
   drawScaleBar('BMI (kg/m2)', res.bmi, 10, 45, 18.5, 24.9, 400.0, '');
-  drawScaleBar('Grasso %', res.grasso?.pct, 5, 45, (res.sesso || inp.sesso) === 'F' ? 16 : 8, (res.sesso || inp.sesso) === 'F' ? 25 : 18, 366.0, '%');
+  drawScaleBar(isFr ? 'Graisse %' : isEn ? 'Body Fat %' : 'Grasso %', res.grasso?.pct, 5, 45, (res.sesso || inp.sesso) === 'F' ? 16 : 8, (res.sesso || inp.sesso) === 'F' ? 25 : 18, 366.0, '%');
 
   // ─── RIGA 3: METABOLISMO BASALE & ZONE CARDIACHE (y=248..336) ──────────────
   s += 'BT\n';
-  s += '0.70 0.35 0.05 rg\n/F2 9 Tf\n1 0 0 1 40.00 332.00 Tm\n(3. METABOLISMO BASALE & PARAMETRI FISIOLOGICI) Tj\n';
+  s += '0.70 0.35 0.05 rg\n/F2 9 Tf\n1 0 0 1 40.00 332.00 Tm\n(' + sanitize(isFr ? '3. METABOLISME DE BASE & PARAMETRES PHYSIOLOGIQUES' : isEn ? '3. BASAL METABOLISM & PHYSIOLOGICAL PARAMETERS' : '3. METABOLISMO BASALE & PARAMETRI FISIOLOGICI') + ') Tj\n';
   s += 'ET\n';
 
   s += 'q\n0.99 0.98 0.95 rg\n40.00 248.00 515.00 78.00 re\nf\nQ\n';
   s += 'q\n0.90 0.80 0.70 RG\n0.8 w\n40.00 248.00 515.00 78.00 re\ns\nQ\n';
 
+  const kcalUnit = isFr ? 'kcal/jour' : isEn ? 'kcal/day' : 'kcal/die';
   s += 'BT\n';
-  s += '0.55 0.25 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 310.00 Tm\n(BMR Basale Muscolare \\(FITcompX\\):) Tj\n';
-  s += '0.1 0.15 0.2 rg\n/F2 10 Tf\n1 0 0 1 215.00 310.00 Tm\n(' + sanitize(`${meta.bmrFITcompX || '-'} kcal/die`) + ') Tj\n';
+  s += '0.55 0.25 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 310.00 Tm\n(' + sanitize(isFr ? 'MB Musculaire (FITcompX):' : isEn ? 'Muscle BMR (FITcompX):' : 'BMR Basale Muscolare (FITcompX):') + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F2 10 Tf\n1 0 0 1 215.00 310.00 Tm\n(' + sanitize(`${meta.bmrFITcompX || '-'} ${kcalUnit}`) + ') Tj\n';
 
-  s += '0.35 0.40 0.45 rg\n/F1 8 Tf\n1 0 0 1 50.00 294.00 Tm\n(BMR Harris-Benedict Standard:) Tj\n';
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 215.00 294.00 Tm\n(' + sanitize(`${meta.bmrHarrisBenedict || '-'} kcal/die`) + ') Tj\n';
+  s += '0.35 0.40 0.45 rg\n/F1 8 Tf\n1 0 0 1 50.00 294.00 Tm\n(' + sanitize(isFr ? 'MB Harris-Benedict Standard:' : isEn ? 'Harris-Benedict BMR:' : 'BMR Harris-Benedict Standard:') + ') Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 215.00 294.00 Tm\n(' + sanitize(`${meta.bmrHarrisBenedict || '-'} ${kcalUnit}`) + ') Tj\n';
 
   const tbwVal = res.tbw ?? res.fisiologia?.tbwLitri;
   const glicVal = res.glicogeno ?? res.fisiologia?.glicogenoGr;
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 50.00 276.00 Tm\n(' + sanitize(`Acqua Corporea (TBW): ${tbwVal ? tbwVal + ' L' : '-'}   |   Glicogeno: ${glicVal ? glicVal + ' g' : '-'}`) + ') Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 50.00 276.00 Tm\n(' + sanitize(`${isFr ? 'Eau Totale (TBW)' : isEn ? 'Body Water (TBW)' : 'Acqua Corporea (TBW)'}: ${tbwVal ? tbwVal + ' L' : '-'}   |   ${isFr ? 'Glycogene' : isEn ? 'Glycogen' : 'Glicogeno'}: ${glicVal ? glicVal + ' g' : '-'}`) + ') Tj\n';
   if (res.distretti || res.muscolo?.superioreKg) {
     const supLabel = res.distretti?.braccio?.muscolo_kg
-      ? `Muscolo Braccio: ~${res.distretti.braccio.muscolo_kg} kg (${res.distretti.braccio.muscolo_pct || '-'}%)  |  Coscia: ~${res.distretti.coscia?.muscolo_kg || '-'} kg (${res.distretti.coscia?.muscolo_pct || '-'}%)`
-      : `Distretto Superiore: ${res.muscolo.superioreKg} kg (${res.muscolo.scoreSup || '-'}/10)  |  Inferiore: ${res.muscolo.inferioreKg} kg (${res.muscolo.scoreInf || '-'}/10)`;
+      ? `${isFr ? 'Muscle Bras' : isEn ? 'Arm Muscle' : 'Muscolo Braccio'}: ~${res.distretti.braccio.muscolo_kg} kg (${res.distretti.braccio.muscolo_pct || '-'}%)  |  ${isFr ? 'Cuisse' : isEn ? 'Thigh' : 'Coscia'}: ~${res.distretti.coscia?.muscolo_kg || '-'} kg (${res.distretti.coscia?.muscolo_pct || '-'}%)`
+      : `${isFr ? 'Haut du Corps' : isEn ? 'Upper Body' : 'Distretto Superiore'}: ${res.muscolo.superioreKg} kg (${scoreSupVal ?? '-'}/10)  |  ${isFr ? 'Bas' : isEn ? 'Lower' : 'Inferiore'}: ${res.muscolo.inferioreKg} kg (${scoreInfVal ?? '-'}/10)`;
     s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 50.00 260.00 Tm\n(' + sanitize(supLabel) + ') Tj\n';
   }
 
-  // Colonna destra del box 3: Frequenze Cardiache Karvonen
-  s += '0.55 0.25 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 350.00 310.00 Tm\n(Zone Cardiache \\(Karvonen\\):) Tj\n';
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 294.00 Tm\n(' + sanitize(`Aerobica: ${fq.aerobica ? fq.aerobica + ' bpm' : '-'}`) + ') Tj\n';
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 278.00 Tm\n(' + sanitize(`Anaerobica: ${fq.anaerobica ? fq.anaerobica + ' bpm' : '-'}`) + ') Tj\n';
-  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 262.00 Tm\n(' + sanitize(`FC Max Teorica: ${fq.massima ? fq.massima + ' bpm' : '-'}`) + ') Tj\n';
+  // Colonna destra del box 3: Frequenze Cardiache Karvonen / Cooper / FC Max
+  const aeroStr = fq.aerobica ? `${fq.aerobica} bpm` : (cc.karvonen ? `${cc.karvonen} bpm` : '-');
+  const anaeroStr = fq.anaerobica ? `${fq.anaerobica} bpm` : (cc.cooper ? `${cc.cooper} bpm` : '-');
+  const fcMaxStr = (fq.massima || cc.fcMax) ? `${fq.massima || cc.fcMax} bpm` : '-';
+  s += '0.55 0.25 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 350.00 310.00 Tm\n(' + sanitize(isFr ? 'Zones Cardiaques (Karvonen):' : isEn ? 'Heart Rate Zones (Karvonen):' : 'Zone Cardiache (Karvonen):') + ') Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 294.00 Tm\n(' + sanitize(`${isFr ? 'Karvonen (50-70%)' : isEn ? 'Karvonen (50-70%)' : 'Aerobica'}: ${aeroStr}`) + ') Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 278.00 Tm\n(' + sanitize(`${isFr ? 'Cooper (65-75%)' : isEn ? 'Cooper (65-75%)' : 'Anaerobica'}: ${anaeroStr}`) + ') Tj\n';
+  s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 350.00 262.00 Tm\n(' + sanitize(`${isFr ? 'FC Max Theorique' : isEn ? 'Est. Max HR' : 'FC Max Teorica'}: ${fcMaxStr}`) + ') Tj\n';
   s += 'ET\n';
 
   // ─── RIGA 4: VALUTAZIONE CLINICA DEL NUTRIZIONISTA (y=64..234) ──────────────
   s += 'BT\n';
-  s += '0.10 0.45 0.20 rg\n/F2 9 Tf\n1 0 0 1 40.00 232.00 Tm\n(4. VALUTAZIONE CLINICA DEL NUTRIZIONISTA) Tj\n';
+  s += '0.10 0.45 0.20 rg\n/F2 9 Tf\n1 0 0 1 40.00 232.00 Tm\n(' + sanitize(isFr ? '4. EVALUATION CLINIQUE DU NUTRITIONNISTE' : isEn ? '4. NUTRITIONIST CLINICAL ASSESSMENT' : '4. VALUTAZIONE CLINICA DEL NUTRIZIONISTA') + ') Tj\n';
   s += 'ET\n';
 
   s += 'q\n0.95 0.98 0.94 rg\n40.00 64.00 515.00 162.00 re\nf\nQ\n';
   s += 'q\n0.65 0.85 0.65 RG\n0.8 w\n40.00 64.00 515.00 162.00 re\ns\nQ\n';
 
   s += 'BT\n';
-  s += '0.10 0.35 0.15 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 208.00 Tm\n(Referto e Diagnosi Funzionale:) Tj\n';
+  s += '0.10 0.35 0.15 rg\n/F2 8.5 Tf\n1 0 0 1 50.00 208.00 Tm\n(' + sanitize(isFr ? 'Compte-rendu et Diagnostic Fonctionnel :' : isEn ? 'Clinical Summary & Assessment:' : 'Referto e Diagnosi Funzionale:') + ') Tj\n';
   s += '0.15 0.25 0.15 rg\n/F1 8.5 Tf\n';
 
-  const diagnosiText = res.diagnosi || 'Valutazione della composizione corporea effettuata mediante metodica antropometrica e plicometrica a 4 compartimenti. La distribuzione dei tessuti e il metabolismo basale calcolato forniscono la base per la pianificazione nutrizionale personalizzata.';
-  const diagWords = diagnosiText.split(' ');
+  const fallbackDiag = isFr
+    ? 'Evaluation de la composition corporelle realisee par anthropometrie et plicometrie a 4 compartiments.'
+    : isEn
+    ? 'Body composition assessment performed via 4-compartment anthropometry and skinfold caliper analysis.'
+    : 'Valutazione della composizione corporea effettuata mediante metodica antropometrica e plicometrica a 4 compartimenti. La distribuzione dei tessuti e il metabolismo basale calcolato forniscono la base per la pianificazione nutrizionale personalizzata.';
+  const diagnosiText = formatDiagnosiClinica(res, lang) || fallbackDiag;
+  const diagWords = diagnosiText.split(/\s+/);
   let curLine = '';
   let curY = 192.00;
   diagWords.forEach((w) => {
@@ -2032,18 +2062,18 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   // FOOTER SU FONDO PAGINA
   s += 'q\n0.82 0.85 0.82 RG\n0.5 w\n40.00 46.00 m\n555.00 46.00 l\nS\nQ\n';
   s += 'BT\n';
-  s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 40.00 34.00 Tm\n(Cellulare:) Tj\n';
+  s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 40.00 34.00 Tm\n(' + sanitize(isFr ? 'Telephone:' : isEn ? 'Phone:' : 'Cellulare:') + ') Tj\n';
   s += '0.2 0.25 0.3 rg\n/F1 7.5 Tf\n1 0 0 1 40.00 23.00 Tm\n(+39 3519246513) Tj\n';
 
-  s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 220.00 34.00 Tm\n(P. IVA: 13364110018) Tj\n';
-  s += '0.45 0.5 0.55 rg\n/F1 7.5 Tf\n1 0 0 1 220.00 23.00 Tm\n(B-sportlab  |  Referto Antropometrico) Tj\n';
+  s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 220.00 34.00 Tm\n(' + sanitize(isFr ? 'TVA : 13364110018' : isEn ? 'VAT: 13364110018' : 'P. IVA: 13364110018') + ') Tj\n';
+  s += '0.45 0.5 0.55 rg\n/F1 7.5 Tf\n1 0 0 1 220.00 23.00 Tm\n(' + sanitize(isFr ? 'B-sportlab  |  Rapport Anthropometrique' : isEn ? 'B-sportlab  |  Anthropometric Report' : 'B-sportlab  |  Referto Antropometrico') + ') Tj\n';
 
-  s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 410.00 34.00 Tm\n(Indirizzo:) Tj\n';
+  s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 410.00 34.00 Tm\n(' + sanitize(isFr ? 'Adresses:' : isEn ? 'Locations:' : 'Indirizzo:') + ') Tj\n';
   s += '0.2 0.25 0.3 rg\n/F1 7 Tf\n1 0 0 1 410.00 24.00 Tm\n(Torino - Corso Moncalieri 47) Tj\n';
   s += '0.2 0.25 0.3 rg\n/F1 7 Tf\n1 0 0 1 410.00 15.00 Tm\n(Sanremo - Piazza C. Colombo 4) Tj\n';
 
   // LINEA COPYRIGHT B-SPORTLAB
-  s += '0.45 0.5 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 40.00 8.00 Tm\n(Copyright \\(c\\) 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati - Biologo Nutrizionista Sportivo) Tj\n';
+  s += '0.45 0.5 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 40.00 8.00 Tm\n(' + sanitize(isFr ? 'Copyright (c) 2026 B-sportlab - Dr Federico Baldassarre. Tous droits reserves.' : isEn ? 'Copyright (c) 2026 B-sportlab - Dr. Federico Baldassarre. All rights reserved.' : 'Copyright (c) 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati - Biologo Nutrizionista Sportivo') + ') Tj\n';
   s += 'ET\n';
 
   let imgBinaryStr = '';
@@ -2128,19 +2158,19 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
         try {
           if (Platform.OS === "ios") {
             await Share.share({ url: dataUri, title: filename });
-            setDownloadMsg("✅ Referto PDF pronto nella schermata di visualizzazione/salvataggio!");
+            setDownloadMsg(lang === 'fr' ? "✅ Rapport PDF prêt !" : lang === 'en' ? "✅ PDF report ready!" : "✅ Referto PDF pronto nella schermata di visualizzazione/salvataggio!");
           } else {
             try {
               await Share.share({ title: filename, message: filename, url: dataUri });
-              setDownloadMsg("✅ Referto PDF pronto!");
+              setDownloadMsg(lang === 'fr' ? "✅ Rapport PDF prêt !" : lang === 'en' ? "✅ PDF report ready!" : "✅ Referto PDF pronto!");
             } catch (shareErr) {
               await Linking.openURL(dataUri);
-              setDownloadMsg("✅ Referto PDF aperto!");
+              setDownloadMsg(lang === 'fr' ? "✅ Rapport PDF ouvert !" : lang === 'en' ? "✅ PDF report opened!" : "✅ Referto PDF aperto!");
             }
           }
         } catch (sharePdfErr) {
           console.warn("Share PDF nativo:", sharePdfErr);
-          setDownloadMsg("✅ PDF generato! Tocca il pulsante verde qui sotto per aprirlo.");
+          setDownloadMsg(lang === 'fr' ? "✅ PDF généré ! Touchez le bouton vert ci-dessous." : lang === 'en' ? "✅ PDF generated! Tap the green button below." : "✅ PDF generato! Tocca il pulsante verde qui sotto per aprirlo.");
         }
         setTimeout(() => setDownloadMsg(""), 8000);
         return;
@@ -2169,7 +2199,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
       setTimeout(() => setDownloadMsg(""), 12000);
     } catch (err) {
       console.error("Errore creazione PDF antropometria:", err);
-      setDownloadMsg(`❌ Errore creazione PDF: ${err?.message || "Riprova"}`);
+      setDownloadMsg(`❌ ${lang === 'fr' ? 'Erreur PDF' : lang === 'en' ? 'PDF error' : 'Errore creazione PDF'}: ${err?.message || "Riprova"}`);
     } finally {
       setDownloading(false);
     }
@@ -2292,13 +2322,13 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
         ) : null}
 
         {/* Diagnosi Clinica */}
-        {res.diagnosi ? (
+        {formatDiagnosiClinica(res, lang) ? (
           <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 10, padding: 12, marginTop: 14 }}>
             <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#166534', marginBottom: 4 }}>
               🩺 {lang === 'fr' ? 'Évaluation Clinique du Nutritionniste :' : lang === 'en' ? 'Nutritionist Clinical Assessment:' : 'Valutazione Clinica del Nutrizionista:'}
             </Text>
             <Text style={{ fontSize: 12, color: '#14532D', lineHeight: 17 }}>
-              {res.diagnosi}
+              {formatDiagnosiClinica(res, lang)}
             </Text>
           </View>
         ) : null}
@@ -2459,7 +2489,7 @@ export function ProfileTab({
               url: dataUri,
               title: filename,
             });
-            setDownloadMsg("✅ Menù PDF pronto nella schermata di visualizzazione/salvataggio!");
+            setDownloadMsg(lang === 'fr' ? "✅ Menu PDF prêt !" : lang === 'en' ? "✅ Menu PDF ready!" : "✅ Menù PDF pronto nella schermata di visualizzazione/salvataggio!");
           } else {
             try {
               await Share.share({
@@ -2467,26 +2497,25 @@ export function ProfileTab({
                 message: filename,
                 url: dataUri,
               });
-              setDownloadMsg("✅ Menù PDF pronto!");
+              setDownloadMsg(lang === 'fr' ? "✅ Menu PDF prêt !" : lang === 'en' ? "✅ Menu PDF ready!" : "✅ Menù PDF pronto!");
             } catch (shareErr) {
               await Linking.openURL(dataUri);
-              setDownloadMsg("✅ Menù PDF aperto!");
+              setDownloadMsg(lang === 'fr' ? "✅ Menu PDF ouvert !" : lang === 'en' ? "✅ Menu PDF opened!" : "✅ Menù PDF aperto!");
             }
           }
         } catch (sharePdfErr) {
           console.warn("Share PDF nativo:", sharePdfErr);
-          setDownloadMsg("✅ PDF generato! Tocca il pulsante verde qui sotto per aprirlo.");
+          setDownloadMsg(lang === 'fr' ? "✅ PDF généré ! Touchez le bouton vert ci-dessous." : lang === 'en' ? "✅ PDF generated! Tap the green button below." : "✅ PDF generato! Tocca il pulsante verde qui sotto per aprirlo.");
         }
         setTimeout(() => setDownloadMsg(""), 8000);
         return;
       }
 
-      // 2. Ambiente Web (Browser Desktop / Safari / Chrome / PWA)
+      // Web
       const blob = new Blob([pdfBytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       setPdfDownloadUrl(url);
 
-      // Download automatico standard del browser
       try {
         const a = document.createElement("a");
         a.href = url;
@@ -2502,11 +2531,11 @@ export function ProfileTab({
         console.warn("Download automatico web bloccato:", clickErr);
       }
 
-      setDownloadMsg("✅ PDF generato con successo! Se non si apre automaticamente, tocca il pulsante verde qui sotto.");
+      setDownloadMsg(lang === 'fr' ? "✅ PDF généré ! S'il ne s'ouvre pas, touchez le bouton vert ci-dessous." : lang === 'en' ? "✅ PDF generated! If it doesn't open, tap the green button below." : "✅ PDF generato con successo! Se non si apre automaticamente, tocca il pulsante verde qui sotto.");
       setTimeout(() => setDownloadMsg(""), 12000);
     } catch (err) {
       console.error("Errore creazione PDF:", err);
-      setDownloadMsg(`❌ Errore nella creazione del PDF: ${err?.message || "Riprova"}`);
+      setDownloadMsg(`❌ ${lang === 'fr' ? 'Erreur PDF' : lang === 'en' ? 'PDF error' : 'Errore creazione PDF'}: ${err?.message || "Riprova"}`);
     } finally {
       setDownloading(false);
     }
@@ -3638,6 +3667,7 @@ export function ComponiPiattoView({
 export function DiarioLiberoView({
   daily,
   diaryEntries = {},
+  prevDiaryEntries = {},
   onAddEntry,
   onRemoveEntry,
   consumedPlateItems = {},
@@ -4342,14 +4372,14 @@ export function DiarioLiberoView({
               <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8, marginTop: 8, marginBottom: 4 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', flex: 1 }}>
-                    🥗 {recipeForMeal.nome} <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#15803D' }}>{lang === 'fr' ? '(du Livre de Recettes B-sportlab)' : lang === 'en' ? '(from B-sportlab Recipes)' : '(dal Ricettario B-sportlab)'}</Text>
+                    🥗 {trRecipeText(recipeForMeal, lang).title} <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#15803D' }}>{lang === 'fr' ? '(du Livre de Recettes B-sportlab)' : lang === 'en' ? '(from B-sportlab Recipes)' : '(dal Ricettario B-sportlab)'}</Text>
                   </Text>
                   <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534', marginLeft: 8 }}>
                     {recipeForMeal.kcal} kcal
                   </Text>
                 </View>
                 <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 2 }}>
-                  P {recipeForMeal.totP !== undefined ? recipeForMeal.totP : recipeForMeal.gP}g | C {recipeForMeal.totC !== undefined ? recipeForMeal.totC : recipeForMeal.gC}g | G {recipeForMeal.totF !== undefined ? recipeForMeal.totF : recipeForMeal.gF}g
+                  {macroLetters(lang).p} {recipeForMeal.totP !== undefined ? recipeForMeal.totP : recipeForMeal.gP}g | {macroLetters(lang).c} {recipeForMeal.totC !== undefined ? recipeForMeal.totC : recipeForMeal.gC}g | {macroLetters(lang).f} {recipeForMeal.totF !== undefined ? recipeForMeal.totF : recipeForMeal.gF}g
                 </Text>
               </View>
             ) : null}
@@ -4382,13 +4412,32 @@ export function DiarioLiberoView({
 
             {/* Voci registrate manualmente */}
             {entries.length === 0 && plateConsumedForMeal.length === 0 && !isRecipeActive ? (
-              <Text style={{ fontSize: 11.5, color: '#94A3B8', fontStyle: 'italic', marginTop: 6 }}>
-                {lang === 'fr'
-                  ? `Aucun aliment enregistré pour ${(t.meals[m] || m).toLowerCase()}.`
-                  : lang === 'en'
-                  ? `No food logged for ${(t.meals[m] || m).toLowerCase()}.`
-                  : `Nessun alimento registrato per ${m.toLowerCase()}.`}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                <Text style={{ fontSize: 11.5, color: '#94A3B8', fontStyle: 'italic' }}>
+                  {lang === 'fr'
+                    ? `Aucun aliment enregistré pour ${(t.meals[m] || m).toLowerCase()}.`
+                    : lang === 'en'
+                    ? `No food logged for ${(t.meals[m] || m).toLowerCase()}.`
+                    : `Nessun alimento registrato per ${m.toLowerCase()}.`}
+                </Text>
+                {(prevDiaryEntries?.[m] || []).length > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      (prevDiaryEntries[m] || []).forEach((prevItem, pIdx) => {
+                        onAddEntry && onAddEntry(m, {
+                          ...prevItem,
+                          id: `${Date.now()}_${pIdx}_${Math.random().toString(36).substring(2, 6)}`,
+                        });
+                      });
+                    }}
+                    style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1D4ED8' }}>
+                      📋 {lang === 'fr' ? 'Répéter jour préc.' : lang === 'en' ? 'Repeat prev. day' : 'Ripeti giorno prec.'} ({prevDiaryEntries[m].length})
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             ) : null}
 
             {entries.map((entry) => (
