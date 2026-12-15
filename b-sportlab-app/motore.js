@@ -141,9 +141,9 @@ export function calcAthleteMacrosFromKj({
   const kcalGiorno = Math.round(bmrNum * lafNum + kjNum);
 
   const minP = Math.round(w * 1.8);
-  const maxP = Math.round(w * 3.5);
+  const maxP = Math.round(w * 4.0);
   const minF = Math.round(w * 0.8);
-  const maxF = Math.round(w * 1.5);
+  const maxF = Math.round(w * 1.6);
 
   const hasBase = baseP > 0 && baseC > 0 && baseKj !== null && baseKj !== undefined;
   const baseKjNum = hasBase ? Math.max(0, Math.round(parseFloat(String(baseKj || 0).replace(',', '.')) || 0)) : 0;
@@ -1192,13 +1192,30 @@ export const calcOne = (r, tC, tP, tF) => {
   const fP = Number(fArr.at(2)) || 0;
   const fF = Number(fArr.at(3)) || 0;
 
+  const lowerC = nomeC.toLowerCase();
   const isOlio = nomeF.toLowerCase().includes('olio');
-  const isPatata = nomeC.toLowerCase().includes('patat');
-  const isFruttaC = ['mela', 'pera', 'pesca', 'banana', 'frutti'].some((k) => nomeC.toLowerCase().includes(k));
+  const isGnocchi = lowerC.includes('gnocchi');
+  const isPatata = lowerC.includes('patat') && !isGnocchi;
+  const isGalletteFetteCrackers = ['gallett', 'fette biscottate', 'cracker'].some((k) => lowerC.includes(k));
+  const isAvena = lowerC.includes('avena');
+  const isPaneOPiadina = ['pane', 'piadina'].some((k) => lowerC.includes(k));
+  const isFruttaC = ['mela', 'pera', 'pesca', 'banana', 'frutti'].some((k) => lowerC.includes(k));
   const isLatteP = nomeP.toLowerCase().includes('latte');
 
   // Max bounds to prevent unrealistic single-meal portions while supporting high-carb athletes
-  const maxC = isPatata ? 650 : (isFruttaC ? 250 : (cC < 50 ? 350 : 280));
+  const maxC = isGnocchi
+    ? 350
+    : isPatata
+    ? 600
+    : isGalletteFetteCrackers
+    ? 120
+    : isAvena
+    ? 150
+    : isPaneOPiadina
+    ? 200
+    : isFruttaC
+    ? 250
+    : 250;
   const maxP = isLatteP ? 250 : (pP < 15 ? 280 : 250);
   const maxF = isOlio ? 25 : (fF < 25 ? 80 : 40);
 
@@ -1321,17 +1338,27 @@ export const generateAllMeals = (recipes, params) => {
   const out = {};
   let usedP = 0;
   let usedF = 0;
+  let usedC = 0;
+  const totalMealsC = MEALS.reduce((acc, k) => acc + (daily.mealTargets[k]?.c || 0), 0);
 
   MEALS.forEach((m, idx) => {
     const remainingMeals = MEALS.slice(idx);
     const baseT = daily.mealTargets[m];
     const remP = Math.max(0, daily.remP - usedP);
     const remF = Math.max(0, daily.remF - usedF);
+    const remC = Math.max(0, totalMealsC - usedC);
+    const plannedRemC = remainingMeals.reduce((acc, k) => acc + (daily.mealTargets[k]?.c || 0), 0);
+    const adjC = idx === 0
+      ? baseT.c
+      : (plannedRemC > 0
+          ? Math.round(((baseT.c || 0) / plannedRemC) * remC)
+          : Math.round(remC / remainingMeals.length));
 
     const adjTarget = {
       ...baseT,
       p: idx === 0 ? baseT.p : Math.round(remP / remainingMeals.length),
       f: idx === 0 ? baseT.f : Math.round(remF / remainingMeals.length),
+      c: adjC,
     };
 
     const usedIds = Object.values(out).flat().map((x) => x.id);
@@ -1341,6 +1368,7 @@ export const generateAllMeals = (recipes, params) => {
     if (list.length > 0) {
       usedP += list.at(0).totP;
       usedF += list.at(0).totF;
+      usedC += list.at(0).totC;
     }
   });
 
@@ -1364,13 +1392,20 @@ export const shuffleAndRebalance = (recipes, currentResults, targetMeal, params)
   const otherMeals = MEALS.filter((m) => m !== targetMeal);
   const remP = Math.max(0, daily.remP - chosen.totP);
   const remF = Math.max(0, daily.remF - chosen.totF);
+  const totalMealsC = MEALS.reduce((acc, k) => acc + (daily.mealTargets[k]?.c || 0), 0);
+  const remC = Math.max(0, totalMealsC - chosen.totC);
+  const plannedOtherC = otherMeals.reduce((acc, k) => acc + (daily.mealTargets[k]?.c || 0), 0);
 
   otherMeals.forEach((m) => {
     const baseT = daily.mealTargets[m];
+    const adjC = plannedOtherC > 0
+      ? Math.round(((baseT.c || 0) / plannedOtherC) * remC)
+      : Math.round(remC / otherMeals.length);
     const adjTarget = {
       ...baseT,
       p: Math.round(remP / otherMeals.length),
       f: Math.round(remF / otherMeals.length),
+      c: adjC,
     };
     const existing = updated[m] || [];
     if (existing.length > 0) {
@@ -1554,10 +1589,13 @@ export function getComponiFoodBounds(it) {
   if (cat === 'C') {
     if (['miele', 'sciroppo_agave', 'sciroppo_acero'].includes(id)) return { minG: 10, maxG: 30 };
     if (id === 'composta_frutta_100' || id === 'marmellata_classica') return { minG: 15, maxG: 45 };
-    if (id.startsWith('patat')) return { minG: 50, maxG: 950 };
-    if (id === 'gnocchi_patate') return { minG: 80, maxG: 500 };
-    if (id.startsWith('pane_') || id === 'piadina_evo') return { minG: 30, maxG: 400 };
-    return { minG: 15, maxG: 300 };
+    if (id.startsWith('gallette_') || id.startsWith('fette_biscottate') || id.startsWith('crackers_')) return { minG: 15, maxG: 120 };
+    if (id === 'avena_fiocchi' || id === 'farina_avena' || id === 'crusca_avena') return { minG: 15, maxG: 150 };
+    if (id.startsWith('patat')) return { minG: 50, maxG: 600 };
+    if (id === 'gnocchi_patate') return { minG: 80, maxG: 350 };
+    if (id.startsWith('pane_') || id === 'piadina_evo') return { minG: 30, maxG: 200 };
+    if (id.startsWith('pasta_') || id.startsWith('riso_')) return { minG: 15, maxG: 250 };
+    return { minG: 15, maxG: 250 };
   }
 
   if (cat === 'P') {
