@@ -414,7 +414,7 @@ export default function AdminForm({
     });
   };
 
-  // Auto-allineamento visite: se una visita salvata ha il default 44 mm ma l'input ha valori diversi, ricalcola al volo
+  // Auto-allineamento visite: se una visita salvata ha il vecchio calcolo o il default 44 mm, ricalcola con le formule FITcompX calibrate
   useEffect(() => {
     const rawVisite = cur.visite_antropometriche || [];
     let hasMismatch = false;
@@ -427,8 +427,7 @@ export default function AdminForm({
       const ili = parseFloat(String(inp.iliaca || 0).replace(',', '.'));
       const cos = parseFloat(String(inp.coscia || 0).replace(',', '.'));
       const inputSum = tri + sca + tor + add + ili + cos;
-      if (inputSum > 0 && Math.abs(inputSum - 44) > 1 && v.risultati?.sommaPliche === 44) {
-        hasMismatch = true;
+      if (inputSum > 0) {
         const parseNum = (val, fb = 0) => {
           if (typeof val === 'number') return isNaN(val) ? fb : val;
           if (!val) return fb;
@@ -460,6 +459,7 @@ export default function AdminForm({
           }
         }
         if (!etaCalc || etaCalc <= 0) etaCalc = 25;
+        const cosRad = parseNum(inp.cosciaRadice, 54);
         const newRes = calcolaAntropometria({
           peso: parseNum(inp.peso, cur.peso_visita || 70),
           altezza: parseNum(inp.altezza, 175),
@@ -475,15 +475,27 @@ export default function AdminForm({
           braccio: parseNum(inp.braccio, 30),
           vita: parseNum(inp.vita, 78),
           fianchi: parseNum(inp.fianchi, 95),
-          cosciaRadice: parseNum(inp.cosciaRadice, 54),
-          cosciaMediana: parseNum(inp.cosciaMediana, 50),
+          cosciaRadice: cosRad,
+          cosciaMediana: parseNum(inp.cosciaMediana, Number((cosRad * 0.93).toFixed(1))),
           polso: parseNum(inp.polso, 5.5),
           gomito: parseNum(inp.gomito, 6.8),
           ginocchio: parseNum(inp.ginocchio, 9.5),
           caviglia: parseNum(inp.caviglia, 7.0),
           dataVisita: v.data || inp.dataVisita || '',
         });
-        return { ...v, risultati: newRes };
+        const oldR = v.risultati;
+        const needsRepair = !oldR
+          || (Math.abs(inputSum - 44) > 1 && oldR.sommaPliche === 44)
+          || Math.abs((oldR.grasso?.pct || 0) - newRes.grasso.pct) > 0.05
+          || Math.abs((oldR.ossa?.kg || 0) - newRes.ossa.kg) > 0.05
+          || Math.abs((oldR.muscolo?.kg || 0) - newRes.muscolo.kg) > 0.05
+          || Math.abs((oldR.metabolismo?.bmrFITcompX || 0) - newRes.metabolismo.bmrFITcompX) > 2
+          || Math.abs((oldR.fisiologia?.tbwLitri || 0) - newRes.fisiologia.tbwLitri) > 0.1
+          || oldR.ossa?.biotipo !== newRes.ossa.biotipo;
+        if (needsRepair) {
+          hasMismatch = true;
+          return { ...v, risultati: newRes };
+        }
       }
       return v;
     });
