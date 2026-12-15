@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Text, View, TextInput, TouchableOpacity, ScrollView, SafeAreaView, ActivityIndicator, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './stile';
@@ -12,6 +12,7 @@ const DRAFT_KEY = '@bsportlab_admin_draft_v1';
 
 const getAthleteEndInfo = (p) => {
   if (p.metodo !== 'ATLETA') return null;
+  if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) return null;
   const days = p.piano_dati?.giorni_atleta;
   if (!Array.isArray(days) || days.length === 0) return null;
   const lastDay = days[days.length - 1];
@@ -30,7 +31,7 @@ const getAthleteEndInfo = (p) => {
   };
 };
 
-export default function AdminPanel({ onLogout }) {
+export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, onConsumedRestoreCur }) {
   const [list, setList] = useState([]);
   const [cur, setCur] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -39,6 +40,7 @@ export default function AdminPanel({ onLogout }) {
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState(null);
   const [collapsedPatients, setCollapsedPatients] = useState({});
+  const baselineSnapshotRef = useRef('');
 
   useEffect(() => {
     AsyncStorage.getItem(DRAFT_KEY).then((raw) => {
@@ -52,17 +54,20 @@ export default function AdminPanel({ onLogout }) {
   }, []);
 
   useEffect(() => {
-    if (cur) {
-      const payload = {
-        savedAt: new Date().toISOString(),
-        codice: cur.codice || '',
-        nome: cur.piano_dati?.anagrafica?.nome || cur.anagrafica?.nome || '',
-        cognome: cur.piano_dati?.anagrafica?.cognome || cur.anagrafica?.cognome || '',
-        data: cur,
-      };
-      setDraft(payload);
-      AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(payload)).catch(() => {});
+    if (!cur) return;
+    const serialized = JSON.stringify(cur);
+    if (baselineSnapshotRef.current && serialized === baselineSnapshotRef.current) {
+      return;
     }
+    const payload = {
+      savedAt: new Date().toISOString(),
+      codice: cur.codice || '',
+      nome: cur.piano_dati?.anagrafica?.nome || cur.anagrafica?.nome || '',
+      cognome: cur.piano_dati?.anagrafica?.cognome || cur.anagrafica?.cognome || '',
+      data: cur,
+    };
+    setDraft(payload);
+    AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(payload)).catch(() => {});
   }, [cur]);
 
   const loadList = async () => {
@@ -80,6 +85,13 @@ export default function AdminPanel({ onLogout }) {
     loadList();
   }, []);
 
+  useEffect(() => {
+    if (!restoreCur) return;
+    baselineSnapshotRef.current = JSON.stringify(restoreCur);
+    setCur(restoreCur);
+    onConsumedRestoreCur?.();
+  }, [restoreCur]);
+
   const openEdit = (p) => {
     setMsg('');
     setShowNewModal(false);
@@ -90,6 +102,7 @@ export default function AdminPanel({ onLogout }) {
     const norm = normalizePaziente(p);
     norm._initialCodice = norm.codice;
     norm._isNew = false;
+    baselineSnapshotRef.current = JSON.stringify(norm);
     setCur(norm);
   };
 
@@ -127,6 +140,7 @@ export default function AdminPanel({ onLogout }) {
     });
     norm._isNew = true;
     norm._initialCodice = '';
+    baselineSnapshotRef.current = JSON.stringify(norm);
     setCur(norm);
   };
 
@@ -166,7 +180,14 @@ export default function AdminPanel({ onLogout }) {
       }
       await savePaziente(cur);
       if (nextCode) {
-        setCur((prev) => (prev ? { ...prev, codice: nextCode, _initialCodice: nextCode, _isNew: false } : prev));
+        setCur((prev) => {
+          if (!prev) return prev;
+          const updated = { ...prev, codice: nextCode, _initialCodice: nextCode, _isNew: false };
+          baselineSnapshotRef.current = JSON.stringify(updated);
+          return updated;
+        });
+      } else {
+        baselineSnapshotRef.current = JSON.stringify(cur);
       }
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
       setDraft(null);
@@ -494,12 +515,31 @@ export default function AdminPanel({ onLogout }) {
                         <Text style={{ fontWeight: 'bold', fontSize: 12, color: p.attivo ? '#15803D' : '#E53E3E' }}>
                           {p.attivo ? '● ATTIVO' : '● BLOCCATO'}
                         </Text>
+                        {onOpenPatientView ? (
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e?.stopPropagation?.();
+                              onOpenPatientView(p, null);
+                            }}
+                            style={{
+                              backgroundColor: '#E0F2FE',
+                              borderWidth: 1,
+                              borderColor: '#7DD3FC',
+                              paddingHorizontal: 7,
+                              paddingVertical: 2,
+                              borderRadius: 6,
+                              marginLeft: 2,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: '#0369A1' }}>👁️ App</Text>
+                          </TouchableOpacity>
+                        ) : null}
                         <TouchableOpacity
                           onPress={(e) => {
                             e?.stopPropagation?.();
                             handleDeletePaziente(p.codice);
                           }}
-                          style={{ paddingHorizontal: 6, paddingVertical: 2, marginLeft: 4 }}
+                          style={{ paddingHorizontal: 6, paddingVertical: 2, marginLeft: 2 }}
                         >
                           <Text style={{ fontSize: 15 }}>🗑️</Text>
                         </TouchableOpacity>
@@ -607,7 +647,13 @@ export default function AdminPanel({ onLogout }) {
           <AdminForm
             cur={cur}
             setCur={setCur}
-            onBack={() => setCur(null)}
+            onBack={() => {
+              if (cur && JSON.stringify(cur) === baselineSnapshotRef.current) {
+                AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
+                setDraft(null);
+              }
+              setCur(null);
+            }}
             onSave={handleSave}
             onDelete={() => handleDeletePaziente(cur.codice)}
             onNewPlanForExisting={handleNewPlanForExistingPatient}
@@ -616,6 +662,7 @@ export default function AdminPanel({ onLogout }) {
             existingCodes={list.map((p) => p.codice)}
             isNew={Boolean(cur._isNew)}
             initialCodice={cur._initialCodice || cur.codice}
+            onOpenPatientView={onOpenPatientView ? () => onOpenPatientView(cur, cur) : null}
             loading={loading}
             msg={msg}
           />
