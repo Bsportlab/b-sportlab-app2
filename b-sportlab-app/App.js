@@ -806,8 +806,8 @@ const allTargetDays = useMemo(() => {
   if (normPaz?.metodo === 'ATLETA' && athleteDays.length > 0) {
     return athleteDays.map((g, idx) => ({
       id: g.id || `ath_${idx}`,
-      label: g.nome ? `${g.nome} (${g.data})` : g.data,
-      shortLabel: g.nome || g.data,
+      label: g.nome ? `${trDayLabel(g.nome, lang)} (${g.data})` : g.data,
+      shortLabel: trDayLabel(g.nome || g.data, lang),
       dayKey: g.data,
       isAthlete: true,
       athleteDay: g,
@@ -820,7 +820,7 @@ const allTargetDays = useMemo(() => {
     dayKey: d,
     isAthlete: false,
   }));
-}, [normPaz, athleteDays, t]);
+}, [normPaz, athleteDays, t, lang]);
 
 
   const penultimateDay = useMemo(() => {
@@ -1613,6 +1613,9 @@ const allTargetDays = useMemo(() => {
               allowSelfRecovery={Boolean(normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta)}
               customRecovery={customRecovery}
               onChangeCustomRecovery={setCustomRecovery}
+              allowCustomIntra={Boolean(normPaz?.allow_custom_intra_diario && normPaz?.metodo === 'ATLETA')}
+              customIntraC={customIntraC}
+              onChangeCustomIntra={handleChangeCustomIntra}
             />
 
             {/* Protocollo Integratori (richiudibile) */}
@@ -1711,6 +1714,9 @@ const allTargetDays = useMemo(() => {
     onChangeCustomIntra={handleChangeCustomIntra}
     intraAdjustMode={intraAdjustMode}
     onChangeIntraAdjustMode={setIntraAdjustMode}
+    allowSelfRecovery={Boolean(normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta)}
+    customRecovery={customRecovery}
+    onChangeCustomRecovery={setCustomRecovery}
     customFoods={customFoods}
     onAddCustomFood={handleAddCustomFood}
     onRemoveCustomFood={handleRemoveCustomFood}
