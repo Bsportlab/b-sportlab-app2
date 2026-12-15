@@ -63,6 +63,39 @@ export const MOMENTI_INTEGRATORI = [
   ['tutti', '🌍 In qualsiasi momento'],
 ];
 
+export function trMomentoIntegratore(id, lang = 'it') {
+  if (lang === 'en') {
+    const enMap = {
+      colazione: '🌅 Morning / Breakfast',
+      pranzo: '🕛 Lunch',
+      cena: '🌙 Evening / Dinner',
+      notte: '🛌 Before bed',
+      dopo_allenamento: '🥤 After workout',
+      pre_wo: '⚡ Pre-Workout (30 min before)',
+      intra_wo: '🚴 Intra-Workout (in bottle)',
+      post_wo: '🥤 Post-Workout (Immediate recovery)',
+      tutti: '🌍 Anytime',
+    };
+    if (enMap[id]) return enMap[id];
+  }
+  if (lang === 'fr') {
+    const frMap = {
+      colazione: '🌅 Matin / Petit-déj',
+      pranzo: '🕛 Déjeuner',
+      cena: '🌙 Soir / Dîner',
+      notte: '🛌 Avant de dormir',
+      dopo_allenamento: '🥤 Après l’entraînement',
+      pre_wo: '⚡ Pré-Workout (30 min avant)',
+      intra_wo: '🚴 Intra-Workout (dans la gourde)',
+      post_wo: '🥤 Post-Workout (Récupération immédiate)',
+      tutti: '🌍 À tout moment',
+    };
+    if (frMap[id]) return frMap[id];
+  }
+  const found = MOMENTI_INTEGRATORI.find((m) => m[0] === id);
+  return found ? found[1] : String(id || '');
+}
+
 export const DEFAULT_DOCTOR_SUPPLEMENTS = [
   { nome: 'Creatina monoidrato', dose: '5g', momento: 'post_wo' },
   { nome: 'Omega 3 (EPA/DHA)', dose: '2 cps', momento: 'colazione' },
@@ -314,6 +347,10 @@ export const normalizePaziente = (p) => {
       (p.codice ? `PAT_${String(p.codice).trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}` : '')
   ).trim();
 
+  const visite = Array.isArray(p.visite_antropometriche) ? p.visite_antropometriche : (Array.isArray(piano.visite_antropometriche) ? piano.visite_antropometriche : []);
+  const lastVis = visite.length > 0 ? visite[visite.length - 1] : null;
+  const fallbackAltezza = p.anagrafica?.altezza || p.altezza || piano.anagrafica?.altezza || lastVis?.input?.altezza || lastVis?.risultati?.altezza || '';
+
   return {
     ...p,
     patient_id: resolvedPatientId,
@@ -329,7 +366,7 @@ export const normalizePaziente = (p) => {
       nome: p.anagrafica?.nome || p.nome || piano.anagrafica?.nome || '',
       cognome: p.anagrafica?.cognome || p.cognome || piano.anagrafica?.cognome || '',
       sesso: p.anagrafica?.sesso || p.sesso || piano.anagrafica?.sesso || 'M',
-      altezza: p.anagrafica?.altezza || p.altezza || piano.anagrafica?.altezza || '',
+      altezza: fallbackAltezza ? String(fallbackAltezza) : '',
       data_nascita: p.anagrafica?.data_nascita || p.data_nascita || piano.anagrafica?.data_nascita || '',
       codice_fiscale: p.anagrafica?.codice_fiscale || p.codice_fiscale || piano.anagrafica?.codice_fiscale || '',
       telefono: p.anagrafica?.telefono || p.telefono || piano.anagrafica?.telefono || '',
@@ -342,7 +379,7 @@ export const normalizePaziente = (p) => {
     allow_self_kj_atleta: Boolean(p.allow_self_kj_atleta || piano.allow_self_kj_atleta),
     diario_alimentare: (p.diario_alimentare && typeof p.diario_alimentare === 'object' && !Array.isArray(p.diario_alimentare)) ? p.diario_alimentare : {},
     alimenti_personali: Array.isArray(p.alimenti_personali) ? p.alimenti_personali : [],
-    visite_antropometriche: Array.isArray(p.visite_antropometriche) ? p.visite_antropometriche : (Array.isArray(piano.visite_antropometriche) ? piano.visite_antropometriche : []),
+    visite_antropometriche: visite,
     piano_dati: {
       ...piano,
       patient_id: resolvedPatientId,
@@ -356,7 +393,7 @@ export const normalizePaziente = (p) => {
         nome: p.anagrafica?.nome || p.nome || piano.anagrafica?.nome || '',
         cognome: p.anagrafica?.cognome || p.cognome || piano.anagrafica?.cognome || '',
         sesso: p.anagrafica?.sesso || p.sesso || piano.anagrafica?.sesso || 'M',
-        altezza: p.anagrafica?.altezza || p.altezza || piano.anagrafica?.altezza || '',
+        altezza: fallbackAltezza ? String(fallbackAltezza) : '',
         data_nascita: p.anagrafica?.data_nascita || p.data_nascita || piano.anagrafica?.data_nascita || '',
         codice_fiscale: p.anagrafica?.codice_fiscale || p.codice_fiscale || piano.anagrafica?.codice_fiscale || '',
         telefono: p.anagrafica?.telefono || p.telefono || piano.anagrafica?.telefono || '',
