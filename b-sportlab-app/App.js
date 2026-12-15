@@ -454,26 +454,7 @@ const lastCloudDailyCoreRef = useRef(null);
   useEffect(() => {
     if (!activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
     AsyncStorage.setItem(activeSelfKjKey, JSON.stringify(customAthleteKjMap)).catch(() => {});
-    if (!savedCode || normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta) return;
-    const timer = setTimeout(() => {
-      const daysSummary = (athleteDays || []).map((g, idx) => {
-        const k = g.id || g.data;
-        const v = customAthleteKjMap[k];
-        return {
-          id: g.id || `ath_week_${idx + 1}`,
-          data: g.data || '',
-          nome: g.nome || '',
-          kj: (v !== undefined && v !== '') ? Number(v) : null,
-        };
-      });
-      salvaDiarioPaziente(savedCode, '__self_kj_week', {
-        updatedAt: Date.now(),
-        map: customAthleteKjMap,
-        days: daysSummary,
-      }).catch(() => {});
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [activeSelfKjKey, customAthleteKjMap, savedCode, normPaz?.metodo, normPaz?.allow_self_kj_atleta]);
+  }, [activeSelfKjKey, customAthleteKjMap]);
 
   // ─── MEMORIZZAZIONE DOSI ABITUALI RECOVERY SHAKE (ATLETA AUTONOMO) ──────
   const activeSelfRecoveryKey = (role === 'patient' && savedCode)
@@ -813,6 +794,30 @@ const handleRemoveCustomFood = (foodId) => {
       };
     });
   }, [normPaz]);
+
+  // Sync cloud dei kJ settimanali inseriti dall'atleta in autogestione
+  useEffect(() => {
+    if (!activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
+    if (!savedCode || normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta) return;
+    const timer = setTimeout(() => {
+      const daysSummary = (athleteDays || []).map((g, idx) => {
+        const k = g.id || g.data;
+        const v = customAthleteKjMap[k];
+        return {
+          id: g.id || `ath_week_${idx + 1}`,
+          data: g.data || '',
+          nome: g.nome || '',
+          kj: (v !== undefined && v !== '') ? Number(v) : null,
+        };
+      });
+      salvaDiarioPaziente(savedCode, '__self_kj_week', {
+        updatedAt: Date.now(),
+        map: customAthleteKjMap,
+        days: daysSummary,
+      }).catch(() => {});
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [activeSelfKjKey, customAthleteKjMap, savedCode, normPaz?.metodo, normPaz?.allow_self_kj_atleta, athleteDays]);
 
   const activeAthleteDay = useMemo(() => {
     if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0) return null;
