@@ -2589,7 +2589,7 @@ export function ProfileTab({
               {nomePaziente ? `${nomePaziente} (${norm.codice})` : `${t.patientLbl || "Paziente"}: ${norm.codice}`}
             </Text>
             <Text style={[s.txt, { color: "#64748B", marginTop: 2 }]}>
-              {lang === "fr" ? "Poids Visite" : lang === "en" ? "Visit Weight" : "Peso Visita"}: {peso} kg • {lang === "fr" ? "Date" : "Data"}: {M.formatDateDMY(new Date())}
+              {lang === "fr" ? "Poids Visite" : lang === "en" ? "Visit Weight" : "Peso Visita"}: {peso} kg • {lang === "fr" || lang === "en" ? "Date" : "Data"}: {M.formatDateDMY(new Date())}
             </Text>
           </View>
           <View
@@ -2903,7 +2903,7 @@ export function ProfileTab({
               {nomePaziente ? `${nomePaziente} (${norm.codice})` : `${t.patientLbl || "Paziente"}: ${norm.codice}`}
             </Text>
             <Text style={s.txt}>
-              {lang === "fr" ? "Poids Visite" : lang === "en" ? "Visit Weight" : "Peso Visita"}: {peso} kg • {lang === "fr" ? "Date" : "Data"}: {M.formatDateDMY(new Date())}
+              {lang === "fr" ? "Poids Visite" : lang === "en" ? "Visit Weight" : "Peso Visita"}: {peso} kg • {lang === "fr" || lang === "en" ? "Date" : "Data"}: {M.formatDateDMY(new Date())}
             </Text>
           </View>
           <View
@@ -3036,7 +3036,7 @@ export function ProfileTab({
             })
           ) : (
             <Text style={[s.txt, { fontStyle: "italic", fontSize: 12 }]}>
-              Nessun integratore prescritto.
+              {lang === "fr" ? "Aucun complément prescrit." : lang === "en" ? "No supplements prescribed." : "Nessun integratore prescritto."}
             </Text>
           )}
         </View>
@@ -3996,7 +3996,7 @@ export function DiarioLiberoView({
                 >
                   <View style={{ flex: 1, marginRight: 8 }}>
                     <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
-                      {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.hasWorkout2 ? (daily?.intra1?.nome || 'Intra 1° Allenamento') : (daily?.intraNome || 'In Bici (Borraccia / Gel)')}
+                      {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.hasWorkout2 ? (daily?.intra1?.nome || (lang === 'fr' ? 'Intra 1er Entraînement' : lang === 'en' ? 'Intra 1st Workout' : 'Intra 1° Allenamento')) : (daily?.intraNome || (lang === 'fr' ? 'À vélo (Gourde / Gel)' : lang === 'en' ? 'On Bike (Bottle / Gel)' : 'In Bici (Borraccia / Gel)'))}
                     </Text>
                     {daily?.hasWorkout2 && (daily?.intra2?.c > 0) ? (
                       <Text style={{ fontSize: 11, fontWeight: '600', color: '#92400E', marginTop: 2 }}>
@@ -4164,7 +4164,7 @@ export function DiarioLiberoView({
                     ) : null}
                   </View>
                   <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D' }}>
-                    {postC}C • {postP}P • {postF}G • {postKcal} kcal
+                    {postC}{macroLetters(lang).c} • {postP}{macroLetters(lang).p} • {postF}{macroLetters(lang).f} • {postKcal} kcal
                   </Text>
                 </TouchableOpacity>
                 {allowSelfRecovery && onChangeCustomRecovery ? (
