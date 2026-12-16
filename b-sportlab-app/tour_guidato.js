@@ -18,6 +18,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
   const activeLang = lang || paziente?.piano_dati?.lingua || paziente?.lingua || 'it';
   const isFr = activeLang === 'fr';
   const isEn = activeLang === 'en';
+  const isDe = activeLang === 'de';
 
   const hasAntropo = Boolean(
     (paziente?.visite_antropometriche && paziente.visite_antropometriche.length > 0) ||
@@ -29,8 +30,27 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
     const list = [];
     const nome = (paziente?.anagrafica?.nome || paziente?.nome || '').trim();
 
-    // ─── SLIDE 1: BENVENUTO / BIENVENUE / WELCOME ───
-    if (isFr) {
+    // ─── SLIDE 1: BENVENUTO / BIENVENUE / WELCOME / WILLKOMMEN ───
+    if (isDe) {
+      list.push({
+        id: 'welcome',
+        icon: '👋',
+        title: nome ? `Hallo ${nome}, willkommen bei B-sportlab!` : 'Willkommen bei B-sportlab!',
+        subtitle: nome ? 'Dein maßgeschneiderter Ernährungs- und Sportplan.' : 'Dein persönliches Ernährungs- und Sport-Ökosystem.',
+        body: (
+          <View style={{ gap: 10 }}>
+            <Text style={{ fontSize: 13.5, color: '#334155', lineHeight: 19 }}>
+              Diese App wurde von <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Dr. Federico Baldassarre</Text> entwickelt, um dir ein präzises, wissenschaftliches und flexibles Tool für Gesundheit, Körperrekomposition und Leistung zu bieten.
+            </Text>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10 }}>
+              <Text style={{ fontSize: 12.5, color: '#166534', fontWeight: '600' }}>
+                💡 Volle Flexibilität: Deine Mahlzeiten sind kein starres Korsett, sondern lassen sich unkompliziert an deinen Alltag anpassen.
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isFr) {
       list.push({
         id: 'welcome',
         icon: '👋',
@@ -89,8 +109,43 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       });
     }
 
-    // ─── SLIDE 2: MODALITÀ DEL PIANO / MODES DE REPAS / MEAL MODES ───
-    if (isFr) {
+    // ─── SLIDE 2: MODALITÀ DEL PIANO / MODES DE REPAS / MEAL MODES / MAHLZEIT-MODI ───
+    if (isDe) {
+      list.push({
+        id: 'modes',
+        icon: '🍽️',
+        title: 'So steuerst du deine Mahlzeiten',
+        subtitle: 'Wähle den Modus, der heute am besten zu dir passt.',
+        body: (
+          <View style={{ gap: 10 }}>
+            <Text style={{ fontSize: 13, color: '#475569', lineHeight: 18 }}>
+              Im Tab <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>🥗 Dein Plan</Text> stehen dir 3 praktische Modi zur Verfügung:
+            </Text>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍲 Persönliche Rezepte</Text>
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                Ausgewogene Gerichte, exakt aufs Gramm genau an deinen Bedarf angepasst.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 🍽️ Teller-Baukasten</Text>
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                Maximale Schnelligkeit: Wähle deine bevorzugten Kohlenhydrate, Proteine und Fette inklusive Roh-/Gar-Gewicht.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 📖 Freies Tagebuch (Makro-Tracker)</Text>
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                Volle Freiheit beim Zusammenstellen deiner Mahlzeiten – mit Live-Anzeige deiner verbleibenden Makros.
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isFr) {
       list.push({
         id: 'modes',
         icon: '🍽️',
@@ -197,8 +252,52 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       });
     }
 
-    // ─── SLIDE 2B: COME FUNZIONA IL DIARIO LIBERO / JOURNAL LIBRE ───
-    if (isFr) {
+    // ─── SLIDE 2B: COME FUNZIONA IL DIARIO LIBERO / JOURNAL LIBRE / FREIES TAGEBUCH ───
+    if (isDe) {
+      list.push({
+        id: 'diario_libero',
+        icon: '📖',
+        title: 'So funktioniert das Freie Tagebuch',
+        subtitle: 'Maximale Flexibilität fürs Restaurant oder spontane Mahlzeiten.',
+        body: (
+          <View style={{ gap: 10 }}>
+            <Text style={{ fontSize: 13, color: '#475569', lineHeight: 18 }}>
+              Wenn du auswärts isst, selbst kochst oder vom festen Menü abweichst, nutze das <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Freie Tagebuch</Text> in 3 Schritten:
+            </Text>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Mahlzeit wählen & Lebensmittel suchen</Text>
+              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
+                Tippe auf „+ Hinzufügen“ (z. B. Mittag- oder Abendessen) und wähle das Lebensmittel aus der Datenbank.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Gramm eingeben (roh oder gegart)</Text>
+              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
+                Wiege deine Zutaten ab. Hast du Reis oder Nudeln bereits gekocht gewogen? Aktiviere „Gekocht“ – die App rechnet automatisch um!
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>3️⃣ Tagesziel-Leiste oben verfolgen</Text>
+              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
+                Die dunkle Leiste zeigt dir live, wie viel Eiweiß, Kohlenhydrate und Fette dir bis zum Tagesziel noch bleiben.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 12, color: '#166534', fontWeight: 'bold' }}>
+                💡 Goldene Regel von Dr. Baldassarre:
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#14532D', marginTop: 2, lineHeight: 16 }}>
+                Perfektion auf das letzte Gramm ist nicht nötig! Achte am Tagesende auf gute Gesamtnäherung – mit Priorität auf Eiweiß und Gemüse.
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isFr) {
       list.push({
         id: 'diario_libero',
         icon: '📖',
@@ -334,7 +433,37 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
 
     // ─── SLIDE 3: COMPOSIZIONE CORPOREA / COMPOSITION CORPORELLE / BODY COMPOSITION ───
     if (hasAntropo) {
-      if (isFr) {
+      if (isDe) {
+        list.push({
+          id: 'antropo',
+          icon: '📊',
+          title: 'Deine Körperzusammensetzung',
+          subtitle: 'Viel aussagekräftiger als nur die Zahl auf der Waage.',
+          body: (
+            <View style={{ gap: 10 }}>
+              <Text style={{ fontSize: 13, color: '#334155', lineHeight: 19 }}>
+                Dank deiner Messung mit Caliper und Knochenzange findest du unter <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>👤 Profil ➔ Körperzusammensetzung</Text>:
+              </Text>
+
+              <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 10 }}>
+                <Text style={{ fontSize: 12.5, color: '#1E40AF', fontWeight: 'bold', marginBottom: 3 }}>
+                  🥩 Klinisches 4-Kompartiment-Modell:
+                </Text>
+                <Text style={{ fontSize: 12, color: '#1E3A8A' }}>
+                  • <Text style={{ fontWeight: 'bold' }}>Skelettmuskelmasse</Text> (kg und % der FFM){'\n'}
+                  • <Text style={{ fontWeight: 'bold' }}>Fettmasse</Text> (essenziell, subkutan und viszeral){'\n'}
+                  • <Text style={{ fontWeight: 'bold' }}>Knochenmasse</Text> und Konstitutionstyp{'\n'}
+                  • <Text style={{ fontWeight: 'bold' }}>Körperwasser & Muskel-Grundumsatz</Text>
+                </Text>
+              </View>
+
+              <Text style={{ fontSize: 12, color: '#64748B' }}>
+                📄 Deinen kompletten Befund kannst du jederzeit als hochauflösendes PDF herunterladen oder ausdrucken.
+              </Text>
+            </View>
+          ),
+        });
+      } else if (isFr) {
         list.push({
           id: 'antropo',
           icon: '📊',
@@ -428,7 +557,29 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
     }
 
     // ─── SLIDE 4: MENU SETTIMANA & SPESA / MENU HEBDO & COURSES ───
-    if (isFr) {
+    if (isDe) {
+      list.push({
+        id: 'shop',
+        icon: '📅',
+        title: 'Wochenmenü & Einkaufsliste',
+        subtitle: 'Vorausplanen spart Zeit und sorgt für Entspannung.',
+        body: (
+          <View style={{ gap: 10 }}>
+            <Text style={{ fontSize: 13, color: '#334155', lineHeight: 19 }}>
+              Im Tab <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>📅 Wochenmenü</Text> planst du deine Mahlzeiten bequem für Montag bis Sonntag vor.
+            </Text>
+            <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D', borderRadius: 8, padding: 10 }}>
+              <Text style={{ fontSize: 12.5, color: '#92400E', fontWeight: 'bold', marginBottom: 2 }}>
+                🛒 Intelligente Einkaufsliste:
+              </Text>
+              <Text style={{ fontSize: 12, color: '#78350F' }}>
+                Alle benötigten Zutaten werden automatisch nach Supermarkt-Abteilungen sortiert und summiert – direkt abhakbereit beim Einkaufen!
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isFr) {
       list.push({
         id: 'shop',
         icon: '📅',
@@ -497,7 +648,29 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
     }
 
     // ─── SLIDE 5: CONSIGLI & LINEE GUIDA / GUIDE & CONSEILS / TIPS ───
-    if (isFr) {
+    if (isDe) {
+      list.push({
+        id: 'tips',
+        icon: '💡',
+        title: 'Leitfaden & Tipps vom Berater',
+        subtitle: 'Die wichtigsten Regeln für Gesundheit, Regeneration und Langlebigkeit.',
+        body: (
+          <View style={{ gap: 10 }}>
+            <Text style={{ fontSize: 13, color: '#334155', lineHeight: 19 }}>
+              Im Tab <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>💡 Tipps</Text> erwarten dich 13 wissenschaftlich fundierte Praxis-Kapitel:
+            </Text>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
+              <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
+                • Mikroplastik, zerkratzte Pfannen & sichere Aufbewahrung{'\n'}
+                • Flüssigkeitszufuhr und warum <Text style={{ fontWeight: 'bold' }}>Jodsalz</Text> wichtig ist{'\n'}
+                • Koffein: warum maximal 3 Tassen Kaffee pro Tag sinnvoll sind{'\n'}
+                • Schlaf, Regenerationshormone und leichte Verdauung
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isFr) {
       list.push({
         id: 'tips',
         icon: '💡',
@@ -565,8 +738,30 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       });
     }
 
-    // ─── SLIDE 6: PROFILO, PESO E SALVATAGGIO / PROFIL / PROFILE ───
-    if (isFr) {
+    // ─── SLIDE 6: PROFILO, PESO E SALVATAGGIO / PROFIL / PROFILE / PROFIL ───
+    if (isDe) {
+      list.push({
+        id: 'profile',
+        icon: '👤',
+        title: 'Profil, Gewichtsverlauf & PDF',
+        subtitle: 'Deine persönliche Schaltzentrale.',
+        body: (
+          <View style={{ gap: 10 }}>
+            <Text style={{ fontSize: 13, color: '#334155', lineHeight: 19 }}>
+              Im Tab <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>👤 Profil</Text> kannst du:
+            </Text>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
+              <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
+                • Regelmäßig dein Gewicht im <Text style={{ fontWeight: 'bold' }}>Gewichtstagebuch</Text> erfassen{'\n'}
+                • Unverträglichkeiten oder ausgeschlossene Lebensmittel in den <Text style={{ fontWeight: 'bold' }}>Filtern</Text> festlegen{'\n'}
+                • Mit Herz markierte Rezepte unter <Text style={{ fontWeight: 'bold' }}>Favoriten</Text> abrufen{'\n'}
+                • Deinen kompletten Plan als druckbares <Text style={{ fontWeight: 'bold' }}>PDF</Text> speichern
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isFr) {
       list.push({
         id: 'profile',
         icon: '👤',
@@ -635,7 +830,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
     }
 
     return list;
-  }, [hasAntropo, isFr, isEn, paziente]);
+  }, [hasAntropo, isFr, isEn, isDe, paziente]);
 
   const curSlide = slides[step] || slides[0];
   const isLast = step === slides.length - 1;
@@ -652,21 +847,25 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
     onClose();
   };
 
-  const headerLbl = isFr
+  const headerLbl = isDe
+    ? `INTERAKTIVE TOUR (${step + 1}/${slides.length})`
+    : isFr
     ? `VISITE GUIDÉE (${step + 1}/${slides.length})`
     : isEn
     ? `INTERACTIVE TOUR (${step + 1}/${slides.length})`
     : `GUIDA INTERATTIVA (${step + 1}/${slides.length})`;
 
-  const skipLbl = isFr ? '✕ Passer' : isEn ? '✕ Skip' : '✕ Salta';
-  const dontShowLbl = isFr
+  const skipLbl = isDe ? '✕ Überspringen' : isFr ? '✕ Passer' : isEn ? '✕ Skip' : '✕ Salta';
+  const dontShowLbl = isDe
+    ? 'Beim Start nicht mehr anzeigen'
+    : isFr
     ? 'Ne plus afficher au démarrage'
     : isEn
     ? "Don't show again on startup"
     : "Non mostrare più all'avvio";
-  const backLbl = isFr ? '← Précédent' : isEn ? '← Back' : '← Indietro';
-  const nextLbl = isFr ? 'Suivant →' : isEn ? 'Next →' : 'Avanti →';
-  const finishLbl = isFr ? 'Commencer 🚀' : isEn ? 'Get Started 🚀' : 'Inizia Subito 🚀';
+  const backLbl = isDe ? '← Zurück' : isFr ? '← Précédent' : isEn ? '← Back' : '← Indietro';
+  const nextLbl = isDe ? 'Weiter →' : isFr ? 'Suivant →' : isEn ? 'Next →' : 'Avanti →';
+  const finishLbl = isDe ? 'Jetzt starten 🚀' : isFr ? 'Commencer 🚀' : isEn ? 'Get Started 🚀' : 'Inizia Subito 🚀';
 
   if (!visible) return null;
 
