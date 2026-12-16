@@ -5,7 +5,17 @@ import { confirmAction } from './confirm';
 import { s } from './stile';
 import * as M from './motore';
 import { calcolaAntropometria, generaCodiceSicuro, COLORBLIND_PALETTE } from './antropometria';
-import { calcolaAntropometriaServer } from './supabase';
+import {
+  calcolaAntropometriaServer,
+  scansionaSettimanaScreenshotAI,
+  getIntervalsConfig,
+  saveIntervalsConfig,
+  importIntervalsWeek,
+  syncIntervalsReports,
+  getIntervalsReports,
+  getPatientStravaDoctorSummary,
+} from './supabase';
+import { pickAndCompressPhotoWeb } from './paziente_tabs';
 
 const LIME_DARK = '#4D7C0F';
 const LIME_TEXT = '#3F6212';
@@ -103,6 +113,210 @@ export default function AdminForm({
   });
   const [antropoPreview, setAntropoPreview] = useState(null);
   const [antropoSuccessMsg, setAntropoSuccessMsg] = useState('');
+
+  // Stato CoachPeaking / Screenshot AI (Solo Dottore)
+  const [screenshotLoading, setScreenshotLoading] = useState(false);
+  const [screenshotErr, setScreenshotErr] = useState('');
+  const [screenshotPreview, setScreenshotPreview] = useState(null);
+
+  // Stato Intervals.icu (Solo Dottore — invisibile al paziente)
+  const [ivAthleteId, setIvAthleteId] = useState('');
+  const [ivAlertEnabled, setIvAlertEnabled] = useState(true);
+  const [ivLoading, setIvLoading] = useState(false);
+  const [ivMsg, setIvMsg] = useState('');
+  const [ivReports, setIvReports] = useState([]);
+
+  // Stato Strava Amatore (Riepilogo sola lettura lato Dottore)
+  const [stravaDocSummary, setStravaDocSummary] = useState(null);
+
+  useEffect(() => {
+    const code = String(cur?.codice || '').trim().toUpperCase();
+    const m = cur?.metodo || cur?.piano_dati?.metodo || 'BENESSERE';
+    if (!code || isNew) {
+      setIvAthleteId('');
+      setIvReports([]);
+      setStravaDocSummary(null);
+      return;
+    }
+    if (m === 'ATLETA') {
+      getIntervalsConfig(code).then((cfg) => {
+        if (cfg) {
+          setIvAthleteId(cfg.intervals_athlete_id || '');
+          setIvAlertEnabled(cfg.intervals_alert_enabled !== false);
+        }
+      }).catch(() => {});
+      getIntervalsReports({ codice: code, limit: 14 }).then((rows) => {
+        setIvReports(Array.isArray(rows) ? rows : []);
+      }).catch(() => {});
+    }
+    if (m === 'FITNESS' && (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore)) {
+      getPatientStravaDoctorSummary(code).then((res) => {
+        setStravaDocSummary(res || null);
+      }).catch(() => {});
+    }
+  }, [cur?.codice, cur?.metodo, cur?.piano_dati?.metodo, isNew, cur?.allow_strava_amatore, cur?.piano_dati?.allow_strava_amatore]);
+
+  const handleScanScheduleScreenshot = async () => {
+    setScreenshotErr('');
+    setScreenshotPreview(null);
+    let pic = null;
+    try {
+      pic = await pickAndCompressPhotoWeb('it', 1400, 0.85);
+    } catch (e) {
+      setScreenshotErr(e?.message || 'Errore immagine');
+      return;
+    }
+    if (!pic) return;
+    setScreenshotLoading(true);
+    try {
+      const res = await scansionaSettimanaScreenshotAI({
+        imageBase64: pic.base64,
+        mimeType: pic.mimeType,
+        note: `Data inizio microciclo corrente: ${athStartDate}`,
+      });
+      if (!res?.schedule?.days || res.schedule.days.length === 0) {
+        throw new Error('Nessun giorno riconosciuto nello screenshot. Prova un’immagine più nitida.');
+      }
+      setScreenshotPreview(res.schedule);
+    } catch (e) {
+      setScreenshotErr(e?.message || 'Errore analisi screenshot AI');
+    }
+    setScreenshotLoading(false);
+  };
+
+  const applyExtractedDaysToAthlete = (extractedDays, sourceLabel) => {
+    const existing = [...(cur.piano_dati?.giorni_atleta || [])];
+    let updated = existing;
+    if (existing.length === 0) {
+      const startD = M.parseDMY(athStartDate || M.formatDateDMY(new Date()));
+      updated = extractedDays.map((d, i) => {
+        const dt = new Date(startD.getTime());
+        dt.setDate(dt.getDate() + i);
+        const dateStr = d.dateDMY || d.date || M.formatDateDMY(dt);
+        return {
+          id: `ath_imp_${i + 1}_${Date.now()}`,
+          data: dateStr,
+          nome: d.dayName || `Giorno ${i + 1}`,
+          kj: String(Math.round(Number(d.kj) || 0)),
+          intra: { ore: '0', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
+          recovery: { nome: 'Recovery Shake', p: '30', c: '40', f: '2' },
+          nota_giorno: d.workoutTitle || (Array.isArray(d.titles) ? d.titles.join(', ') : '') || '',
+          mostra_nota_giorno: true,
+          pasti_custom: {},
+        };
+      });
+    } else {
+      updated = existing.map((g, idx) => {
+        const byDate = extractedDays.find((x) => {
+          const xd = String(x.dateDMY || x.date || '').trim();
+          return xd && String(g.data || '').trim() === xd;
+        });
+        const match = byDate || extractedDays[idx];
+        if (!match) return g;
+        const wTitle = match.workoutTitle || (Array.isArray(match.titles) ? match.titles.join(', ') : '');
+        return {
+          ...g,
+          kj: String(Math.round(Number(match.kj) || 0)),
+          ...(wTitle ? { nota_giorno: g.nota_giorno ? g.nota_giorno : wTitle } : {}),
+        };
+      });
+    }
+    setCur((prev) => ({
+      ...prev,
+      piano_dati: { ...(prev?.piano_dati || {}), giorni_atleta: updated },
+    }));
+    setDupFeedback(`✅ ${sourceLabel}: aggiornati ${updated.length} giorni (ricorda di premere Salva in basso).`);
+    setTimeout(() => setDupFeedback(''), 6000);
+  };
+
+  const handleSaveIntervalsOnly = async () => {
+    const code = String(cur?.codice || '').trim().toUpperCase();
+    if (!code || isNew) {
+      setIvMsg('⚠️ Salva prima la scheda del paziente per collegare Intervals.icu.');
+      return;
+    }
+    setIvLoading(true);
+    setIvMsg('');
+    try {
+      await saveIntervalsConfig({
+        codice: code,
+        patient_id: cur.patient_id || cur.piano_dati?.patient_id || '',
+        intervals_athlete_id: ivAthleteId.trim(),
+        intervals_alert_enabled: ivAlertEnabled,
+        intervals_threshold_pct: 10,
+      });
+      setIvMsg('✅ Configurazione Intervals.icu salvata (invisibile al paziente).');
+    } catch (e) {
+      setIvMsg(`❌ ${e?.message || 'Errore salvataggio config Intervals'}`);
+    }
+    setIvLoading(false);
+  };
+
+  const handleImportWeekIntervals = async () => {
+    const code = String(cur?.codice || '').trim().toUpperCase();
+    if (!ivAthleteId.trim()) {
+      setIvMsg('⚠️ Inserisci prima l’Athlete ID di Intervals.icu (es. i12345).');
+      return;
+    }
+    setIvLoading(true);
+    setIvMsg('');
+    try {
+      if (code && !isNew) {
+        await saveIntervalsConfig({
+          codice: code,
+          patient_id: cur.patient_id || cur.piano_dati?.patient_id || '',
+          intervals_athlete_id: ivAthleteId.trim(),
+          intervals_alert_enabled: ivAlertEnabled,
+          intervals_threshold_pct: 10,
+        });
+      }
+      const nDays = (cur.piano_dati?.giorni_atleta || []).length || Number(athNumDays) || 7;
+      const sDate = cur.piano_dati?.giorni_atleta?.[0]?.data || athStartDate;
+      const res = await importIntervalsWeek({
+        athleteId: ivAthleteId.trim(),
+        startDate: sDate,
+        numDays: nDays,
+      });
+      if (!res?.days || res.days.length === 0) {
+        throw new Error('Nessun giorno restituito da Intervals.icu.');
+      }
+      applyExtractedDaysToAthlete(res.days, 'Importato da Intervals.icu');
+      const unstruct = res.days.filter((d) => d.hasUnstructured && d.kj === 0).length;
+      setIvMsg(
+        unstruct > 0
+          ? `✅ kJ importati! Nota: ${unstruct} allenamenti su Intervals non hanno target potenza strutturati (0 kJ stimati).`
+          : '✅ Settimana kJ importata da Intervals.icu! Premi Salva in fondo alla scheda.',
+      );
+    } catch (e) {
+      setIvMsg(`❌ ${e?.message || 'Errore importazione Intervals.icu'}`);
+    }
+    setIvLoading(false);
+  };
+
+  const handleRefreshPatientIntervalsReport = async () => {
+    const code = String(cur?.codice || '').trim().toUpperCase();
+    if (!code || isNew) return;
+    setIvLoading(true);
+    setIvMsg('');
+    try {
+      if (ivAthleteId.trim()) {
+        await saveIntervalsConfig({
+          codice: code,
+          patient_id: cur.patient_id || cur.piano_dati?.patient_id || '',
+          intervals_athlete_id: ivAthleteId.trim(),
+          intervals_alert_enabled: ivAlertEnabled,
+          intervals_threshold_pct: 10,
+        });
+      }
+      await syncIntervalsReports({ codice: code, daysBack: 14, sendPush: false });
+      const rows = await getIntervalsReports({ codice: code, limit: 14 });
+      setIvReports(Array.isArray(rows) ? rows : []);
+      setIvMsg('✅ Report Intervals aggiornato (ultimi 14 giorni).');
+    } catch (e) {
+      setIvMsg(`❌ ${e?.message || 'Errore report Intervals'}`);
+    }
+    setIvLoading(false);
+  };
 
   const updAnagrafica = (field, val) => {
     setCur((prev) => ({
@@ -2085,6 +2299,62 @@ export default function AdminForm({
                         </Text>
                       </View>
                     ) : null}
+
+                    {/* Toggle Strava Amatore */}
+                    <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
+                      <TouchableOpacity
+                        style={[
+                          s.sBtn,
+                          {
+                            backgroundColor: (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore) ? '#FFF7ED' : '#F8FAFC',
+                            borderColor: (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore) ? '#EA580C' : '#CBD5E1',
+                            marginTop: 0,
+                          },
+                        ]}
+                        onPress={() => {
+                          const nextStrava = !Boolean(cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore);
+                          setCur((prev) => ({
+                            ...prev,
+                            allow_strava_amatore: nextStrava,
+                            piano_dati: { ...(prev?.piano_dati || {}), allow_strava_amatore: nextStrava },
+                          }));
+                        }}
+                      >
+                        <Text style={[s.sBtnTxt, { color: (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore) ? '#C2410C' : '#475569' }]}>
+                          {(cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore)
+                            ? '🟠 Collegamento Strava (Garmin/Watch): ATTIVO'
+                            : '🟠 Collegamento Strava (Garmin/Watch): DISATTIVATO'}
+                        </Text>
+                      </TouchableOpacity>
+                      <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                        Consente all’amatore di collegare Strava per importare in automatico durata, sport e intensità di oggi nella formula B-sportlab.
+                      </Text>
+
+                      {(cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore) && !isNew ? (
+                        <View style={{ marginTop: 6, padding: 8, borderRadius: 8, backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74' }}>
+                          {stravaDocSummary?.connected ? (
+                            <View>
+                              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#9A3412' }}>
+                                🟠 Strava collegato: {stravaDocSummary.athleteName || 'Atleta'}
+                              </Text>
+                              {stravaDocSummary.lastActivity ? (
+                                <Text style={{ fontSize: 11, color: '#7C2D12', marginTop: 2 }}>
+                                  Ultima sincronia ({stravaDocSummary.lastActivity.dateIso}): {stravaDocSummary.lastActivity.activityName} • {stravaDocSummary.lastActivity.durationMin}' ({stravaDocSummary.lastActivity.intensity})
+                                  {stravaDocSummary.lastActivity.averageHeartrate ? ` • FC ${stravaDocSummary.lastActivity.averageHeartrate}` : ''}
+                                  {stravaDocSummary.lastActivity.rawCalories ? ` • Stima orologio: ${stravaDocSummary.lastActivity.rawCalories} kcal` : ''}
+                                </Text>
+                              ) : (
+                                <Text style={{ fontSize: 11, color: '#9A3412', marginTop: 2 }}>Nessuna attività recente ancora importata.</Text>
+                              )}
+                            </View>
+                          ) : (
+                            <Text style={{ fontSize: 11, color: '#9A3412' }}>
+                              ⏳ In attesa che il paziente prema «Collega Strava» dal suo Profilo.
+                            </Text>
+                          )}
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
                 </View>
               );
@@ -2359,6 +2629,174 @@ export default function AdminForm({
                   🗓️ Genera Settimana Lun–Dom (0 kJ, ideale per autonomia)
                 </Text>
               </TouchableOpacity>
+
+              {/* CoachPeaking / Calendario: Import da Screenshot (AI) */}
+              <TouchableOpacity
+                disabled={screenshotLoading}
+                style={[s.sBtn, { backgroundColor: screenshotLoading ? '#E2E8F0' : '#EFF6FF', borderColor: '#2563EB', marginTop: 6 }]}
+                onPress={handleScanScheduleScreenshot}
+              >
+                <Text style={[s.sBtnTxt, { color: '#1D4ED8' }]}>
+                  {screenshotLoading
+                    ? '⏳ Lettura screenshot CoachPeaking / Piano in corso...'
+                    : '📷 Importa kJ da Screenshot CoachPeaking / Piano (AI)'}
+                </Text>
+              </TouchableOpacity>
+
+              {screenshotErr ? (
+                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#DC2626', marginTop: 6 }}>
+                  ⚠️ {screenshotErr}
+                </Text>
+              ) : null}
+
+              {screenshotPreview ? (
+                <View style={{ marginTop: 8, padding: 10, borderRadius: 8, backgroundColor: '#EFF6FF', borderWidth: 1.5, borderColor: '#3B82F6' }}>
+                  <View style={s.rowBet}>
+                    <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E3A8A' }}>
+                      📋 Anteprima giorni letti ({screenshotPreview.days.length}):
+                    </Text>
+                    <TouchableOpacity onPress={() => setScreenshotPreview(null)}>
+                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#64748B' }}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {screenshotPreview.summary ? (
+                    <Text style={{ fontSize: 11, color: '#1D4ED8', marginTop: 2, marginBottom: 6 }}>{screenshotPreview.summary}</Text>
+                  ) : null}
+                  {screenshotPreview.days.map((d, idx) => (
+                    <Text key={`scp_${idx}`} style={{ fontSize: 11.5, color: '#0F172A', marginTop: 2 }}>
+                      • <Text style={{ fontWeight: 'bold' }}>{d.dayName || d.date || `Giorno ${idx + 1}`}</Text>
+                      {d.date ? ` (${d.date})` : ''}: <Text style={{ fontWeight: 'bold', color: '#15803D' }}>{d.kj} kJ</Text>
+                      {d.durationMin ? ` (${d.durationMin}')` : ''}
+                      {d.workoutTitle ? ` — ${d.workoutTitle}` : ''}
+                    </Text>
+                  ))}
+                  <TouchableOpacity
+                    style={[s.sBtn, { backgroundColor: '#16A34A', borderColor: '#15803D', marginTop: 8 }]}
+                    onPress={() => {
+                      applyExtractedDaysToAthlete(screenshotPreview.days, 'Screenshot AI');
+                      setScreenshotPreview(null);
+                    }}
+                  >
+                    <Text style={[s.sBtnTxt, { color: '#FFFFFF' }]}>✓ Applica alla Tabella Giornate</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {/* Intervals.icu (Solo Dottore — 100% invisibile al paziente) */}
+              <View style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: '#0F172A', borderWidth: 1, borderColor: '#334155' }}>
+                <View style={s.rowBet}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#38BDF8' }}>
+                      🔗 Intervals.icu (Solo Dottore • invisibile al paziente)
+                    </Text>
+                    <Text style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 2 }}>
+                      Importa i kJ programmati dal tuo profilo Coach e controlla gli scarti &gt; 10%.
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'flex-end' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#CBD5E1', marginBottom: 4 }}>
+                      Intervals.icu Athlete ID (es. i12345):
+                    </Text>
+                    <TextInput
+                      style={[s.inp, { backgroundColor: '#1E293B', color: '#FFFFFF', borderColor: '#475569', marginBottom: 0, textAlign: 'left', paddingHorizontal: 10 }]}
+                      placeholder="i12345"
+                      placeholderTextColor="#64748B"
+                      value={ivAthleteId}
+                      onChangeText={setIvAthleteId}
+                      autoCapitalize="none"
+                    />
+                  </View>
+                  <TouchableOpacity
+                    disabled={ivLoading}
+                    onPress={handleSaveIntervalsOnly}
+                    style={{ backgroundColor: '#334155', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8 }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: 'bold' }}>💾 Salva ID</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setIvAlertEnabled((v) => !v)}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: '#1E293B', borderWidth: 1, borderColor: ivAlertEnabled ? '#38BDF8' : '#334155' }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#E2E8F0', flex: 1 }}>
+                    🔔 Notifica Push sul tuo dispositivo se scarto &gt; 10%
+                  </Text>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: ivAlertEnabled ? '#4ADE80' : '#94A3B8' }}>
+                    {ivAlertEnabled ? 'ATTIVA' : 'OFF'}
+                  </Text>
+                </TouchableOpacity>
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                  <TouchableOpacity
+                    disabled={ivLoading || !ivAthleteId.trim()}
+                    onPress={handleImportWeekIntervals}
+                    style={{ flex: 1, backgroundColor: '#0284C7', paddingVertical: 9, paddingHorizontal: 8, borderRadius: 8, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: 'bold', textAlign: 'center' }}>
+                      {ivLoading ? '⏳ Attendi...' : '📥 Importa kJ Settimana'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={ivLoading || isNew}
+                    onPress={handleRefreshPatientIntervalsReport}
+                    style={{ flex: 1, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#475569', paddingVertical: 9, paddingHorizontal: 8, borderRadius: 8, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: '#A3E635', fontSize: 11.5, fontWeight: 'bold', textAlign: 'center' }}>
+                      📊 Report 14 gg
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {ivMsg ? (
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: ivMsg.startsWith('❌') ? '#FCA5A5' : '#4ADE80', marginTop: 8 }}>
+                    {ivMsg}
+                  </Text>
+                ) : null}
+
+                {ivReports.length > 0 ? (
+                  <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderColor: '#334155', gap: 6 }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#CBD5E1' }}>
+                      Confronto Previsto vs Svolto (ultimi {ivReports.length} allenamenti):
+                    </Text>
+                    {ivReports.map((r) => {
+                      const sign = Number(r.delta_pct) > 0 ? '+' : '';
+                      const isAlert = Boolean(r.exceeds_threshold);
+                      return (
+                        <View
+                          key={`ivd_${r.id}`}
+                          style={{ backgroundColor: '#1E293B', borderRadius: 7, padding: 8, borderWidth: 1, borderColor: isAlert ? '#EF4444' : '#334155' }}
+                        >
+                          <View style={s.rowBet}>
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF', flex: 1 }}>
+                              {r.activity_date.split('-').reverse().join('/')} • {r.activity_name}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: isAlert ? '#FCA5A5' : '#4ADE80' }}>
+                              {sign}{r.delta_pct}%
+                            </Text>
+                          </View>
+                          <View style={[s.rowBet, { marginTop: 3 }]}>
+                            <Text style={{ fontSize: 11, color: '#94A3B8' }}>
+                              Prev: {r.planned_kj} kJ → Svolti: <Text style={{ color: '#FFFFFF', fontWeight: 'bold' }}>{r.actual_kj} kJ</Text>
+                            </Text>
+                            {r.actual_kj > 0 ? (
+                              <TouchableOpacity
+                                onPress={() => applyExtractedDaysToAthlete([{ dateDMY: r.activity_date.split('-').reverse().join('/'), kj: r.actual_kj, workoutTitle: r.activity_name }], 'Report Intervals')}
+                                style={{ backgroundColor: '#0284C7', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5 }}
+                              >
+                                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: 'bold' }}>↺ Usa {r.actual_kj} kJ</Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
             </View>
 
             {dupFeedback ? (
