@@ -22,6 +22,11 @@ import {
   salvaDiarioPaziente,
   salvaAlimentiPersonali,
   analizzaPastoAI,
+  getStravaAuthUrl,
+  exchangeStravaCode,
+  getPatientStravaStatus,
+  syncPatientStravaToday,
+  disconnectPatientStrava,
   signInDoctor,
   signOutDoctor,
   restoreSession,
@@ -62,6 +67,10 @@ export default function App() {
     if (typeof window !== 'undefined' && window.location && window.location.search) {
       try {
         const searchParams = new URLSearchParams(window.location.search);
+        const stateParam = searchParams.get('state') || '';
+        if (stateParam.startsWith('STRAVA_')) {
+          return stateParam.slice(7).trim().toUpperCase();
+        }
         const urlCode = searchParams.get('code') || searchParams.get('c') || searchParams.get('paziente') || searchParams.get('p');
         return urlCode ? urlCode.trim().toUpperCase() : '';
       } catch (e) {
@@ -106,6 +115,10 @@ const [intraAdjustMode, setIntraAdjustMode] = useState(null);
 const [customAthleteKjMap, setCustomAthleteKjMap] = useState({});
 const [customRecovery, setCustomRecovery] = useState(null);
 const [selfFitnessWorkout, setSelfFitnessWorkout] = useState(null);
+const [stravaStatus, setStravaStatus] = useState(null);
+const [stravaLoading, setStravaLoading] = useState(false);
+const [stravaErr, setStravaErr] = useState('');
+const stravaCheckedKeyRef = useRef('');
 const [showFitnessBuilder, setShowFitnessBuilder] = useState(false);
 const [fitDraft, setFitDraft] = useState({ activity: 'cycling', durationMin: '60', intensity: 'leggera', slot: 'lunch', summary: '', transcript: '' });
 const [fitAiText, setFitAiText] = useState('');
@@ -253,12 +266,21 @@ const lastCloudDailyCoreRef = useRef(null);
   useEffect(() => {
     let active = true;
 
-    // Rileva eventuale codice paziente passato come parametro URL (?code=BS-101 o ?p=BS-101)
+    // Rileva eventuale codice paziente passato come parametro URL (?code=BS-101) o ritorno OAuth Strava (?state=STRAVA_BS-101&code=...)
     let urlCode = null;
+    let stravaReturnCode = null;
+    let stravaReturnPatient = null;
     if (typeof window !== 'undefined' && window.location && window.location.search) {
       try {
         const searchParams = new URLSearchParams(window.location.search);
-        urlCode = searchParams.get('code') || searchParams.get('c') || searchParams.get('paziente') || searchParams.get('p');
+        const stateParam = searchParams.get('state') || '';
+        if (stateParam.startsWith('STRAVA_') && searchParams.get('code')) {
+          stravaReturnCode = searchParams.get('code');
+          stravaReturnPatient = stateParam.slice(7).trim().toUpperCase();
+          window.history.replaceState({}, '', window.location.pathname);
+        } else {
+          urlCode = searchParams.get('code') || searchParams.get('c') || searchParams.get('paziente') || searchParams.get('p');
+        }
       } catch (err) {
         // no-op
       }
@@ -273,7 +295,22 @@ const lastCloudDailyCoreRef = useRef(null);
         if (d.weekPlan) setWeekPlan(d.weekPlan);
         if (d.favs) setFavs(d.favs);
       }
-      if (session && !urlCode) {
+      if (stravaReturnCode && stravaReturnPatient) {
+        syncPaziente(stravaReturnPatient).then(() => {
+          setStravaLoading(true);
+          exchangeStravaCode(stravaReturnPatient, stravaReturnCode)
+            .then((res) => {
+              if (!active) return;
+              setStravaStatus(res);
+              setTab('profile');
+            })
+            .catch((e) => {
+              if (!active) return;
+              setStravaErr(e?.message || 'Errore Strava');
+            })
+            .finally(() => { if (active) setStravaLoading(false); });
+        });
+      } else if (session && !urlCode) {
         setRole('doctor');
       } else if (urlCode) {
         const cleanCode = urlCode.trim().toUpperCase();
@@ -1119,6 +1156,123 @@ const allTargetDays = useMemo(() => {
     fitStreamRef.current = null;
     fitChunksRef.current = [];
     setFitAiRecording(false);
+  };
+
+  const stravaAutoAppliedRef = useRef('');
+
+  const applyStravaWorkoutToFitness = useCallback((w) => {
+    if (!w || normPaz?.metodo !== 'FITNESS') return;
+    const pesoVal = M.toNum(normPaz?.peso_visita) || 70;
+    const mins = Math.max(10, Math.min(480, Number(w.durationMin) || 60));
+    const intensity = ['recupero', 'leggera', 'media', 'intensa'].includes(w.intensity) ? w.intensity : 'leggera';
+    const activity = ['cycling', 'running', 'swimming', 'gym', 'walking'].includes(w.activity) ? w.activity : 'cycling';
+    const slot = w.slot || 'lunch';
+    const est = M.estimateFitnessWorkoutDelta({
+      activity,
+      durationMin: mins,
+      intensity,
+      peso: pesoVal,
+      reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
+    });
+    setSlot1(slot);
+    setDayType('ON');
+    setSelfFitnessWorkout({
+      active: true,
+      activity,
+      durationMin: mins,
+      intensity,
+      slot,
+      deltaKcal: est.deltaKcal,
+      carbPct: est.carbPct,
+      protPct: est.protPct,
+      fatPct: est.fatPct,
+      isCarbBoost: est.isCarbBoost,
+      source: 'strava',
+      summary: w.activityName || 'Strava',
+    });
+  }, [normPaz?.metodo, normPaz?.peso_visita, normPaz?.fitness_reintegro_pct]);
+
+  useEffect(() => {
+    const code = (normPaz?.codice || '').trim().toUpperCase();
+    if (role !== 'patient' || doctorPreview || !code || !normPaz?.allow_strava_amatore) return;
+    const key = `${code}_${todayIsoKey}`;
+    if (stravaCheckedKeyRef.current === key) return;
+    stravaCheckedKeyRef.current = key;
+    getPatientStravaStatus(code)
+      .then((res) => {
+        setStravaStatus(res || null);
+        if (res?.todayWorkout && res.todayWorkout.dateIso === todayIsoKey && normPaz?.metodo === 'FITNESS' && !selfFitnessWorkout && stravaAutoAppliedRef.current !== key) {
+          stravaAutoAppliedRef.current = key;
+          applyStravaWorkoutToFitness(res.todayWorkout);
+        }
+      })
+      .catch(() => {});
+  }, [role, doctorPreview, normPaz?.codice, normPaz?.allow_strava_amatore, normPaz?.metodo, todayIsoKey, selfFitnessWorkout, applyStravaWorkoutToFitness]);
+
+  useEffect(() => {
+    const code = (normPaz?.codice || '').trim().toUpperCase();
+    const key = `${code}_${todayIsoKey}`;
+    if (stravaStatus?.todayWorkout && stravaStatus.todayWorkout.dateIso === todayIsoKey && normPaz?.metodo === 'FITNESS' && !selfFitnessWorkout && stravaAutoAppliedRef.current !== key) {
+      stravaAutoAppliedRef.current = key;
+      applyStravaWorkoutToFitness(stravaStatus.todayWorkout);
+    }
+  }, [stravaStatus, normPaz?.codice, normPaz?.metodo, todayIsoKey, selfFitnessWorkout, applyStravaWorkoutToFitness]);
+
+  const handleConnectStrava = async () => {
+    const code = (normPaz?.codice || '').trim().toUpperCase();
+    if (!code || stravaLoading) return;
+    setStravaErr('');
+    setStravaLoading(true);
+    try {
+      const redirectUri = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : 'https://b-sportlab-app2.vercel.app/';
+      const res = await getStravaAuthUrl(code, redirectUri);
+      if (res?.url) {
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          window.location.href = res.url;
+        } else {
+          await Linking.openURL(res.url);
+        }
+      }
+    } catch (e) {
+      setStravaErr(e?.message || 'Errore Strava');
+    } finally {
+      setStravaLoading(false);
+    }
+  };
+
+  const handleSyncStravaToday = async () => {
+    const code = (normPaz?.codice || '').trim().toUpperCase();
+    if (!code || stravaLoading) return;
+    setStravaErr('');
+    setStravaLoading(true);
+    try {
+      const res = await syncPatientStravaToday(code);
+      setStravaStatus(res || null);
+      if (res?.todayWorkout && res.todayWorkout.dateIso === todayIsoKey && normPaz?.metodo === 'FITNESS') {
+        applyStravaWorkoutToFitness(res.todayWorkout);
+      }
+      return res;
+    } catch (e) {
+      setStravaErr(e?.message || 'Errore sincronizzazione Strava');
+      return null;
+    } finally {
+      setStravaLoading(false);
+    }
+  };
+
+  const handleDisconnectStrava = async () => {
+    const code = (normPaz?.codice || '').trim().toUpperCase();
+    if (!code || stravaLoading) return;
+    setStravaLoading(true);
+    setStravaErr('');
+    try {
+      await disconnectPatientStrava(code);
+      setStravaStatus({ connected: false, todayWorkout: null });
+    } catch (e) {
+      setStravaErr(e?.message || 'Errore disconnessione Strava');
+    } finally {
+      setStravaLoading(false);
+    }
   };
 
   const openFitnessBuilder = () => {
@@ -2536,6 +2690,12 @@ const allTargetDays = useMemo(() => {
             pesoMsg={pesoMsg}
             onOpenTour={() => setShowTour(true)}
             onManualSync={() => checkSilentUpdate(true)}
+            stravaStatus={stravaStatus}
+            stravaLoading={stravaLoading}
+            stravaErr={stravaErr}
+            onConnectStrava={handleConnectStrava}
+            onSyncStrava={handleSyncStravaToday}
+            onDisconnectStrava={handleDisconnectStrava}
           />
         ) : null}
       </ScrollView>
@@ -2599,6 +2759,50 @@ const allTargetDays = useMemo(() => {
                 </View>
 
                 <ScrollView style={{ maxHeight: 510, marginTop: 8 }} showsVerticalScrollIndicator={false}>
+                  {/* Sincronia Strava se abilitata dal Dottore */}
+                  {normPaz?.allow_strava_amatore ? (
+                    <View style={{ backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+                      <View style={s.rowBet}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#9A3412', flex: 1 }}>
+                          🟠 Strava {stravaStatus?.connected ? `(${stravaStatus.athleteName || 'OK'})` : ''}
+                        </Text>
+                        <TouchableOpacity
+                          disabled={stravaLoading}
+                          onPress={async () => {
+                            if (!stravaStatus?.connected) {
+                              handleConnectStrava();
+                              return;
+                            }
+                            const res = await handleSyncStravaToday();
+                            const w = res?.todayWorkout;
+                            if (w) {
+                              setFitDraft({
+                                activity: w.activity || 'cycling',
+                                durationMin: String(w.durationMin || 60),
+                                intensity: w.intensity || 'leggera',
+                                slot: w.slot || 'lunch',
+                                summary: w.activityName || '',
+                                transcript: '',
+                              });
+                            }
+                          }}
+                          style={{ backgroundColor: '#EA580C', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#FFFFFF' }}>
+                            {stravaLoading
+                              ? '⏳...'
+                              : stravaStatus?.connected
+                              ? (lang === 'de' ? '🔄 Von Strava laden' : lang === 'fr' ? '🔄 Charger de Strava' : lang === 'en' ? '🔄 Sync from Strava' : '🔄 Carica da Strava')
+                              : (lang === 'de' ? 'Mit Strava verbinden' : lang === 'fr' ? 'Connecter Strava' : lang === 'en' ? 'Connect Strava' : 'Collega Strava')}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      {stravaErr ? (
+                        <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#DC2626', marginTop: 4 }}>⚠️ {stravaErr}</Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+
                   {/* Dettatura AI (se allow_ai_diario attivo) */}
                   {normPaz?.allow_ai_diario ? (
                     <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 10, padding: 10, marginBottom: 12 }}>
@@ -2803,7 +3007,11 @@ const allTargetDays = useMemo(() => {
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                   {selfFitnessWorkout?.active ? (
                     <TouchableOpacity
-                      onPress={() => { setSelfFitnessWorkout(null); closeFitnessBuilder(); }}
+                      onPress={() => {
+                        stravaAutoAppliedRef.current = `${(normPaz?.codice || '').trim().toUpperCase()}_${todayIsoKey}`;
+                        setSelfFitnessWorkout(null);
+                        closeFitnessBuilder();
+                      }}
                       style={{ flex: 1, paddingVertical: 11, borderRadius: 8, backgroundColor: '#E2E8F0', alignItems: 'center' }}
                     >
                       <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
