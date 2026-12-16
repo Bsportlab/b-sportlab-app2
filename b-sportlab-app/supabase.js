@@ -488,7 +488,22 @@ export async function rinominaCodicePaziente(vecchioCodice, nuovoCodice) {
   throw new Error(rpcErr || 'Impossibile rinominare il codice paziente.');
 }
 
-export async function analizzaPastoAI({ codice, mode, imageBase64, audioBase64, mimeType, text, note, lang = 'it' }) {
+export async function analizzaPastoAI({
+  codice,
+  mode,
+  imageBase64,
+  imageBase64B,
+  audioBase64,
+  mimeType,
+  mimeTypeB,
+  text,
+  note,
+  meal,
+  targets,
+  remaining,
+  intolerances,
+  lang = 'it',
+}) {
   const cleanCode = String(codice || '').trim().toUpperCase();
   if (!cleanCode) throw new Error('Codice paziente mancante.');
 
@@ -502,10 +517,16 @@ export async function analizzaPastoAI({ codice, mode, imageBase64, audioBase64, 
       codice: cleanCode,
       mode,
       imageBase64: imageBase64 || undefined,
+      imageBase64B: imageBase64B || undefined,
       audioBase64: audioBase64 || undefined,
       mimeType: mimeType || undefined,
+      mimeTypeB: mimeTypeB || undefined,
       text: text || undefined,
       note: note || undefined,
+      meal: meal || undefined,
+      targets: targets || undefined,
+      remaining: remaining || undefined,
+      intolerances: intolerances || undefined,
       lang,
     }),
   });
