@@ -2,13 +2,40 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Text, View, TextInput, TouchableOpacity, ScrollView, SafeAreaView, ActivityIndicator, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './stile';
-import { getAllPazienti, savePaziente, deletePaziente, rinominaCodicePaziente } from './supabase';
+import {
+  getAllPazienti,
+  savePaziente,
+  deletePaziente,
+  rinominaCodicePaziente,
+  getIntervalsReports,
+  syncIntervalsReports,
+  updateIntervalsReportStatus,
+  getPushPublicKey,
+  savePushSubscription,
+  sendTestPushNotification,
+} from './supabase';
 import AdminForm from './admin_form';
 import { confirmAction } from './confirm';
 import { normalizePaziente, parseDMY, generaNuovoCodicePiano } from './motore';
 
 const LIME_DARK = '#4D7C0F';
 const DRAFT_KEY = '@bsportlab_admin_draft_v1';
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+const isoToDMYShort = (iso) => {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
+};
 
 const getAthleteEndInfo = (p) => {
   if (p.metodo !== 'ATLETA') return null;
@@ -40,7 +67,126 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState(null);
   const [collapsedPatients, setCollapsedPatients] = useState({});
+  const [intervalsReports, setIntervalsReports] = useState([]);
+  const [syncingIntervals, setSyncingIntervals] = useState(false);
+  const [pushModalOpen, setPushModalOpen] = useState(false);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushMsg, setPushMsg] = useState('');
   const baselineSnapshotRef = useRef('');
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    navigator.serviceWorker.register('/sw.js').then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => {
+        if (sub) setPushSubscribed(true);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleEnableWebPush = async () => {
+    setPushMsg('');
+    if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      const isIos = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+      setPushMsg(
+        isIos
+          ? 'Su iPhone apri B-sportlab da Safari → Condividi → "Aggiungi alla schermata Home", poi apri dall’icona per attivare le notifiche.'
+          : 'Notifiche Web Push non supportate da questo browser.',
+      );
+      return;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setPushMsg('Permesso notifiche negato dal browser.');
+        return;
+      }
+      const reg = await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      const publicKey = await getPushPublicKey();
+      if (!publicKey) {
+        setPushMsg('VAPID_PUBLIC_KEY non configurata su Supabase.');
+        return;
+      }
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
+        });
+      }
+      await savePushSubscription(sub.toJSON(), navigator.userAgent || '');
+      setPushSubscribed(true);
+      setPushMsg('✅ Notifiche Push attive su questo dispositivo!');
+    } catch (e) {
+      setPushMsg(`❌ Errore Push: ${e?.message || 'Impossibile attivare'}`);
+    }
+  };
+
+  const handleTestWebPush = async () => {
+    setPushMsg('');
+    try {
+      const res = await sendTestPushNotification();
+      setPushMsg(res?.sent > 0 ? `✅ Notifica di prova inviata (${res.sent})!` : 'Nessun dispositivo registrato: attiva prima le notifiche.');
+    } catch (e) {
+      setPushMsg(`❌ Errore test: ${e?.message || 'Invio fallito'}`);
+    }
+  };
+
+  const loadIntervalsAlerts = async () => {
+    try {
+      const rows = await getIntervalsReports({ onlyPending: false, limit: 30 });
+      setIntervalsReports(rows || []);
+    } catch (_) {
+      // Tabelle opzionali finché la migrazione SQL non viene eseguita
+    }
+  };
+
+  const handleSyncIntervalsAll = async () => {
+    setSyncingIntervals(true);
+    setMsg('');
+    try {
+      const res = await syncIntervalsReports({ daysBack: 7, sendPush: true });
+      await loadIntervalsAlerts();
+      setMsg(`🔄 Intervals.icu sincronizzato (${res?.checkedAthletes || 0} atleti, ${res?.syncedCount || 0} attività controllate).`);
+    } catch (e) {
+      setMsg(`❌ Errore Intervals.icu: ${e?.message || 'Sync non riuscito'}`);
+    }
+    setSyncingIntervals(false);
+  };
+
+  const handleApplyReportKj = async (rep) => {
+    const p = list.find((x) => x.codice === rep.codice);
+    if (!p) return;
+    const targetDMY = isoToDMYShort(rep.activity_date);
+    const giorni = Array.isArray(p.piano_dati?.giorni_atleta) ? p.piano_dati.giorni_atleta : [];
+    const idx = giorni.findIndex((g) => String(g.data || '').trim() === targetDMY);
+    if (idx === -1) {
+      setMsg(`⚠️ Giorno ${targetDMY} non presente nel microciclo di ${p.codice}: apri la scheda per modificarlo.`);
+      return;
+    }
+    const updatedGiorni = giorni.map((g, i) => (i === idx ? { ...g, kj: String(rep.actual_kj) } : g));
+    const updatedPatient = {
+      ...p,
+      piano_dati: { ...(p.piano_dati || {}), giorni_atleta: updatedGiorni },
+    };
+    setLoading(true);
+    try {
+      await savePaziente(updatedPatient);
+      await updateIntervalsReportStatus(rep.id, { applied_to_plan: true, dismissed: true });
+      await loadList();
+      setMsg(`✅ Aggiornati i kJ del ${targetDMY} (${rep.codice}) a ${rep.actual_kj} kJ.`);
+    } catch (e) {
+      setMsg(`❌ Errore aggiornamento: ${e?.message || 'Riprova'}`);
+    }
+    setLoading(false);
+  };
+
+  const handleDismissReport = async (repId) => {
+    try {
+      await updateIntervalsReportStatus(repId, { dismissed: true });
+      setIntervalsReports((prev) => prev.map((r) => (r.id === repId ? { ...r, dismissed: true } : r)));
+    } catch (_) {}
+  };
 
   useEffect(() => {
     AsyncStorage.getItem(DRAFT_KEY).then((raw) => {
@@ -75,6 +221,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     try {
       const raw = (await getAllPazienti()) || [];
       setList(raw.map(normalizePaziente));
+      loadIntervalsAlerts();
     } catch (e) {
       setMsg('Errore Supabase.');
     }
@@ -272,22 +419,74 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
           <Text style={s.brand}>B-sportlab • Dottore</Text>
           <Text style={s.doc}>Federico Baldassarre</Text>
         </View>
-        <TouchableOpacity
-          onPress={() => {
-            confirmAction({
-              title: 'Conferma uscita',
-              message: 'Vuoi uscire dal pannello Dottore?',
-              confirmText: 'Esci',
-              cancelText: 'Annulla',
-              onConfirm: onLogout,
-            });
-          }}
-        >
-          <Text style={s.saveBadge}>🔒 Esci</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <TouchableOpacity
+            onPress={() => setPushModalOpen((v) => !v)}
+            style={{
+              backgroundColor: pushSubscribed ? '#DCFCE7' : '#1E293B',
+              borderWidth: 1,
+              borderColor: pushSubscribed ? '#16A34A' : '#475569',
+              paddingHorizontal: 8,
+              paddingVertical: 5,
+              borderRadius: 8,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '800', color: pushSubscribed ? '#166534' : '#E2E8F0' }}>
+              {pushSubscribed ? '🔔 Push ✓' : '🔔 Push'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => {
+              confirmAction({
+                title: 'Conferma uscita',
+                message: 'Vuoi uscire dal pannello Dottore?',
+                confirmText: 'Esci',
+                cancelText: 'Annulla',
+                onConfirm: onLogout,
+              });
+            }}
+          >
+            <Text style={s.saveBadge}>🔒 Esci</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 120 }]}>
+        {pushModalOpen ? (
+          <View style={[s.card, { borderColor: '#0284C7', borderWidth: 1.5, backgroundColor: '#F0F9FF', marginBottom: 12 }]}>
+            <View style={s.rowBet}>
+              <Text style={[s.bold, { fontSize: 13.5, color: '#0369A1' }]}>🔔 Notifiche Push su questo dispositivo</Text>
+              <TouchableOpacity onPress={() => setPushModalOpen(false)}>
+                <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#64748B', paddingHorizontal: 4 }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 4, lineHeight: 16 }}>
+              Ricevi un avviso immediato quando un atleta collegato a Intervals.icu supera il ±10% dei kJ previsti.{'\n'}
+              Su iPhone: salva prima l’app con Safari → Condividi → «Aggiungi alla schermata Home» e aprila da lì.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <TouchableOpacity
+                onPress={handleEnableWebPush}
+                style={{ flex: 1, backgroundColor: '#0284C7', paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 12 }}>
+                  {pushSubscribed ? '🔄 Riattiva Push' : '🔔 Attiva Notifiche Push'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleTestWebPush}
+                style={{ flex: 1, backgroundColor: '#0F172A', paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+              >
+                <Text style={{ color: '#A3E635', fontWeight: 'bold', fontSize: 12 }}>🧪 Invia Prova</Text>
+              </TouchableOpacity>
+            </View>
+            {pushMsg ? (
+              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: pushMsg.startsWith('❌') ? '#DC2626' : '#0369A1', marginTop: 8 }}>
+                {pushMsg}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         {!cur ? (
           <View>
             {draft && (
@@ -349,6 +548,89 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                 onChangeText={setSearch}
               />
             </View>
+
+            {/* Riquadro Alert Intervals.icu (Scarto > 10% Previsto vs Svolto) */}
+            {(() => {
+              const pendingAlerts = (intervalsReports || []).filter((r) => !r.dismissed && r.exceeds_threshold);
+              return (
+                <View style={{ backgroundColor: pendingAlerts.length > 0 ? '#FEF2F2' : '#F8FAFC', borderWidth: 1.5, borderColor: pendingAlerts.length > 0 ? '#EF4444' : '#CBD5E1', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+                  <View style={s.rowBet}>
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={{ fontWeight: 'bold', color: pendingAlerts.length > 0 ? '#991B1B' : '#334155', fontSize: 13 }}>
+                        📊 Intervals.icu • Alert scarto &gt; 10% ({pendingAlerts.length})
+                      </Text>
+                      {pendingAlerts.length === 0 ? (
+                        <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                          Nessun nuovo scarto oltre il ±10% da controllare.
+                        </Text>
+                      ) : null}
+                    </View>
+                    <TouchableOpacity
+                      disabled={syncingIntervals}
+                      onPress={handleSyncIntervalsAll}
+                      style={{ backgroundColor: '#0F172A', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 }}
+                    >
+                      <Text style={{ color: '#A3E635', fontSize: 11, fontWeight: 'bold' }}>
+                        {syncingIntervals ? '⏳ Sync...' : '🔄 Aggiorna Report'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {pendingAlerts.length > 0 ? (
+                    <View style={{ gap: 8, marginTop: 8 }}>
+                      {pendingAlerts.slice(0, 8).map((rep) => {
+                        const sign = Number(rep.delta_pct) > 0 ? '+' : '';
+                        const targetPatient = list.find((x) => x.codice === rep.codice);
+                        return (
+                          <View
+                            key={`rep_${rep.id}`}
+                            style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 8, padding: 9 }}
+                          >
+                            <View style={s.rowBet}>
+                              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A', flex: 1 }}>
+                                {rep.patient_name || rep.codice} • {isoToDMYShort(rep.activity_date)}
+                              </Text>
+                              <View style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10 }}>
+                                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B91C1C' }}>
+                                  {sign}{rep.delta_pct}% ({sign}{rep.delta_kj} kJ)
+                                </Text>
+                              </View>
+                            </View>
+                            <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
+                              {rep.activity_name} • Previsti: <Text style={{ fontWeight: 'bold' }}>{rep.planned_kj} kJ</Text> → Svolti: <Text style={{ fontWeight: 'bold', color: '#B91C1C' }}>{rep.actual_kj} kJ</Text>
+                            </Text>
+                            <View style={{ flexDirection: 'row', gap: 6, marginTop: 7, flexWrap: 'wrap' }}>
+                              <TouchableOpacity
+                                onPress={() => handleApplyReportKj(rep)}
+                                style={{ backgroundColor: '#16A34A', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6 }}
+                              >
+                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: 'bold' }}>
+                                  ↺ Aggiorna giorno a {rep.actual_kj} kJ
+                                </Text>
+                              </TouchableOpacity>
+                              {targetPatient ? (
+                                <TouchableOpacity
+                                  onPress={() => openEdit(targetPatient)}
+                                  style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6 }}
+                                >
+                                  <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: 'bold' }}>📂 Apri Scheda</Text>
+                                </TouchableOpacity>
+                              ) : null}
+                              <TouchableOpacity
+                                onPress={() => handleDismissReport(rep.id)}
+                                style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6 }}
+                              >
+                                <Text style={{ color: '#475569', fontSize: 11, fontWeight: 'bold' }}>✓ Letto</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })()}
 
             {/* Riquadro Riepilogo Piani in Scadenza (Domani / Oggi / Scaduti) */}
             {(() => {
