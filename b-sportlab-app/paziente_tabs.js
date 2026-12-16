@@ -19,12 +19,82 @@ const BSPORTLAB_LOGO_JPG_B64 =
 const LIME_DARK = '#4D7C0F';
 const LIME_TEXT = '#3F6212';
 
+// Helper condiviso per compressione immagini (Foto piatto, Etichetta, Frigo, Confronto Prodotti, Menu)
+export function compressImageFileToJpeg(file, lang = 'it', maxSide = 1200, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(
+      lang === 'de' ? 'Bild konnte nicht gelesen werden.'
+      : lang === 'fr' ? 'Impossible de lire l’image.'
+      : lang === 'en' ? 'Could not read image.'
+      : 'Impossibile leggere l’immagine.'
+    ));
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round((img.width || 1) * scale));
+        const h = Math.max(1, Math.round((img.height || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const commaIdx = dataUrl.indexOf(',');
+        const b64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+        resolve({ base64: b64, mimeType: 'image/jpeg', previewUrl: dataUrl });
+      };
+      img.onerror = () => reject(new Error(
+        lang === 'de' ? 'Ungültiges Bildformat.'
+        : lang === 'fr' ? 'Format d’image non valide.'
+        : lang === 'en' ? 'Invalid image format.'
+        : 'Formato immagine non valido.'
+      ));
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function pickAndCompressPhotoWeb(lang = 'it', maxSide = 1200, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      reject(new Error(
+        lang === 'de' ? 'Foto-Upload ist derzeit in der Web-App verfügbar.'
+        : lang === 'fr' ? 'L’import photo est disponible dans l’app web.'
+        : lang === 'en' ? 'Photo upload is available in the web app.'
+        : 'Il caricamento foto è disponibile nella web app.'
+      ));
+      return;
+    }
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.onchange = async (e) => {
+      const file = e.target?.files?.[0];
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      try {
+        const compressed = await compressImageFileToJpeg(file, lang, maxSide, quality);
+        resolve(compressed);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    inp.click();
+  });
+}
+
 export function RecipeCard({
   it,
   isBest,
   isPeriWorkout,
   isAdded,
   isFav,
+  isConsumed = false,
   shopDay,
   flt,
   showMacro,
@@ -32,6 +102,7 @@ export function RecipeCard({
   canAdd = true,
   onAdd,
   onToggleFav,
+  onToggleConsumed = null,
 }) {
   const t = UI[lang] || UI.it;
   const seaKey = it.sea.includes('summer') ? 'summer' : it.sea.includes('winter') ? 'winter' : 'all';
@@ -76,6 +147,27 @@ export function RecipeCard({
           <TouchableOpacity style={[s.sBtn, isAdded && s.sBtnOk]} onPress={onAdd}>
             <Text style={s.sBtnTxt}>
               {isAdded ? `${t.addedMenuBtn} (${dayLabel})` : `${t.addMenuBtn} (${dayLabel})`}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+        {onToggleConsumed ? (
+          <TouchableOpacity
+            style={{
+              marginTop: 6,
+              paddingVertical: 7,
+              paddingHorizontal: 10,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: isConsumed ? '#16A34A' : '#86EFAC',
+              backgroundColor: isConsumed ? '#DCFCE7' : '#F0FDF4',
+              alignItems: 'center',
+            }}
+            onPress={() => onToggleConsumed({ ...it, title: trRec.title, ingredientsLabel: dosi.join(', ') })}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: isConsumed ? '#166534' : '#15803D' }}>
+              {isConsumed
+                ? (lang === 'de' ? '☑️ Heute gegessen (in Tagebuch & Teller)' : lang === 'fr' ? '☑️ Mangée aujourd’hui (Journal & Assiette)' : lang === 'en' ? '☑️ Eaten today (in Diary & Plate)' : '☑️ Ho mangiato questa ricetta (sincronizzata)')
+                : (lang === 'de' ? '🍽️ Als gegessen markieren' : lang === 'fr' ? '🍽️ J’ai mangé cette recette' : lang === 'en' ? '🍽️ I ate this recipe' : '🍽️ Ho mangiato questa ricetta')}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -294,6 +386,9 @@ export function ShopTab({
   onSelectMealToPick,
   onFillDay,
   targetDays = [],
+  allowAiDiario = false,
+  patientCode = '',
+  bad = [],
 }) {
   const activeDaysList = targetDays.length > 0
     ? targetDays
@@ -375,9 +470,94 @@ export function ShopTab({
     });
   };
 
+  // ─── AI ANALISI & CONFRONTO PRODOTTI (LISTA SPESA) ─────────────────────────
+  const [showCompareModal, setShowCompareModal] = useState(false);
+  const [cmpPhotoA, setCmpPhotoA] = useState(null);
+  const [cmpPhotoB, setCmpPhotoB] = useState(null);
+  const [cmpNote, setCmpNote] = useState('');
+  const [cmpLoading, setCmpLoading] = useState(false);
+  const [cmpError, setCmpError] = useState('');
+  const [cmpResult, setCmpResult] = useState(null);
+
+  const openCompareModal = () => {
+    setShowCompareModal(true);
+    setCmpError('');
+    setCmpResult(null);
+  };
+  const handlePickCmpPhoto = async (slot) => {
+    setCmpError('');
+    try {
+      const pic = await pickAndCompressPhotoWeb(lang);
+      if (!pic) return;
+      if (slot === 'A') setCmpPhotoA(pic);
+      else setCmpPhotoB(pic);
+    } catch (e) {
+      setCmpError(e?.message || 'Errore foto');
+    }
+  };
+  const handleRunCompare = async () => {
+    if (!cmpPhotoA?.base64 || cmpLoading) return;
+    setCmpLoading(true);
+    setCmpError('');
+    try {
+      const res = await analizzaPastoAI({
+        codice: String(patientCode || '').trim() || undefined,
+        mode: 'compare_products',
+        imageBase64: cmpPhotoA.base64,
+        mimeType: cmpPhotoA.mimeType,
+        imageBase64B: cmpPhotoB?.base64 || undefined,
+        mimeTypeB: cmpPhotoB?.mimeType || undefined,
+        text: cmpNote.trim() || undefined,
+        lang,
+        intolerances: { flt, bad },
+      });
+      if (!res?.comparison) {
+        throw new Error(
+          lang === 'de' ? 'Keine Produktanalyse erhalten.'
+          : lang === 'fr' ? 'Aucune analyse reçue.'
+          : lang === 'en' ? 'No product analysis returned.'
+          : 'Nessun risultato ricevuto dal confronto AI.'
+        );
+      }
+      setCmpResult({ ...res.comparison, remainingToday: res.remainingToday });
+    } catch (e) {
+      setCmpError(e?.message || 'Errore AI');
+    } finally {
+      setCmpLoading(false);
+    }
+  };
+
   return (
     <View>
       <Text style={s.sec}>{t.shopTitle}</Text>
+      {allowAiDiario ? (
+        <View style={[s.card, { backgroundColor: '#EEF2FF', borderColor: '#818CF8', marginBottom: 12, paddingVertical: 10 }]}>
+          <View style={s.rowBet}>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#1E1B4B' }}>
+                🔍 {lang === 'de' ? 'Supermarkt-Check & Produktvergleich (KI)' : lang === 'fr' ? 'Scanner & Comparer des Produits (IA)' : lang === 'en' ? 'Scan & Compare Products (AI)' : 'Analizza o Confronta Prodotti al Supermercato (AI)'}
+              </Text>
+              <Text style={{ fontSize: 11, color: '#3730A3', marginTop: 2 }}>
+                {lang === 'de'
+                  ? 'Prüft Zutatenliste, Zusatzstoffe/E-Nummern, Verarbeitungsgrad & Unverträglichkeiten.'
+                  : lang === 'fr'
+                  ? 'Analyse ingrédients, additifs/chimie, niveau de transformation et tolérances.'
+                  : lang === 'en'
+                  ? 'Checks ingredients, additives/chemicals, processing level & your intolerances.'
+                  : 'Controlla lista ingredienti, additivi/chimica, raffinazione, valori e tue intolleranze (1 o 2 foto).'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={openCompareModal}
+              style={{ backgroundColor: '#4338CA', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: 'bold' }}>
+                {lang === 'de' ? 'Öffnen' : lang === 'fr' ? 'Comparer' : lang === 'en' ? 'Compare' : 'Confronta'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 10 }}>
         {activeDaysList.map((d) => {
           const dKey = d.dayKey || d.id;
@@ -596,6 +776,153 @@ export function ShopTab({
           </View>
         )}
       </View>
+
+      {allowAiDiario && showCompareModal ? (
+        <Modal
+          visible={true}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowCompareModal(false)}
+        >
+          <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.72)', justifyContent: 'center', alignItems: 'center', padding: 14 }}>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, width: '100%', maxWidth: 460, maxHeight: '92%' }}>
+              <View style={s.rowBet}>
+                <Text style={[s.bold, { fontSize: 15, color: '#0F172A', flex: 1 }]}>
+                  🔍 {lang === 'de' ? 'Produkt-Check / Vergleich (KI)' : lang === 'fr' ? 'Analyse / Comparaison Produits (IA)' : lang === 'en' ? 'Product Check / Comparison (AI)' : 'Analizza o Confronta Prodotti (AI)'}
+                </Text>
+                <TouchableOpacity onPress={() => setShowCompareModal(false)}>
+                  <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#64748B', padding: 4 }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={{ maxHeight: 490, marginTop: 10 }} showsVerticalScrollIndicator={false}>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                  <TouchableOpacity
+                    onPress={() => handlePickCmpPhoto('A')}
+                    style={{ flex: 1, backgroundColor: '#F8FAFC', borderWidth: 1.5, borderStyle: 'dashed', borderColor: cmpPhotoA ? '#4338CA' : '#94A3B8', borderRadius: 10, padding: 10, alignItems: 'center' }}
+                  >
+                    {cmpPhotoA?.previewUrl ? (
+                      <Image source={{ uri: cmpPhotoA.previewUrl }} style={{ width: '100%', height: 110, borderRadius: 6, marginBottom: 4 }} resizeMode="contain" />
+                    ) : null}
+                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E1B4B', textAlign: 'center' }}>
+                      📷 {lang === 'de' ? 'Produkt A (Pflicht)' : lang === 'fr' ? 'Produit A (requis)' : lang === 'en' ? 'Product A (req.)' : 'Prodotto A (obbl.)'}
+                    </Text>
+                    <Text style={{ fontSize: 10, color: '#64748B', textAlign: 'center', marginTop: 2 }}>
+                      {cmpPhotoA ? (lang === 'de' ? 'Ändern' : lang === 'fr' ? 'Changer' : lang === 'en' ? 'Change' : 'Cambia foto') : (lang === 'de' ? 'Zutaten fotografieren' : lang === 'fr' ? 'Photo ingrédients' : lang === 'en' ? 'Photo ingredients' : 'Foto ingredienti/etichetta')}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => handlePickCmpPhoto('B')}
+                    style={{ flex: 1, backgroundColor: '#F8FAFC', borderWidth: 1.5, borderStyle: 'dashed', borderColor: cmpPhotoB ? '#4338CA' : '#CBD5E1', borderRadius: 10, padding: 10, alignItems: 'center' }}
+                  >
+                    {cmpPhotoB?.previewUrl ? (
+                      <Image source={{ uri: cmpPhotoB.previewUrl }} style={{ width: '100%', height: 110, borderRadius: 6, marginBottom: 4 }} resizeMode="contain" />
+                    ) : null}
+                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#334155', textAlign: 'center' }}>
+                      📷 {lang === 'de' ? 'Produkt B (opt.)' : lang === 'fr' ? 'Produit B (opt.)' : lang === 'en' ? 'Product B (opt.)' : 'Prodotto B (opz.)'}
+                    </Text>
+                    <Text style={{ fontSize: 10, color: '#64748B', textAlign: 'center', marginTop: 2 }}>
+                      {cmpPhotoB ? (lang === 'de' ? 'Ändern' : lang === 'fr' ? 'Changer' : lang === 'en' ? 'Change' : 'Cambia foto') : (lang === 'de' ? 'Für Vergleich' : lang === 'fr' ? 'Pour comparer' : lang === 'en' ? 'To compare' : 'Opzionale per confronto')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {cmpPhotoB ? (
+                  <TouchableOpacity onPress={() => setCmpPhotoB(null)} style={{ alignSelf: 'flex-end', marginBottom: 8 }}>
+                    <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: '600' }}>
+                      ✕ {lang === 'de' ? 'Produkt B entfernen' : lang === 'fr' ? 'Retirer produit B' : lang === 'en' ? 'Remove Product B' : 'Rimuovi Prodotto B (analizza solo A)'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+
+                <TextInput
+                  style={[s.inp, { marginBottom: 10, outlineStyle: 'none' }]}
+                  placeholder={lang === 'de' ? 'Frage (optional): z.B. Welcher hat weniger Zusatzstoffe?' : lang === 'fr' ? 'Question (optionnelle) : ex. Lequel est moins transformé ?' : lang === 'en' ? 'Optional question: e.g. Which has fewer additives?' : 'Domanda opzionale (es. Qual è meno raffinato / adatto ogni giorno?)'}
+                  value={cmpNote}
+                  onChangeText={setCmpNote}
+                />
+
+                <TouchableOpacity
+                  disabled={!cmpPhotoA || cmpLoading}
+                  onPress={handleRunCompare}
+                  style={[s.btn, { backgroundColor: !cmpPhotoA || cmpLoading ? '#94A3B8' : '#4338CA', marginTop: 0, marginBottom: 10 }]}
+                >
+                  <Text style={[s.btnTxt, { color: '#FFFFFF' }]}>
+                    {cmpLoading
+                      ? (lang === 'de' ? '⏳ KI prüft...' : lang === 'fr' ? '⏳ Analyse IA...' : lang === 'en' ? '⏳ Analyzing...' : '⏳ Analisi AI in corso...')
+                      : cmpPhotoB
+                      ? (lang === 'de' ? '⚖️ A vs B vergleichen' : lang === 'fr' ? '⚖️ Comparer A vs B' : lang === 'en' ? '⚖️ Compare A vs B' : '⚖️ Confronta A vs B')
+                      : (lang === 'de' ? '🔍 Produkt A prüfen' : lang === 'fr' ? '🔍 Analyser Produit A' : lang === 'en' ? '🔍 Analyze Product A' : '🔍 Analizza Prodotto A')}
+                  </Text>
+                </TouchableOpacity>
+
+                {cmpError ? (
+                  <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 8, padding: 8, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#B91C1C' }}>⚠️ {cmpError}</Text>
+                  </View>
+                ) : null}
+
+                {cmpResult ? (
+                  <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 12 }}>
+                    <View style={{ backgroundColor: '#0F172A', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#A3E635', marginBottom: 3 }}>
+                        🏆 {cmpResult.winner || (lang === 'de' ? 'Ergebnis' : lang === 'fr' ? 'Verdict' : lang === 'en' ? 'Verdict' : 'Verdetto')}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#FFFFFF', lineHeight: 17 }}>{cmpResult.verdict}</Text>
+                    </View>
+
+                    {(cmpResult.products || []).map((prod, pIdx) => {
+                      const qColor = prod.qualityLevel === 'good' ? '#16A34A' : prod.qualityLevel === 'avoid' ? '#DC2626' : '#D97706';
+                      const qBg = prod.qualityLevel === 'good' ? '#DCFCE7' : prod.qualityLevel === 'avoid' ? '#FEF2F2' : '#FFFBEB';
+                      return (
+                        <View key={`${prod.label}_${pIdx}`} style={{ backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: qColor, borderRadius: 8, padding: 10, marginBottom: 8 }}>
+                          <View style={s.rowBet}>
+                            <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A', flex: 1 }}>
+                              [{prod.label || (pIdx === 0 ? 'A' : 'B')}] {prod.name || 'Prodotto'}
+                            </Text>
+                            <View style={{ backgroundColor: qBg, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 }}>
+                              <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: qColor }}>
+                                {prod.qualityLevel === 'good' ? '✓ OK' : prod.qualityLevel === 'avoid' ? '⚠️ Limit' : '● Medio'}
+                              </Text>
+                            </View>
+                          </View>
+                          {prod.intoleranceAlert ? (
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626', marginTop: 4 }}>
+                              🚫 {prod.intoleranceAlert}
+                            </Text>
+                          ) : null}
+                          {(prod.pros || []).length > 0 ? (
+                            <Text style={{ fontSize: 11, color: '#166534', marginTop: 4, lineHeight: 16 }}>
+                              ✓ {prod.pros.join(' • ')}
+                            </Text>
+                          ) : null}
+                          {(prod.warnings || []).length > 0 ? (
+                            <Text style={{ fontSize: 11, color: '#B45309', marginTop: 3, lineHeight: 16 }}>
+                              ⚠️ {prod.warnings.join(' • ')}
+                            </Text>
+                          ) : null}
+                          {(prod.additives || []).length > 0 ? (
+                            <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 3, lineHeight: 15 }}>
+                              🧪 {lang === 'de' ? 'Zusatzstoffe:' : lang === 'fr' ? 'Additifs :' : lang === 'en' ? 'Additives:' : 'Additivi/Ingredienti critici:'} {prod.additives.join(', ')}
+                            </Text>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+
+                    {typeof cmpResult.remainingToday === 'number' ? (
+                      <Text style={{ fontSize: 10, color: '#64748B', textAlign: 'center', marginTop: 2 }}>
+                        {lang === 'de' ? `Verbleibende KI-Analysen heute: ${cmpResult.remainingToday}` : lang === 'fr' ? `Analyses IA restantes aujourd’hui : ${cmpResult.remainingToday}` : lang === 'en' ? `AI checks left today: ${cmpResult.remainingToday}` : `Analisi AI rimaste oggi: ${cmpResult.remainingToday}`}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -3270,6 +3597,8 @@ export function ComponiPiattoView({
   onToggleConsumed,
   diaryEntries = {},
   onRemoveDiaryEntry = null,
+  consumedRecipes = {},
+  onRemoveConsumedRecipe = null,
   lang = 'it',
 }) {
   const t = UI[lang] || UI.it;
@@ -3377,13 +3706,18 @@ export function ComponiPiattoView({
     .filter((k) => k.startsWith(prefix) && consumedItems[k])
     .map((k) => k.slice(prefix.length));
   const mealDiaryEntries = diaryEntries[m] || [];
+  const mealConsumedRecipe = consumedRecipes?.[m] || null;
   const diaryExtra = mealDiaryEntries.reduce(
     (acc, e) => ({
       c: acc.c + (Number(e.c) || 0),
       p: acc.p + (Number(e.p) || 0),
       f: acc.f + (Number(e.f) || 0),
     }),
-    { c: 0, p: 0, f: 0 }
+    {
+      c: Number(mealConsumedRecipe?.totC ?? mealConsumedRecipe?.c ?? 0) || 0,
+      p: Number(mealConsumedRecipe?.totP ?? mealConsumedRecipe?.p ?? 0) || 0,
+      f: Number(mealConsumedRecipe?.totF ?? mealConsumedRecipe?.f ?? 0) || 0,
+    }
   );
   const solved = M.solveComponiPiattoMeal
     ? M.solveComponiPiattoMeal(mealData, mealCheckedIds, diaryExtra)
@@ -3447,7 +3781,7 @@ export function ComponiPiattoView({
   }
   if (!fatDone) missingSteps.push(lang === 'de' ? 'Gesunde Fette' : lang === 'fr' ? 'Bons lipides' : lang === 'en' ? 'Healthy fats' : 'Grassi buoni');
 
-  const isMealComplete = missingSteps.length === 0 && (mealCheckedIds.length > 0 || mealDiaryEntries.length > 0 || (solved && solved.checkedCount > 0));
+  const isMealComplete = missingSteps.length === 0 && (mealCheckedIds.length > 0 || mealDiaryEntries.length > 0 || Boolean(mealConsumedRecipe) || (solved && solved.checkedCount > 0));
 
   return (
     <View style={{ marginBottom: 20 }}>
@@ -3509,6 +3843,43 @@ export function ComponiPiattoView({
             </View>
           ) : null}
         </View>
+
+        {/* Ricetta mangiata dal Ricettario per questo pasto */}
+        {mealConsumedRecipe ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingVertical: 6,
+              paddingHorizontal: 8,
+              backgroundColor: '#F0FDF4',
+              borderRadius: 6,
+              marginTop: 6,
+              borderWidth: 1,
+              borderColor: '#86EFAC',
+            }}
+          >
+            <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                🥗 {mealConsumedRecipe.title || (trRecipeText(mealConsumedRecipe, lang)?.title) || 'Ricetta'}
+              </Text>
+              {mealConsumedRecipe.ingredientsLabel ? (
+                <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 1 }}>
+                  {mealConsumedRecipe.ingredientsLabel}
+                </Text>
+              ) : null}
+              <Text style={{ fontSize: 10.5, color: '#166534', marginTop: 1 }}>
+                {Math.round(mealConsumedRecipe.kcal || 0)} kcal | {macroLetters(lang).p} {Math.round(mealConsumedRecipe.totP ?? mealConsumedRecipe.p ?? 0)}g | {macroLetters(lang).c} {Math.round(mealConsumedRecipe.totC ?? mealConsumedRecipe.c ?? 0)}g | {macroLetters(lang).f} {Math.round(mealConsumedRecipe.totF ?? mealConsumedRecipe.f ?? 0)}g
+              </Text>
+            </View>
+            {!isFixedMode && onRemoveConsumedRecipe ? (
+              <TouchableOpacity onPress={() => onRemoveConsumedRecipe(m)}>
+                <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: 'bold', padding: 4 }}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* Voci già registrate nel Diario Libero per questo pasto */}
         {mealDiaryEntries.map((entry) => (
@@ -3879,6 +4250,8 @@ export function DiarioLiberoView({
   onRemoveCustomFood,
   weekPlan = {},
   shopDay = 'Lun',
+  consumedRecipes = {},
+  onRemoveConsumedRecipe = null,
   flt = [],
   bad = [],
   allowAiDiario = false,
@@ -3900,8 +4273,10 @@ export function DiarioLiberoView({
   const [customP, setCustomP] = useState('');
   const [customF, setCustomF] = useState('');
   const [customError, setCustomError] = useState('');
+  const [labelScanLoading, setLabelScanLoading] = useState(false);
+  const [labelScanMsg, setLabelScanMsg] = useState('');
 
-  // Stato AI Foto Piatto & Detta Pasto (solo se abilitato dal medico)
+  // Stato AI Foto Piatto, Detta Pasto & Menu Ristorante (solo se abilitato dal medico)
   const [aiMeal, setAiMeal] = useState(null);
   const [aiMode, setAiMode] = useState('photo');
   const [aiPhotoData, setAiPhotoData] = useState(null);
@@ -3911,6 +4286,7 @@ export function DiarioLiberoView({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiResult, setAiResult] = useState(null);
+  const [restaurantAdvice, setRestaurantAdvice] = useState(null);
   const [aiExtraEvoo, setAiExtraEvoo] = useState(0);
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -3942,6 +4318,7 @@ export function DiarioLiberoView({
     setAiLoading(false);
     setAiError('');
     setAiResult(null);
+    setRestaurantAdvice(null);
     setAiExtraEvoo(0);
   };
 
@@ -3955,59 +4332,112 @@ export function DiarioLiberoView({
     setAiLoading(false);
     setAiError('');
     setAiResult(null);
+    setRestaurantAdvice(null);
     setAiExtraEvoo(0);
   };
 
-  const compressImageToJpeg = (file) => new Promise((resolve, reject) => {
+  const handleScanLabelPhoto = async () => {
+    if (!allowAiDiario || labelScanLoading) return;
+    setCustomError('');
+    setLabelScanMsg('');
+    let pic = null;
     try {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error(lang === 'de' ? 'Bild konnte nicht gelesen werden.' : lang === 'fr' ? 'Impossible de lire l’image.' : lang === 'en' ? 'Unable to read image.' : 'Impossibile leggere immagine.'));
-      reader.onload = () => {
-        const img = new window.Image();
-        img.onerror = () => reject(new Error(lang === 'de' ? 'Ungültiges Bildformat.' : lang === 'fr' ? 'Format d’image invalide.' : lang === 'en' ? 'Invalid image format.' : 'Formato immagine non valido.'));
-        img.onload = () => {
-          const maxDim = 1024;
-          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-          const w = Math.max(1, Math.round((img.width || 1) * scale));
-          const h = Math.max(1, Math.round((img.height || 1) * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
-          const base64 = dataUrl.replace(/^data:[^;]+;base64,/, '');
-          resolve({ base64, mimeType: 'image/jpeg', previewUrl: dataUrl });
-        };
-        img.src = String(reader.result || '');
-      };
-      reader.readAsDataURL(file);
-    } catch (e) {
-      reject(e);
-    }
-  });
-
-  const handlePickPhotoWeb = () => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      setAiError(lang === 'de' ? 'Foto-Upload wird nur in der Web-App unterstützt.' : lang === 'fr' ? 'L’import photo est disponible dans l’app web.' : lang === 'en' ? 'Photo upload is available in the web app.' : 'Caricamento foto disponibile nella web app.');
+      pic = await pickAndCompressPhotoWeb(lang);
+    } catch (err) {
+      setCustomError(err?.message || 'Errore foto');
       return;
     }
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = 'image/*';
-    inp.onchange = async (ev) => {
-      const file = ev?.target?.files?.[0];
-      if (!file) return;
-      setAiError('');
-      setAiResult(null);
-      try {
-        const compressed = await compressImageToJpeg(file);
-        setAiPhotoData(compressed);
-      } catch (err) {
-        setAiError(err?.message || 'Errore compressione immagine');
+    if (!pic) return;
+    if (!patientCode) {
+      setCustomError(lang === 'de' ? 'Patientencode fehlt.' : lang === 'fr' ? 'Code patient manquant.' : lang === 'en' ? 'Missing patient code.' : 'Codice paziente mancante.');
+      return;
+    }
+    setLabelScanLoading(true);
+    try {
+      const res = await analizzaPastoAI({
+        codice: patientCode,
+        mode: 'label_photo',
+        imageBase64: pic.base64,
+        mimeType: pic.mimeType,
+        lang,
+      });
+      const lbl = res?.label;
+      if (!lbl) {
+        throw new Error(
+          lang === 'de' ? 'Nährwerttabelle nicht lesbar.'
+          : lang === 'fr' ? 'Tableau nutritionnel illisible.'
+          : lang === 'en' ? 'Nutrition label not readable.'
+          : 'Tabella nutrizionale non leggibile, prova una foto più ravvicinata.'
+        );
       }
+      if (lbl.nome) setCustomName(String(lbl.nome).trim());
+      setCustomC(String(Math.round((Number(lbl.c) || 0) * 10) / 10));
+      setCustomP(String(Math.round((Number(lbl.p) || 0) * 10) / 10));
+      setCustomF(String(Math.round((Number(lbl.f) || 0) * 10) / 10));
+      const remTxt = typeof res?.remainingToday === 'number' ? ` (${res.remainingToday} AI)` : '';
+      setLabelScanMsg(
+        `${lang === 'de' ? '✓ Etikett pro 100g übernommen!' : lang === 'fr' ? '✓ Valeurs /100g lues !' : lang === 'en' ? '✓ Values /100g loaded!' : '✓ Valori /100g letti!'} ${lbl.note ? `(${lbl.note})` : ''}${remTxt}`
+      );
+    } catch (err) {
+      setCustomError(err?.message || 'Errore lettura etichetta');
+    } finally {
+      setLabelScanLoading(false);
+    }
+  };
+
+  const handlePickPhotoWeb = async () => {
+    setAiError('');
+    setAiResult(null);
+    setRestaurantAdvice(null);
+    try {
+      const compressed = await pickAndCompressPhotoWeb(lang);
+      if (compressed) setAiPhotoData(compressed);
+    } catch (err) {
+      setAiError(err?.message || 'Errore compressione immagine');
+    }
+  };
+
+  const mapAiItemsToEditable = (rawItems) => (rawItems || []).map((it, idx) => {
+    const g = Math.max(1, Math.round(Number(it.grams) || 100));
+    const kcal = Math.max(0, Math.round(Number(it.kcal) || 0));
+    const c = Math.max(0, Math.round((Number(it.c) || 0) * 10) / 10);
+    const p = Math.max(0, Math.round((Number(it.p) || 0) * 10) / 10);
+    const f = Math.max(0, Math.round((Number(it.f) || 0) * 10) / 10);
+    return {
+      id: `ai_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      nome: String(it.nome || '').trim(),
+      gramsText: String(g),
+      grams: g,
+      baseGrams: g,
+      kcal,
+      baseKcal: kcal,
+      c,
+      baseC: c,
+      p,
+      baseP: p,
+      f,
+      baseF: f,
+      isCooked: Boolean(it.isCooked),
     };
-    inp.click();
+  });
+
+  const handlePickSuggestedDish = (sug) => {
+    const mapped = mapAiItemsToEditable(sug?.items || []);
+    setRestaurantAdvice(null);
+    setAiExtraEvoo(0);
+    setAiResult({
+      dishTitle: String(sug?.title || '').trim(),
+      transcript: '',
+      warning: lang === 'de'
+        ? 'Restaurant-Schätzung: Portionen ggf. anpassen & verstecktes Öl ergänzen.'
+        : lang === 'fr'
+        ? 'Estimation restaurant : ajustez les grammes et ajoutez l’huile si besoin.'
+        : lang === 'en'
+        ? 'Restaurant estimate: adjust grams and add cooking oil if needed.'
+        : 'Stima ristorante: verifica i grammi e aggiungi eventuale olio/condimento.',
+      remainingToday: restaurantAdvice?.remainingToday ?? null,
+      items: mapped,
+    });
   };
 
   const runAiAnalysis = async ({ mode, photoData, audioData, noteText }) => {
@@ -4022,7 +4452,7 @@ export function DiarioLiberoView({
         codice: patientCode,
         mode,
         lang,
-        note: mode !== 'text' ? String(noteText || '').trim() : '',
+        note: mode !== 'text' && mode !== 'restaurant_menu' ? String(noteText || '').trim() : '',
       };
       if (mode === 'photo') {
         payload.imageBase64 = photoData?.base64 || '';
@@ -4030,11 +4460,49 @@ export function DiarioLiberoView({
       } else if (mode === 'audio') {
         payload.audioBase64 = audioData?.base64 || '';
         payload.mimeType = audioData?.mimeType || 'audio/webm';
+      } else if (mode === 'restaurant_menu') {
+        if (photoData?.base64) {
+          payload.imageBase64 = photoData.base64;
+          payload.mimeType = photoData.mimeType || 'image/jpeg';
+        }
+        if (audioData?.base64) {
+          payload.audioBase64 = audioData.base64;
+          payload.mimeType = audioData.mimeType || 'audio/webm';
+        }
+        if (String(noteText || '').trim()) {
+          payload.text = String(noteText || '').trim();
+        }
+        payload.meal = aiMeal || 'Pranzo';
+        payload.remaining = { kcal: remKcal, c: remC, p: remP, f: remF };
+        payload.intolerances = { flt, bad };
       } else {
         payload.text = String(noteText || '').trim();
       }
 
       const data = await analizzaPastoAI(payload);
+
+      if (mode === 'restaurant_menu') {
+        const ma = data?.menuAdvice;
+        if (!ma || !Array.isArray(ma.suggestions) || ma.suggestions.length === 0) {
+          setAiError(lang === 'de'
+            ? 'Keine Empfehlungen aus diesem Menü ableitbar. Versuche ein schärferes Foto oder beschreibe 3-4 Gerichte.'
+            : lang === 'fr'
+            ? 'Impossible de suggérer un plat. Essayez une photo plus nette ou listez quelques plats.'
+            : lang === 'en'
+            ? 'Could not suggest dishes from this input. Try a clearer menu photo or list a few options.'
+            : 'Nessun consiglio generato dal menù. Prova una foto più chiara o scrivi 3-4 piatti del menù.');
+          setAiLoading(false);
+          return;
+        }
+        setRestaurantAdvice({
+          summary: String(ma.summary || '').trim(),
+          suggestions: ma.suggestions,
+          remainingToday: typeof data?.remainingToday === 'number' ? data.remainingToday : null,
+        });
+        setAiLoading(false);
+        return;
+      }
+
       const rawItems = Array.isArray(data?.items) ? data.items : [];
       if (rawItems.length === 0) {
         setAiError(lang === 'de'
@@ -4048,29 +4516,7 @@ export function DiarioLiberoView({
         return;
       }
 
-      const mapped = rawItems.map((it, idx) => {
-        const g = Math.max(1, Math.round(Number(it.grams) || 100));
-        const kcal = Math.max(0, Math.round(Number(it.kcal) || 0));
-        const c = Math.max(0, Math.round((Number(it.c) || 0) * 10) / 10);
-        const p = Math.max(0, Math.round((Number(it.p) || 0) * 10) / 10);
-        const f = Math.max(0, Math.round((Number(it.f) || 0) * 10) / 10);
-        return {
-          id: `ai_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-          nome: String(it.nome || '').trim(),
-          gramsText: String(g),
-          grams: g,
-          baseGrams: g,
-          kcal,
-          baseKcal: kcal,
-          c,
-          baseC: c,
-          p,
-          baseP: p,
-          f,
-          baseF: f,
-          isCooked: Boolean(it.isCooked),
-        };
-      });
+      const mapped = mapAiItemsToEditable(rawItems);
 
       setAiResult({
         dishTitle: String(data?.dishTitle || '').trim(),
@@ -4110,7 +4556,9 @@ export function DiarioLiberoView({
 
     setAiError('');
     setAiResult(null);
+    setRestaurantAdvice(null);
     setAiAudioData(null);
+    const activeAiModeOnStart = aiMode;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
@@ -4140,7 +4588,12 @@ export function DiarioLiberoView({
           const base64 = commaIdx !== -1 ? dataStr.slice(commaIdx + 1) : dataStr.replace(/^data:.*?;base64,/, '');
           const audioObj = { base64, mimeType };
           setAiAudioData(audioObj);
-          runAiAnalysis({ mode: 'audio', audioData: audioObj, noteText: aiNote });
+          runAiAnalysis({
+            mode: activeAiModeOnStart === 'restaurant' ? 'restaurant_menu' : 'audio',
+            photoData: activeAiModeOnStart === 'restaurant' ? aiPhotoData : undefined,
+            audioData: audioObj,
+            noteText: aiNote,
+          });
         };
         reader.onerror = () => setAiError('Errore lettura audio.');
         reader.readAsDataURL(blob);
@@ -4247,10 +4700,10 @@ export function DiarioLiberoView({
   const postF = daily?.hasWorkout ? (daily?.postF || 0) : 0;
   const postKcal = (postC * 4) + (postP * 4) + (postF * 9);
 
-  // Pasti scelti dal Ricettario nella giornata attiva (memoizzato per stabilità dei riferimenti di useMemo)
+  // Ricette espressamente segnate come mangiate ("Ho mangiato questa ricetta") -> sincronia 3 vie
   const todayRecipes = useMemo(() => {
-    return weekPlan?.[shopDay] || {};
-  }, [weekPlan, shopDay]);
+    return consumedRecipes || {};
+  }, [consumedRecipes]);
 
   // Calcolo totale macro consumati (Pasti + Intra Bici + Post-Workout se spuntati)
   const consumedTotals = useMemo(() => {
@@ -4279,17 +4732,13 @@ export function DiarioLiberoView({
       }
     });
 
-    // 3. Voci scelte dal Ricettario per oggi (se il pasto non è già coperto da diario o piatto)
-    Object.entries(todayRecipes).forEach(([mealKey, recipe]) => {
+    // 3. Ricette segnate come mangiate dal Ricettario (sommate ai pasti del giorno)
+    Object.values(todayRecipes).forEach((recipe) => {
       if (!recipe) return;
-      const hasDiary = (diaryEntries[mealKey] || []).length > 0;
-      const hasPlate = Object.values(consumedPlateItems || {}).some((it) => it.meal === mealKey);
-      if (!hasDiary && !hasPlate) {
-        kcal += recipe.kcal || 0;
-        p += (recipe.totP !== undefined ? recipe.totP : recipe.gP) || 0;
-        c += (recipe.totC !== undefined ? recipe.totC : recipe.gC) || 0;
-        f += (recipe.totF !== undefined ? recipe.totF : recipe.gF) || 0;
-      }
+      kcal += recipe.kcal || 0;
+      p += (recipe.totP !== undefined ? recipe.totP : (recipe.p !== undefined ? recipe.p : recipe.gP)) || 0;
+      c += (recipe.totC !== undefined ? recipe.totC : (recipe.c !== undefined ? recipe.c : recipe.gC)) || 0;
+      f += (recipe.totF !== undefined ? recipe.totF : (recipe.f !== undefined ? recipe.f : recipe.gF)) || 0;
     });
 
     // 4. Intra-Workout (Bici) & Post-Workout Recovery se spuntati
@@ -4513,6 +4962,37 @@ export function DiarioLiberoView({
             <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'de' ? 'von' : lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetF}g</Text>
           </View>
         </View>
+
+        {allowAiDiario ? (
+          <TouchableOpacity
+            onPress={() => {
+              const defMeal = (diaryEntries?.Pranzo?.length || 0) > 0 && (diaryEntries?.Cena?.length || 0) === 0 ? 'Cena' : 'Pranzo';
+              openAiModal(defMeal, 'restaurant');
+            }}
+            style={{
+              marginTop: 10,
+              backgroundColor: '#1E293B',
+              borderWidth: 1,
+              borderColor: '#38BDF8',
+              borderRadius: 8,
+              paddingVertical: 8,
+              paddingHorizontal: 10,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#38BDF8' }}>
+              🍽️ {lang === 'de'
+                ? 'Im Restaurant: Was soll ich heute bestellen? (KI)'
+                : lang === 'fr'
+                ? 'Au restaurant : que commander selon mes macros ? (IA)'
+                : lang === 'en'
+                ? 'Eating out: What should I order today? (AI)'
+                : 'Sono al ristorante: cosa ordino per i macro di oggi? (AI)'}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* ─── SPUNTA INTRA (BICI) & POST-WORKOUT IN DIARIO LIBERO ────────────── */}
@@ -4808,16 +5288,16 @@ export function DiarioLiberoView({
         const entries = diaryEntries[m] || [];
         const plateConsumedForMeal = Object.values(consumedPlateItems || {}).filter((x) => x.meal === m);
         const recipeForMeal = todayRecipes[m];
-        const isRecipeActive = Boolean(recipeForMeal && entries.length === 0 && plateConsumedForMeal.length === 0);
+        const isRecipeActive = Boolean(recipeForMeal);
 
         let mKcal = 0, mP = 0, mC = 0, mF = 0;
         entries.forEach((e) => { mKcal += e.kcal || 0; mP += e.p || 0; mC += e.c || 0; mF += e.f || 0; });
         plateConsumedForMeal.forEach((p) => { mKcal += p.kcal || 0; mP += p.p || 0; mC += p.c || 0; mF += p.f || 0; });
         if (isRecipeActive && recipeForMeal) {
           mKcal += recipeForMeal.kcal || 0;
-          mP += (recipeForMeal.totP !== undefined ? recipeForMeal.totP : recipeForMeal.gP) || 0;
-          mC += (recipeForMeal.totC !== undefined ? recipeForMeal.totC : recipeForMeal.gC) || 0;
-          mF += (recipeForMeal.totF !== undefined ? recipeForMeal.totF : recipeForMeal.gF) || 0;
+          mP += (recipeForMeal.totP !== undefined ? recipeForMeal.totP : (recipeForMeal.p !== undefined ? recipeForMeal.p : recipeForMeal.gP)) || 0;
+          mC += (recipeForMeal.totC !== undefined ? recipeForMeal.totC : (recipeForMeal.c !== undefined ? recipeForMeal.c : recipeForMeal.gC)) || 0;
+          mF += (recipeForMeal.totF !== undefined ? recipeForMeal.totF : (recipeForMeal.f !== undefined ? recipeForMeal.f : recipeForMeal.gF)) || 0;
         }
 
         const isOverC = m !== 'Cena' && mealTarget.c > 0 && mC > Math.round(mealTarget.c * 1.15);
@@ -4923,20 +5403,29 @@ export function DiarioLiberoView({
               </View>
             ) : null}
 
-            {/* Ricetta dal Ricettario se attiva */}
+            {/* Ricetta dal Ricettario / AI Frigo se segnata come mangiata */}
             {isRecipeActive ? (
               <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8, marginTop: 8, marginBottom: 4 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', flex: 1 }}>
-                    🥗 {trRecipeText(recipeForMeal, lang).title} <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#15803D' }}>{lang === 'de' ? '(aus dem B-sportlab Rezeptbuch)' : lang === 'fr' ? '(du Livre de Recettes B-sportlab)' : lang === 'en' ? '(from B-sportlab Recipes)' : '(dal Ricettario B-sportlab)'}</Text>
-                  </Text>
-                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534', marginLeft: 8 }}>
-                    {recipeForMeal.kcal} kcal
-                  </Text>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                      🥗 {recipeForMeal.title || trRecipeText(recipeForMeal, lang).title} <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#15803D' }}>{lang === 'de' ? '(Rezept)' : lang === 'fr' ? '(Recette)' : lang === 'en' ? '(Recipe)' : '(dal Ricettario)'}</Text>
+                    </Text>
+                    {recipeForMeal.ingredientsLabel ? (
+                      <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 1 }}>
+                        {recipeForMeal.ingredientsLabel}
+                      </Text>
+                    ) : null}
+                    <Text style={{ fontSize: 10.5, color: '#166534', marginTop: 2 }}>
+                      {Math.round(recipeForMeal.kcal || 0)} kcal • {macroLetters(lang).p} {Math.round(recipeForMeal.totP !== undefined ? recipeForMeal.totP : (recipeForMeal.p !== undefined ? recipeForMeal.p : recipeForMeal.gP) || 0)}g | {macroLetters(lang).c} {Math.round(recipeForMeal.totC !== undefined ? recipeForMeal.totC : (recipeForMeal.c !== undefined ? recipeForMeal.c : recipeForMeal.gC) || 0)}g | {macroLetters(lang).f} {Math.round(recipeForMeal.totF !== undefined ? recipeForMeal.totF : (recipeForMeal.f !== undefined ? recipeForMeal.f : recipeForMeal.gF) || 0)}g
+                    </Text>
+                  </View>
+                  {onRemoveConsumedRecipe ? (
+                    <TouchableOpacity onPress={() => onRemoveConsumedRecipe(m)}>
+                      <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: 'bold', padding: 4 }}>✕</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
-                <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 2 }}>
-                  {macroLetters(lang).p} {recipeForMeal.totP !== undefined ? recipeForMeal.totP : recipeForMeal.gP}g | {macroLetters(lang).c} {recipeForMeal.totC !== undefined ? recipeForMeal.totC : recipeForMeal.gC}g | {macroLetters(lang).f} {recipeForMeal.totF !== undefined ? recipeForMeal.totF : recipeForMeal.gF}g
-                </Text>
               </View>
             ) : null}
 
@@ -5104,6 +5593,32 @@ export function DiarioLiberoView({
                 <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A', marginBottom: 8 }}>
                   ⭐ {lang === 'de' ? 'Neues eigenes Lebensmittel (pro 100g)' : lang === 'fr' ? 'Nouvel aliment personnel (pour 100g)' : lang === 'en' ? 'New personal food (per 100g)' : 'Nuovo alimento personale (per 100g)'}
                 </Text>
+                {allowAiDiario ? (
+                  <View style={{ marginBottom: 8 }}>
+                    <TouchableOpacity
+                      disabled={labelScanLoading}
+                      onPress={handleScanLabelPhoto}
+                      style={{
+                        backgroundColor: labelScanLoading ? '#CBD5E1' : '#EFF6FF',
+                        borderWidth: 1,
+                        borderColor: '#60A5FA',
+                        borderRadius: 8,
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>
+                        {labelScanLoading
+                          ? (lang === 'de' ? '⏳ Etikett wird gelesen...' : lang === 'fr' ? '⏳ Lecture de l’étiquette...' : lang === 'en' ? '⏳ Scanning label...' : '⏳ Lettura etichetta AI...')
+                          : (lang === 'de' ? '📷 Nährwertetikett fotografieren (/100g)' : lang === 'fr' ? '📷 Scanner l’étiquette (/100g)' : lang === 'en' ? '📷 Scan nutrition label (/100g)' : '📷 Scansiona etichetta nutrizionale (AI /100g)')}
+                      </Text>
+                    </TouchableOpacity>
+                    {labelScanMsg ? (
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#15803D', marginTop: 4 }}>{labelScanMsg}</Text>
+                    ) : null}
+                  </View>
+                ) : null}
                 <Text style={{ fontSize: 11, fontWeight: '600', color: '#475569', marginBottom: 3 }}>
                   {lang === 'de' ? 'Produktname' : lang === 'fr' ? 'Nom du produit' : lang === 'en' ? 'Product name' : 'Nome alimento / prodotto'}
                 </Text>
@@ -5346,9 +5861,11 @@ export function DiarioLiberoView({
           >
             <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, width: '100%', maxWidth: 460, maxHeight: '92%' }}>
               <View style={s.rowBet}>
-                <Text style={[s.bold, { fontSize: 15, color: '#0F172A' }]}>
+                <Text style={[s.bold, { fontSize: 15, color: '#0F172A', flex: 1 }]}>
                   {aiMode === 'photo'
                     ? (lang === 'de' ? '📷 Gericht fotografieren (KI)' : lang === 'fr' ? '📷 Photo du plat (IA)' : lang === 'en' ? '📷 Dish Photo (AI)' : '📷 Foto piatto (AI)')
+                    : aiMode === 'restaurant'
+                    ? (lang === 'de' ? '🍽️ Restaurant-Berater (KI)' : lang === 'fr' ? '🍽️ Conseil Restaurant (IA)' : lang === 'en' ? '🍽️ Restaurant Advisor (AI)' : '🍽️ Cosa ordino al ristorante? (AI)')
                     : (lang === 'de' ? '🎙️ Mahlzeit diktieren (KI)' : lang === 'fr' ? '🎙️ Dicter le repas (IA)' : lang === 'en' ? '🎙️ Voice / Dictate meal (AI)' : '🎙️ Detta pasto (AI)')}
                   {' • '}{t.meals[aiMeal] || aiMeal}
                 </Text>
@@ -5357,31 +5874,125 @@ export function DiarioLiberoView({
                 </TouchableOpacity>
               </View>
 
-              {/* Switch rapido Foto <-> Voce */}
-              <View style={{ flexDirection: 'row', gap: 6, marginTop: 10, marginBottom: 10 }}>
+              {/* Switch rapido Foto <-> Voce <-> Ristorante */}
+              <View style={{ flexDirection: 'row', gap: 5, marginTop: 10, marginBottom: 10 }}>
                 <TouchableOpacity
-                  onPress={() => { stopMediaTracks(); setAiMode('photo'); setAiError(''); setAiResult(null); }}
-                  style={[s.chip, aiMode === 'photo' && s.chipAct, { flex: 1, alignItems: 'center' }]}
+                  onPress={() => { stopMediaTracks(); setAiMode('photo'); setAiError(''); setAiResult(null); setRestaurantAdvice(null); }}
+                  style={[s.chip, aiMode === 'photo' && s.chipAct, { flex: 1, alignItems: 'center', paddingHorizontal: 4 }]}
                 >
-                  <Text style={[s.cTxt, aiMode === 'photo' && s.cTxtAct]}>
-                    📷 {lang === 'de' ? 'Foto-Analyse' : lang === 'fr' ? 'Photo du plat' : lang === 'en' ? 'Dish Photo' : 'Foto Piatto'}
+                  <Text style={[s.cTxt, aiMode === 'photo' && s.cTxtAct, { fontSize: 11 }]}>
+                    📷 {lang === 'de' ? 'Foto' : lang === 'fr' ? 'Photo' : lang === 'en' ? 'Photo' : 'Foto'}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  onPress={() => { setAiMode('voice'); setAiError(''); setAiResult(null); }}
-                  style={[s.chip, aiMode === 'voice' && s.chipAct, { flex: 1, alignItems: 'center' }]}
+                  onPress={() => { setAiMode('voice'); setAiError(''); setAiResult(null); setRestaurantAdvice(null); }}
+                  style={[s.chip, aiMode === 'voice' && s.chipAct, { flex: 1, alignItems: 'center', paddingHorizontal: 4 }]}
                 >
-                  <Text style={[s.cTxt, aiMode === 'voice' && s.cTxtAct]}>
-                    🎙️ {lang === 'de' ? 'Sprache / Text' : lang === 'fr' ? 'Voix / Texte' : lang === 'en' ? 'Voice / Text' : 'Detta / Testo'}
+                  <Text style={[s.cTxt, aiMode === 'voice' && s.cTxtAct, { fontSize: 11 }]}>
+                    🎙️ {lang === 'de' ? 'Sprache' : lang === 'fr' ? 'Voix' : lang === 'en' ? 'Voice' : 'Detta'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => { stopMediaTracks(); setAiMode('restaurant'); setAiError(''); setAiResult(null); setRestaurantAdvice(null); }}
+                  style={[s.chip, aiMode === 'restaurant' && s.chipAct, { flex: 1, alignItems: 'center', paddingHorizontal: 4 }]}
+                >
+                  <Text style={[s.cTxt, aiMode === 'restaurant' && s.cTxtAct, { fontSize: 11 }]}>
+                    🍽️ {lang === 'de' ? 'Menü' : lang === 'fr' ? 'Resto' : lang === 'en' ? 'Menu' : 'Ristorante'}
                   </Text>
                 </TouchableOpacity>
               </View>
 
               <ScrollView style={{ maxHeight: 480 }} showsVerticalScrollIndicator={false}>
                 {/* ─── SEZIONE CATTURA (SE NON C'È ANCORA RISULTATO) ─── */}
-                {!aiResult ? (
+                {!aiResult && !restaurantAdvice ? (
                   <View>
-                    {aiMode === 'photo' ? (
+                    {aiMode === 'restaurant' ? (
+                      <View>
+                        {/* Budget residuo odierno + Pasto destinazione */}
+                        <View style={{ backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#7DD3FC', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0369A1', marginBottom: 4 }}>
+                            🎯 {lang === 'de' ? 'Verbleibende Makros heute:' : lang === 'fr' ? 'Vos macros restantes aujourd’hui :' : lang === 'en' ? 'Your remaining budget today:' : 'Residuo disponibile oggi:'} {remKcal} kcal • {macroLetters(lang).c} {remC}g | {macroLetters(lang).p} {remP}g | {macroLetters(lang).f} {remF}g
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+                            {M.MEALS.filter((x) => x !== 'Pre-nanna').map((mk) => (
+                              <TouchableOpacity
+                                key={mk}
+                                onPress={() => setAiMeal(mk)}
+                                style={[s.chip, aiMeal === mk && s.chipAct, { paddingVertical: 4, paddingHorizontal: 8 }]}
+                              >
+                                <Text style={[s.cTxt, aiMeal === mk && s.cTxtAct, { fontSize: 10.5 }]}>{t.meals[mk] || mk}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
+
+                        <TouchableOpacity
+                          onPress={handlePickPhotoWeb}
+                          style={{
+                            backgroundColor: aiPhotoData ? '#EFF6FF' : '#F8FAFC',
+                            borderWidth: 1.5,
+                            borderStyle: 'dashed',
+                            borderColor: aiPhotoData ? '#0284C7' : '#94A3B8',
+                            borderRadius: 10,
+                            padding: 12,
+                            alignItems: 'center',
+                            marginBottom: 10,
+                          }}
+                        >
+                          {aiPhotoData?.previewUrl ? (
+                            <View style={{ alignItems: 'center', width: '100%' }}>
+                              <Image source={{ uri: aiPhotoData.previewUrl }} style={{ width: '100%', height: 120, borderRadius: 8, marginBottom: 6 }} resizeMode="contain" />
+                              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#0369A1' }}>
+                                🔄 {lang === 'de' ? 'Anderes Menü-Foto' : lang === 'fr' ? 'Changer la photo du menu' : lang === 'en' ? 'Change menu photo' : 'Cambia foto menù'}
+                              </Text>
+                            </View>
+                          ) : (
+                            <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E293B' }}>
+                              📷 {lang === 'de' ? 'Speisekarte fotografieren (optional)' : lang === 'fr' ? 'Photo du menu (optionnel)' : lang === 'en' ? 'Photo of menu (optional)' : 'Foto del menù (opzionale)'}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          disabled={aiLoading}
+                          onPress={handleToggleVoiceRecording}
+                          style={{
+                            backgroundColor: aiRecording ? '#DC2626' : '#047857',
+                            borderRadius: 10,
+                            paddingVertical: 10,
+                            paddingHorizontal: 12,
+                            alignItems: 'center',
+                            marginBottom: 10,
+                          }}
+                        >
+                          <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#FFFFFF' }}>
+                            {aiRecording
+                              ? (lang === 'de' ? '⏹️ Stoppen & empfehlen' : lang === 'fr' ? '⏹️ Arrêter & conseiller' : lang === 'en' ? '⏹️ Stop & get advice' : '⏹️ Ferma e chiedi consiglio')
+                              : (lang === 'de' ? '🎙️ Gerichte vorlesen / diktieren' : lang === 'fr' ? '🎙️ Dicter des plats du menu' : lang === 'en' ? '🎙️ Dictate menu options' : '🎙️ Oppure detta a voce i piatti del menù')}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TextInput
+                          style={[s.inp, { minHeight: 58, textAlignVertical: 'top', marginBottom: 10, outlineStyle: 'none' }]}
+                          multiline
+                          placeholder={lang === 'de' ? 'Oder Gerichte eintippen (z.B. „Pizza, Tagliata, Lachs mit Gemüse...“)' : lang === 'fr' ? 'Ou écrivez les options (ex. "Pâtes, Pavé de saumon, Burger...")' : lang === 'en' ? 'Or type options (e.g. "Grilled salmon, chicken Caesar salad, pasta...")' : 'Oppure scrivi cosa c’è (es. "Ristorante pesce: spigola alla griglia, fritto misto, risotto...")'}
+                          value={aiNote}
+                          onChangeText={setAiNote}
+                        />
+
+                        <TouchableOpacity
+                          disabled={(!aiPhotoData && !aiNote.trim()) || aiLoading || aiRecording}
+                          onPress={() => runAiAnalysis({ mode: 'restaurant_menu', photoData: aiPhotoData, noteText: aiNote })}
+                          style={[s.btn, { backgroundColor: (!aiPhotoData && !aiNote.trim()) || aiLoading || aiRecording ? '#94A3B8' : '#0284C7', marginTop: 0 }]}
+                        >
+                          <Text style={[s.btnTxt, { color: '#FFFFFF' }]}>
+                            {aiLoading
+                              ? (lang === 'de' ? '⏳ KI wählt aus...' : lang === 'fr' ? '⏳ Analyse IA...' : lang === 'en' ? '⏳ Finding best options...' : '⏳ AI sta scegliendo...')
+                              : (lang === 'de' ? '✨ Beste Gerichte empfehlen' : lang === 'fr' ? '✨ Recommander quoi choisir' : lang === 'en' ? '✨ Recommend best dishes' : '✨ Consigliami cosa ordinare')}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : aiMode === 'photo' ? (
                       <View>
                         {/* Avviso chiaro sui limiti reali della foto */}
                         <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 10, padding: 10, marginBottom: 10 }}>
@@ -5515,6 +6126,62 @@ export function DiarioLiberoView({
                         <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#B91C1C' }}>⚠️ {aiError}</Text>
                       </View>
                     ) : null}
+                  </View>
+                ) : restaurantAdvice ? (
+                  <View>
+                    {restaurantAdvice.summary ? (
+                      <View style={{ backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#7DD3FC', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                        <Text style={{ fontSize: 12, color: '#0369A1', fontWeight: '600', lineHeight: 17 }}>
+                          💡 {restaurantAdvice.summary}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {(restaurantAdvice.suggestions || []).map((sug, sIdx) => {
+                      const sKcal = (sug.items || []).reduce((acc, x) => acc + (Number(x.kcal) || 0), 0);
+                      const sC = Math.round((sug.items || []).reduce((acc, x) => acc + (Number(x.c) || 0), 0));
+                      const sP = Math.round((sug.items || []).reduce((acc, x) => acc + (Number(x.p) || 0), 0));
+                      const sF = Math.round((sug.items || []).reduce((acc, x) => acc + (Number(x.f) || 0), 0));
+                      return (
+                        <View key={`rsug_${sIdx}`} style={{ backgroundColor: '#F8FAFC', borderWidth: 1.5, borderColor: sIdx === 0 ? '#16A34A' : '#CBD5E1', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+                          <Text style={{ fontSize: 13.5, fontWeight: 'bold', color: '#0F172A' }}>
+                            {sIdx === 0 ? '🏆 ' : `${sIdx + 1}. `}{sug.title}
+                          </Text>
+                          {sug.why ? (
+                            <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 4, lineHeight: 16 }}>
+                              ✓ {sug.why}
+                            </Text>
+                          ) : null}
+                          {sug.tip ? (
+                            <Text style={{ fontSize: 11, color: '#0369A1', marginTop: 4, fontWeight: '600' }}>
+                              💡 {sug.tip}
+                            </Text>
+                          ) : null}
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534', marginTop: 6 }}>
+                            ~{Math.round(sKcal)} kcal • {macroLetters(lang).c} {sC}g | {macroLetters(lang).p} {sP}g | {macroLetters(lang).f} {sF}g
+                          </Text>
+                          {(sug.items || []).length > 0 ? (
+                            <TouchableOpacity
+                              onPress={() => handlePickSuggestedDish(sug)}
+                              style={{ marginTop: 8, backgroundColor: '#16A34A', borderRadius: 8, paddingVertical: 8, alignItems: 'center' }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}>
+                                + {lang === 'de' ? `In ${t.meals[aiMeal] || aiMeal} eintragen` : lang === 'fr' ? `Enregistrer (${t.meals[aiMeal] || aiMeal})` : lang === 'en' ? `Log into ${t.meals[aiMeal] || aiMeal}` : `Registra in ${t.meals[aiMeal] || aiMeal}`}
+                              </Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+
+                    <TouchableOpacity
+                      onPress={() => { setRestaurantAdvice(null); setAiError(''); }}
+                      style={{ paddingVertical: 10, borderRadius: 8, backgroundColor: '#E2E8F0', alignItems: 'center', marginTop: 2 }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                        ↺ {lang === 'de' ? 'Andere Optionen fragen' : lang === 'fr' ? 'Demander d’autres plats' : lang === 'en' ? 'Ask different options' : 'Chiedi altre opzioni'}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 ) : (
                   /* ─── REVISIONE MODIFICABILE PRIMA DI SALVARE ─── */
