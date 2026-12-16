@@ -3184,10 +3184,11 @@ export function searchAlimenti(query = '', filters = {}) {
     if (filters.dairyFree && (item.tags.includes('dairy') || item.tags.includes('latticini'))) return false;
     if (filters.vegetarian && (item.tags.includes('carne') || item.tags.includes('pesce') || item.tags.includes('molluschi') || item.tags.includes('crostacei'))) return false;
 
-    // Ricerca testuale su nome (IT + EN + FR), porzione e tag
+    // Ricerca testuale su nome (IT + EN + FR + DE), porzione e tag
     const trEn = trFood(item.nome, 'en');
     const trFr = trFood(item.nome, 'fr');
-    const hay = normStr(`${item.nome} ${trEn} ${trFr} ${item.servingUnit || ''} ${(item.tags || []).join(' ')}`);
+    const trDe = trFood(item.nome, 'de');
+    const hay = normStr(`${item.nome} ${trEn} ${trFr} ${trDe} ${item.servingUnit || ''} ${(item.tags || []).join(' ')}`);
     return tokens.every((tok) => hay.includes(tok));
   });
 }
