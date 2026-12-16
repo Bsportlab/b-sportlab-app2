@@ -2842,6 +2842,12 @@ export function ProfileTab({
   pesoMsg,
   onOpenTour,
   onManualSync,
+  stravaStatus = null,
+  stravaLoading = false,
+  stravaErr = '',
+  onConnectStrava = null,
+  onSyncStrava = null,
+  onDisconnectStrava = null,
 }) {
   const t = UI[lang] || UI.it;
   const norm = M.normalizePaziente(paziente);
@@ -3089,6 +3095,78 @@ export function ProfileTab({
                   </TouchableOpacity>
                 );
               })}
+            </View>
+          </View>
+        ) : null}
+
+        {/* Collegamento Strava (solo se abilitato dal Dottore su profilo Amatori/Fitness) */}
+        {norm.allow_strava_amatore && onConnectStrava ? (
+          <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: '#F1F5F9' }}>
+            <View style={{ backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74', borderRadius: 10, padding: 10 }}>
+              <View style={s.rowBet}>
+                <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#9A3412', flex: 1 }}>
+                  🟠 Strava {stravaStatus?.connected ? `• ${stravaStatus.athleteName || 'Connected'}` : ''}
+                </Text>
+                {stravaStatus?.connected ? (
+                  <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10 }}>
+                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>✓ {lang === 'de' ? 'Aktiv' : lang === 'fr' ? 'Connecté' : lang === 'en' ? 'Connected' : 'Collegato'}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={{ fontSize: 11, color: '#7C2D12', marginTop: 3 }}>
+                {stravaStatus?.connected
+                  ? (stravaStatus.todayWorkout
+                      ? `${lang === 'de' ? 'Heute' : lang === 'fr' ? 'Aujourd’hui' : lang === 'en' ? 'Today' : 'Oggi'}: ${stravaStatus.todayWorkout.activityName} (${stravaStatus.todayWorkout.durationMin}' • ${stravaStatus.todayWorkout.intensity})`
+                      : (lang === 'de' ? 'Heute noch kein Training auf Strava gefunden.' : lang === 'fr' ? 'Aucune séance trouvée aujourd’hui sur Strava.' : lang === 'en' ? 'No workout synced today yet on Strava.' : 'Nessun allenamento trovato oggi su Strava.'))
+                  : (lang === 'de'
+                      ? 'Verbinde Strava (Garmin, Apple Watch, Polar), um Dauer und Intensität automatisch in deine Tagesziele zu übernehmen.'
+                      : lang === 'fr'
+                      ? 'Connectez Strava (Garmin, Apple Watch, Polar) pour adapter automatiquement vos calories du jour.'
+                      : lang === 'en'
+                      ? 'Connect Strava (Garmin, Apple Watch, Polar) to auto-sync your workouts into today’s targets.'
+                      : 'Collega Strava (Garmin, Apple Watch, Polar) per adattare in automatico calorie e carboidrati quando ti alleni.')}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                {stravaStatus?.connected ? (
+                  <>
+                    <TouchableOpacity
+                      disabled={stravaLoading}
+                      onPress={onSyncStrava}
+                      style={{ flex: 2, backgroundColor: '#EA580C', paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF' }}>
+                        {stravaLoading
+                          ? (lang === 'de' ? '⏳ Sync...' : lang === 'fr' ? '⏳ Synchro...' : lang === 'en' ? '⏳ Syncing...' : '⏳ Sincronizzazione...')
+                          : (lang === 'de' ? '🔄 Heute von Strava laden' : lang === 'fr' ? '🔄 Synchroniser aujourd’hui' : lang === 'en' ? '🔄 Sync today from Strava' : '🔄 Sincronizza allenamento di oggi')}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={stravaLoading}
+                      onPress={onDisconnectStrava}
+                      style={{ flex: 1, backgroundColor: '#FEE2E2', paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B91C1C' }}>
+                        {lang === 'de' ? 'Trennen' : lang === 'fr' ? 'Déconnecter' : lang === 'en' ? 'Disconnect' : 'Scollega'}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity
+                    disabled={stravaLoading}
+                    onPress={onConnectStrava}
+                    style={{ flex: 1, backgroundColor: '#EA580C', paddingVertical: 9, borderRadius: 8, alignItems: 'center' }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}>
+                      {stravaLoading
+                        ? '⏳...'
+                        : (lang === 'de' ? '🟠 Mit Strava verbinden' : lang === 'fr' ? '🟠 Connecter avec Strava' : lang === 'en' ? '🟠 Connect with Strava' : '🟠 Collega con Strava')}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              {stravaErr ? (
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626', marginTop: 5 }}>⚠️ {stravaErr}</Text>
+              ) : null}
             </View>
           </View>
         ) : null}
