@@ -13,6 +13,7 @@ import {
   getPushPublicKey,
   savePushSubscription,
   sendTestPushNotification,
+  sendExpiringPlansPush,
 } from './supabase';
 import AdminForm from './admin_form';
 import { confirmAction } from './confirm';
@@ -129,6 +130,22 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
       setPushMsg(res?.sent > 0 ? `✅ Notifica di prova inviata (${res.sent})!` : 'Nessun dispositivo registrato: attiva prima le notifiche.');
     } catch (e) {
       setPushMsg(`❌ Errore test: ${e?.message || 'Invio fallito'}`);
+    }
+  };
+
+  const handleSendExpiringPush = async () => {
+    setMsg('');
+    try {
+      const res = await sendExpiringPlansPush();
+      if (!res?.expiringCount) {
+        setMsg('ℹ️ Nessun piano Atleta in scadenza domani.');
+      } else if (res?.sent > 0) {
+        setMsg(`✅ Notifica Push inviata per ${res.expiringCount} piano/i in scadenza domani.`);
+      } else {
+        setMsg(`⚠️ ${res.expiringCount} piano/i in scadenza domani, ma nessun dispositivo Push registrato (premi 🔔 Push in alto).`);
+      }
+    } catch (e) {
+      setMsg(`❌ Errore Push scadenze: ${e?.message || 'Invio fallito'}`);
     }
   };
 
@@ -662,11 +679,21 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
 
               return (
                 <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1.5, borderColor: '#F59E0B', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-                  <Text style={{ fontWeight: 'bold', color: '#92400E', fontSize: 13.5, marginBottom: 4 }}>
-                    ⏰ Piani Atleta da aggiornare ({expiringItems.length})
-                    {tomorrowCount > 0 ? ` • ${tomorrowCount} in scadenza DOMANI` : ''}
-                    {todayOrExpCount > 0 ? ` • ${todayOrExpCount} oggi/scaduti` : ''}
-                  </Text>
+                  <View style={[s.rowBet, { marginBottom: 4 }]}>
+                    <Text style={{ fontWeight: 'bold', color: '#92400E', fontSize: 13.5, flex: 1, marginRight: 6 }}>
+                      ⏰ Piani Atleta da aggiornare ({expiringItems.length})
+                      {tomorrowCount > 0 ? ` • ${tomorrowCount} in scadenza DOMANI` : ''}
+                      {todayOrExpCount > 0 ? ` • ${todayOrExpCount} oggi/scaduti` : ''}
+                    </Text>
+                    {tomorrowCount > 0 ? (
+                      <TouchableOpacity
+                        onPress={handleSendExpiringPush}
+                        style={{ backgroundColor: '#B45309', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 10.5, fontWeight: 'bold' }}>🔔 Push Domani</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
                   <View style={{ gap: 6, marginTop: 4 }}>
                     {expiringItems.map(({ p, info }) => {
                       const fullName = p.anagrafica?.nome || p.anagrafica?.cognome
