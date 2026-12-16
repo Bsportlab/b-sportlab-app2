@@ -109,15 +109,16 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
         return;
       }
       let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey),
-        });
+      if (sub) {
+        try { await sub.unsubscribe(); } catch (_) {}
       }
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
       await savePushSubscription(sub.toJSON(), navigator.userAgent || '');
       setPushSubscribed(true);
-      setPushMsg('✅ Notifiche Push attive su questo dispositivo!');
+      setPushMsg('✅ Notifiche Push attive e salvate per questo dispositivo!');
     } catch (e) {
       setPushMsg(`❌ Errore Push: ${e?.message || 'Impossibile attivare'}`);
     }
@@ -127,7 +128,13 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     setPushMsg('');
     try {
       const res = await sendTestPushNotification();
-      setPushMsg(res?.sent > 0 ? `✅ Notifica di prova inviata (${res.sent})!` : 'Nessun dispositivo registrato: attiva prima le notifiche.');
+      if (res?.sent > 0) {
+        setPushMsg(`✅ Notifica di prova inviata (${res.sent})!`);
+      } else if (res?.failed > 0) {
+        setPushMsg(`❌ Errore invio Push (${res.failed} falliti): ${res.lastError || 'Verifica chiavi VAPID'}`);
+      } else {
+        setPushMsg(res?.lastError || 'Nessun dispositivo salvato nel DB: premi prima «🔔 Attiva Notifiche Push».');
+      }
     } catch (e) {
       setPushMsg(`❌ Errore test: ${e?.message || 'Invio fallito'}`);
     }
