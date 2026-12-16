@@ -2098,6 +2098,8 @@ const allTargetDays = useMemo(() => {
     isFixedMode={isFixedMode}
     consumedItems={consumedPlateItems}
     onToggleConsumed={handleToggleConsumedPlate}
+    diaryEntries={diaryEntries}
+    onRemoveDiaryEntry={handleRemoveDiaryEntry}
     lang={lang}
   />
 ) : null}
