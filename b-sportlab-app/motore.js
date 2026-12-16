@@ -1975,7 +1975,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
 }
 
 // ─── SOLUTORE MULTI-MACRO COMPLETO PER COMPONI IL TUO PIATTO (C <-> P <-> F) ──
-export function solveComponiPiattoMeal(mealData, checkedIds = []) {
+export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed = null) {
   const carboItems = [...(mealData?.carbo?.primary || []), ...(mealData?.carbo?.alternatives || [])];
   const protItems = [...(mealData?.protein?.primary || []), ...(mealData?.protein?.alternatives || [])];
   const fatItems = [...(mealData?.fat?.primary || []), ...(mealData?.fat?.alternatives || [])];
@@ -1983,9 +1983,13 @@ export function solveComponiPiattoMeal(mealData, checkedIds = []) {
 
   const allItems = [...carboItems, ...protItems, ...fatItems, ...fruitItems];
   const target = mealData?.target || { c: 50, p: 25, f: 12 };
-  const tC = Number(target.c) || 0;
-  const tP = Number(target.p) || 0;
-  const tF = Number(target.f) || 0;
+  const extraC = Number(extraConsumed?.c) || 0;
+  const extraP = Number(extraConsumed?.p) || 0;
+  const extraF = Number(extraConsumed?.f) || 0;
+  const hasExtra = (extraC + extraP + extraF) > 0;
+  const tC = Math.max(0, (Number(target.c) || 0) - extraC);
+  const tP = Math.max(0, (Number(target.p) || 0) - extraP);
+  const tF = Math.max(0, (Number(target.f) || 0) - extraF);
 
   const checkedSet = new Set(checkedIds || []);
   const checkedC = carboItems.filter((x) => checkedSet.has(x.id));
@@ -2139,9 +2143,9 @@ export function solveComponiPiattoMeal(mealData, checkedIds = []) {
   const remPForUnchecked = needsMoreProteinWithChecked ? Math.max(0, baseRemP - finalP.p) : baseRemP;
   const remFForUnchecked = Math.max(0, tF - finalC.f - finalP.f - finalFR.f);
 
-  const isCarboCovered = (checkedP.length > 0 || checkedF.length > 0 || checkedFR.length > 0) && baseRemC <= 2;
-  const isProtCovered = (checkedC.length > 0 || checkedF.length > 0 || checkedFR.length > 0) && baseRemP <= 1.5;
-  const isFatCovered = (checkedC.length > 0 || checkedP.length > 0 || checkedFR.length > 0) && remFForUnchecked <= 1.5;
+  const isCarboCovered = (checkedP.length > 0 || checkedF.length > 0 || checkedFR.length > 0 || hasExtra) && baseRemC <= 2;
+  const isProtCovered = (checkedC.length > 0 || checkedF.length > 0 || checkedFR.length > 0 || hasExtra) && baseRemP <= 1.5;
+  const isFatCovered = (checkedC.length > 0 || checkedP.length > 0 || checkedFR.length > 0 || hasExtra) && remFForUnchecked <= 1.5;
 
   carboItems.forEach((it) => {
     if (checkedSet.has(it.id)) return;
