@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { Text, View, TextInput, TouchableOpacity, Linking, ScrollView, Share, Platform, Modal } from 'react-native';
+import { Text, View, TextInput, TouchableOpacity, Linking, ScrollView, Share, Platform, Modal, Image } from 'react-native';
 import { s } from './stile';
 import * as M from './motore';
 import { searchAlimenti, ALIMENTI_DB } from './alimenti_db';
@@ -1067,7 +1067,6 @@ export const buildProspectusText = (paziente, daily, lang = 'it') => {
   const isEn = lang === 'en';
   const isFr = lang === 'fr';
   const isDe = lang === 'de';
-  const isDe = lang === 'de';
   const lines = [
     '========================================',
     'B-SPORTLAB • DR. FEDERICO BALDASSARRE',
@@ -1224,7 +1223,6 @@ export const buildFullMenuText = ({ norm, allTargetDays, pdfDay, weekPlan, resul
   const isEn = lang === 'en';
   const isFr = lang === 'fr';
   const isDe = lang === 'de';
-  const isDe = lang === 'de';
   const rawWord = isDe ? 'roh' : isFr ? 'cru' : isEn ? 'raw' : 'a crudo';
   const lines = [buildProspectusText(norm, daily, lang), ''];
   lines.push('========================================');
@@ -1369,7 +1367,6 @@ function buildMenuPdfData({ norm, allTargetDays, pdfDay, weekPlan, results, shop
   const ml = macroLetters(lang);
   const isEn = lang === 'en';
   const isFr = lang === 'fr';
-  const isDe = lang === 'de';
   const isDe = lang === 'de';
   const metodoLabel = norm.metodo === 'BENESSERE'
     ? (isDe ? 'Wohlbefinden' : isFr ? 'Bien-être' : isEn ? 'Wellness' : 'Benessere')
@@ -5335,13 +5332,11 @@ export function DiarioLiberoView({
                         >
                           {aiPhotoData?.previewUrl ? (
                             <View style={{ alignItems: 'center', width: '100%' }}>
-                              {Platform.OS === 'web' ? (
-                                <img
-                                  src={aiPhotoData.previewUrl}
-                                  alt="meal"
-                                  style={{ maxHeight: 160, maxWidth: '100%', borderRadius: 8, objectFit: 'contain', marginBottom: 8 }}
-                                />
-                              ) : null}
+                              <Image
+                                source={{ uri: aiPhotoData.previewUrl }}
+                                style={{ width: '100%', height: 160, borderRadius: 8, marginBottom: 8 }}
+                                resizeMode="contain"
+                              />
                               <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1D4ED8' }}>
                                 🔄 {lang === 'de' ? 'Anderes Foto wählen' : lang === 'fr' ? 'Changer de photo' : lang === 'en' ? 'Choose another photo' : 'Cambia foto'}
                               </Text>
