@@ -90,6 +90,31 @@ const COPY = {
     doctorLoading: 'CONNEXION...',
     doctorFieldsError: 'Saisissez l\u2019e-mail et le mot de passe.',
   },
+  de: {
+    defaultWaMessage:
+      'Hallo, ich möchte meinen persönlichen Patientencode für B-sportlab anfordern oder wiederherstellen.',
+    subtitle:
+      'Gib den Code ein, den du von deinem Ernährungsberater erhalten hast.',
+    codeLabel: 'PATIENTENCODE',
+    emptyCodeError: 'Bitte gib deinen Patientencode ein.',
+    enterBtn: 'ZUM ERNÄHRUNGSPLAN',
+    contactTitle: 'Deinen Ernährungsberater kontaktieren',
+    contactHint:
+      'Du kannst die Nachricht unten vor dem Senden auf WhatsApp gerne anpassen:',
+    waPlaceholder: 'Schreibe hier deine WhatsApp-Nachricht...',
+    waBtn: 'ÜBER WHATSAPP SENDEN',
+    waUnavailableTitle: 'WhatsApp nicht verfügbar',
+    waUnavailableMsg: 'Du kannst direkt an +39 351 924 6513 schreiben.',
+    waErrorTitle: 'Fehler beim Öffnen von WhatsApp',
+    waErrorMsg:
+      'Prüfe deine Internetverbindung oder schreibe an +39 351 924 6513.',
+    doctorToggle: '👨‍⚕️ Arzt-Login',
+    doctorEmailPh: 'E-Mail',
+    doctorPassPh: 'Passwort',
+    doctorLoginBtn: 'ALS ARZT ANMELDEN',
+    doctorLoading: 'ANMELDUNG LÄUFT...',
+    doctorFieldsError: 'Bitte E-Mail und Passwort eingeben.',
+  },
 };
 
 export default function SchermataCodicePaziente({
