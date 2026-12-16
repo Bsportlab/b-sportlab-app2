@@ -2024,6 +2024,32 @@ export default function AdminForm({
                       C: {M.calcGPerKg(c, startWeight)} • P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} g/kg
                     </Text>
                   </View>
+
+                  <View style={{ marginTop: 8, marginBottom: 4 }}>
+                    <TouchableOpacity
+                      style={[
+                        s.sBtn,
+                        {
+                          backgroundColor: (cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout) ? '#ECFDF5' : '#F8FAFC',
+                          borderColor: (cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout) ? '#16A34A' : '#CBD5E1',
+                          marginTop: 0,
+                        },
+                      ]}
+                      onPress={() => {
+                        const nextVal = !Boolean(cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout);
+                        updPianoRoot('allow_self_fitness_workout', nextVal);
+                      }}
+                    >
+                      <Text style={[s.sBtnTxt, { color: (cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout) ? '#15803D' : '#475569' }]}>
+                        {(cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout)
+                          ? '⚡ Autogestione allenamento giornaliero: ATTIVA'
+                          : '⚡ Autogestione allenamento giornaliero: DISATTIVATA'}
+                      </Text>
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                      Permette all’amatore di inserire durata, intensità (4 livelli) e orario dell’allenamento di oggi (con dettatura vocale AI se abilitata sopra).
+                    </Text>
+                  </View>
                 </View>
               );
             })()}
@@ -3864,6 +3890,11 @@ export default function AdminForm({
                       {Math.round(consKcal)} / {dayTargetKcal} kcal
                     </Text>
                   </View>
+                  {dayLog.selfFitnessWorkout?.active ? (
+                    <Text style={{ fontSize: 11, color: '#38BDF8', fontWeight: 'bold', marginBottom: 6 }}>
+                      ⚡ Allenamento dichiarato: {dayLog.selfFitnessWorkout.activity} • {dayLog.selfFitnessWorkout.durationMin} min • {dayLog.selfFitnessWorkout.intensity} • {dayLog.selfFitnessWorkout.slot} (+{dayLog.selfFitnessWorkout.deltaKcal} kcal)
+                    </Text>
+                  ) : null}
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
                       <Text style={{ fontSize: 10, color: '#FBBF24', fontWeight: 'bold' }}>CARBO</Text>
