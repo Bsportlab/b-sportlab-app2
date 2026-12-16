@@ -391,6 +391,7 @@ export const normalizePaziente = (p) => {
     mostra_note_dottore: p.mostra_note_dottore !== undefined ? Boolean(p.mostra_note_dottore) : (piano.mostra_note_dottore !== undefined ? Boolean(piano.mostra_note_dottore) : true),
     allow_custom_intra_diario: Boolean(p.allow_custom_intra_diario || piano.allow_custom_intra_diario),
     allow_self_kj_atleta: Boolean(p.allow_self_kj_atleta || piano.allow_self_kj_atleta),
+    allow_self_fitness_workout: Boolean(p.allow_self_fitness_workout || piano.allow_self_fitness_workout),
     allow_ai_diario: Boolean(p.allow_ai_diario || piano.allow_ai_diario),
     diario_alimentare: (p.diario_alimentare && typeof p.diario_alimentare === 'object' && !Array.isArray(p.diario_alimentare)) ? p.diario_alimentare : {},
     alimenti_personali: Array.isArray(p.alimenti_personali) ? p.alimenti_personali : [],
@@ -736,7 +737,38 @@ export const cleanWeekPlanByFilters = (weekPlan, flt = [], bad = '') => {
   return next;
 };
 
-export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], athleteDayIndex = null, fitnessWorkoutId = null, overrideKj = null, overrideRecovery = null } = {}) => {
+export const FITNESS_WORKOUT_METS = {
+  cycling:  { recupero: 4.0, leggera: 5.8, media: 7.8, intensa: 10.5 },
+  running:  { recupero: 5.0, leggera: 7.0, media: 9.2, intensa: 11.8 },
+  swimming: { recupero: 4.5, leggera: 6.0, media: 8.0, intensa: 10.2 },
+  gym:      { recupero: 3.0, leggera: 4.2, media: 5.6, intensa: 7.2 },
+  walking:  { recupero: 2.8, leggera: 3.8, media: 5.0, intensa: 6.5 },
+};
+
+export const estimateFitnessWorkoutDelta = ({
+  activity = 'cycling',
+  durationMin = 60,
+  intensity = 'leggera',
+  peso = 70,
+} = {}) => {
+  const actMap = FITNESS_WORKOUT_METS[activity] || FITNESS_WORKOUT_METS.cycling;
+  const met = actMap[intensity] || actMap.leggera || 5.8;
+  const mins = Math.max(10, Math.min(480, toNum(durationMin) || 60));
+  const wKg = Math.max(40, Math.min(140, toNum(peso) || 70));
+  // Fattore prudenziale 0.85 per amatori per evitare sovrastime del dispendio calorico
+  const rawKcal = met * wKg * (mins / 60);
+  const deltaKcal = Math.max(50, Math.round(rawKcal * 0.85));
+  const isCarbBoost = mins >= 90 || intensity === 'intensa';
+  return {
+    deltaKcal,
+    isCarbBoost,
+    carbPct: isCarbBoost ? 75 : 60,
+    protPct: isCarbBoost ? 15 : 20,
+    fatPct: isCarbBoost ? 10 : 20,
+  };
+};
+
+export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], athleteDayIndex = null, fitnessWorkoutId = null, overrideKj = null, overrideRecovery = null, selfFitnessWorkout = null } = {}) => {
   const normPaz = normalizePaziente(paziente);
   const peso = toNum(normPaz.peso_visita) || 70;
   const piano = normPaz.piano_dati || {};
@@ -818,9 +850,31 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
   if (metodo === 'FITNESS') {
     const riposo = piano.riposo_fitness || piano.off || { p: 140, f: 60, c: 160 };
     const workouts = piano.workouts_fitness || [];
-    const isWorkoutDay = dayType === 'ON' || Boolean(fitnessWorkoutId);
+    const hasSelfFit = Boolean(
+      normPaz.allow_self_fitness_workout &&
+      selfFitnessWorkout &&
+      selfFitnessWorkout.active &&
+      toNum(selfFitnessWorkout.durationMin) > 0
+    );
+    const isWorkoutDay = hasSelfFit || dayType === 'ON' || Boolean(fitnessWorkoutId);
+    let selfFitEst = null;
 
-    if (isWorkoutDay) {
+    if (hasSelfFit) {
+      hasWorkout = true;
+      selfFitEst = estimateFitnessWorkoutDelta({
+        activity: selfFitnessWorkout.activity || 'cycling',
+        durationMin: selfFitnessWorkout.durationMin,
+        intensity: selfFitnessWorkout.intensity || 'leggera',
+        peso,
+      });
+      const deltaKcal = toNum(selfFitnessWorkout.deltaKcal) || selfFitEst.deltaKcal;
+      const extraP = Math.round((deltaKcal * (selfFitEst.protPct / 100)) / 4);
+      const extraF = Math.round((deltaKcal * (selfFitEst.fatPct / 100)) / 9);
+      const extraC = Math.round((deltaKcal * (selfFitEst.carbPct / 100)) / 4);
+      totP = toNum(riposo.p) + extraP;
+      totF = toNum(riposo.f) + extraF;
+      totC = toNum(riposo.c) + extraC;
+    } else if (isWorkoutDay) {
       hasWorkout = true;
       const matched = workouts.find((w) => w.id === fitnessWorkoutId) || workouts[0] || { delta_kcal: 350 };
       
@@ -848,12 +902,15 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     kcalGiorno = (totP * 4) + (totF * 9) + (totC * 4);
 
     const waterBase = peso * 33;
-    const waterExtra = hasWorkout ? 500 : 0;
+    const waterExtra = hasWorkout ? (hasSelfFit && toNum(selfFitnessWorkout.durationMin) >= 75 ? 750 : 500) : 0;
     waterLiters = ((waterBase + waterExtra) / 1000).toFixed(1);
 
     const protectedMeals = new Set();
+    const fitSlots = hasSelfFit && selfFitnessWorkout.slot
+      ? [selfFitnessWorkout.slot]
+      : activeSlots;
     if (hasWorkout) {
-      activeSlots.forEach((sl) => {
+      fitSlots.forEach((sl) => {
         if (sl === 'fasted') protectedMeals.add('Colazione');
         if (sl === 'morning') { protectedMeals.add('Colazione'); protectedMeals.add('Pranzo'); }
         if (sl === 'lunch') { protectedMeals.add('Colazione'); protectedMeals.add('Pranzo'); }
