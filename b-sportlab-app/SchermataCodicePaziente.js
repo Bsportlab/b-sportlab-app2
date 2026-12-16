@@ -67,7 +67,7 @@ const COPY = {
   },
   fr: {
     defaultWaMessage:
-      'Bonjour, je souhaiterais demander ou récupérer mon code patient pour B-sportlab.',
+      'Hi, I would like to request or recover my patient code for B-sportlab.',
     subtitle:
       'Saisissez le code attribué par votre nutritionniste pour accéder au programme.',
     codeLabel: 'CODE PATIENT',
@@ -92,7 +92,7 @@ const COPY = {
   },
   de: {
     defaultWaMessage:
-      'Hallo, ich möchte meinen persönlichen Patientencode für B-sportlab anfordern oder wiederherstellen.',
+      'Hi, I would like to request or recover my patient code for B-sportlab.',
     subtitle:
       'Gib den Code ein, den du von deinem Ernährungsberater erhalten hast.',
     codeLabel: 'PATIENTENCODE',
