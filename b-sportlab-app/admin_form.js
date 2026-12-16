@@ -993,6 +993,9 @@ export default function AdminForm({
     } else if (l === 'fr') {
       const bnjStr = pNome ? `Bonjour ${pNome} !` : 'Bonjour !';
       text = `${bnjStr} Voici votre accès personnel au plan nutritionnel B-sportlab (Dr. Federico Baldassarre).\n\n🔗 Lien direct:\n${directLink}\n\n🔑 Code personnel: ${code}\n\n(Appuyez sur le lien ci-dessus pour accéder directement à votre plan!)`;
+    } else if (l === 'de') {
+      const halloStr = pNome ? `Hallo ${pNome}!` : 'Hallo!';
+      text = `${halloStr} Hier ist dein persönlicher Zugang zu deinem B-sportlab Ernährungsplan (Dr. Federico Baldassarre).\n\n🔗 Direkter Link zum Plan:\n${directLink}\n\n🔑 Persönlicher Code: ${code}\n\n(Tippe auf den Link oben, um direkt auf deinen Plan zuzugreifen!)`;
     }
     const url = `https://wa.me/?text=${encodeURI(text)}`;
     Linking.openURL(url).catch(() => {
@@ -1507,11 +1510,11 @@ export default function AdminForm({
         </View>
 
         <Text style={[s.lbl, { marginTop: 10 }]}>Lingua predefinita paziente:</Text>
-        <View style={s.row}>
-          {[['it', '🇮🇹 Italiano'], ['en', '🇬🇧 English'], ['fr', '🇫🇷 Français']].map(([k, l]) => (
+        <View style={[s.row, { flexWrap: 'wrap', gap: 6 }]}>
+          {[['it', '🇮🇹 Italiano'], ['en', '🇬🇧 English'], ['fr', '🇫🇷 Français'], ['de', '🇩🇪 Deutsch']].map(([k, l]) => (
             <TouchableOpacity
               key={k}
-              style={[s.mBtn, (cur.piano_dati?.lingua || 'it') === k && s.mAct]}
+              style={[s.mBtn, (cur.piano_dati?.lingua || 'it') === k && s.mAct, { minWidth: 90 }]}
               onPress={() => setCur({ ...cur, piano_dati: { ...(cur.piano_dati || {}), lingua: k } })}
             >
               <Text style={[s.mTxt, (cur.piano_dati?.lingua || 'it') === k && s.mTxtAct]}>{l}</Text>
@@ -1540,6 +1543,31 @@ export default function AdminForm({
         >
           <Text style={s.sBtnTxt}>
             {cur.attivo ? '✅ ATTIVO (Tocca per bloccare)' : '⛔ BLOCCATO (Tocca per riattivare)'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            s.sBtn,
+            {
+              backgroundColor: (cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario) ? '#EFF6FF' : '#F8FAFC',
+              borderColor: (cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario) ? '#2563EB' : '#CBD5E1',
+              marginTop: 6,
+            },
+          ]}
+          onPress={() => {
+            const nextAi = !Boolean(cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario);
+            setCur({
+              ...cur,
+              allow_ai_diario: nextAi,
+              piano_dati: { ...(cur.piano_dati || {}), allow_ai_diario: nextAi },
+            });
+          }}
+        >
+          <Text style={[s.sBtnTxt, { color: (cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario) ? '#1D4ED8' : '#475569' }]}>
+            {(cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario)
+              ? '🤖 AI Foto & Voce nel Diario Libero: ATTIVA'
+              : '🤖 AI Foto & Voce nel Diario Libero: DISATTIVATA'}
           </Text>
         </TouchableOpacity>
 
