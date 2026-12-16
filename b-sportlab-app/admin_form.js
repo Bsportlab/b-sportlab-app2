@@ -2049,6 +2049,42 @@ export default function AdminForm({
                     <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
                       Permette all’amatore di inserire durata, intensità (4 livelli) e orario dell’allenamento di oggi (con dettatura vocale AI se abilitata sopra).
                     </Text>
+
+                    {(cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout) ? (
+                      <View style={{ marginTop: 8, padding: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8 }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534', marginBottom: 6 }}>
+                          🎯 % Reintegro kcal allenamento (su stima MET × peso):
+                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          {[60, 75, 85, 100].map((pctOpt) => {
+                            const curPct = safeNum(cur.piano_dati?.fitness_reintegro_pct ?? 85) || 85;
+                            const act = curPct === pctOpt;
+                            return (
+                              <TouchableOpacity
+                                key={pctOpt}
+                                onPress={() => updPianoRoot('fitness_reintegro_pct', pctOpt)}
+                                style={[s.chip, act && s.chipAct, { paddingVertical: 5, paddingHorizontal: 10 }]}
+                              >
+                                <Text style={[s.cTxt, act && s.cTxtAct]}>{pctOpt}%</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                          <TextInput
+                            style={[s.inp, { width: 58, textAlign: 'center', marginBottom: 0, paddingVertical: 4, backgroundColor: '#FFFFFF' }]}
+                            keyboardType="numeric"
+                            value={String(cur.piano_dati?.fitness_reintegro_pct ?? 85)}
+                            onChangeText={(v) => updPianoRoot('fitness_reintegro_pct', v.replace(/[^0-9]/g, ''))}
+                          />
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>%</Text>
+                        </View>
+                        <Text style={{ fontSize: 10, color: '#15803D', marginTop: 5, lineHeight: 14 }}>
+                          Formula: MET(sport, 4 livelli) × peso(kg) × ore × % scelta{'\n'}
+                          • 60–75%: dimagrimento / ricomposizione (reintegro parziale){'\n'}
+                          • 85%: standard amatore (compensa pause e stime teoriche) • 100%: reintegro pieno{'\n'}
+                          • Split surplus: 60/20/20 standard • 75% C / 15% P / 10% G se ≥ 90 min o Intensa
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 </View>
               );
