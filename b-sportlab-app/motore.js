@@ -394,6 +394,7 @@ export const normalizePaziente = (p) => {
     allow_self_fitness_workout: Boolean(p.allow_self_fitness_workout || piano.allow_self_fitness_workout),
     fitness_reintegro_pct: Math.max(40, Math.min(130, toNum(p.fitness_reintegro_pct ?? piano.fitness_reintegro_pct) || 85)),
     allow_ai_diario: Boolean(p.allow_ai_diario || piano.allow_ai_diario),
+    allow_strava_amatore: Boolean(p.allow_strava_amatore || piano.allow_strava_amatore),
     diario_alimentare: (p.diario_alimentare && typeof p.diario_alimentare === 'object' && !Array.isArray(p.diario_alimentare)) ? p.diario_alimentare : {},
     alimenti_personali: Array.isArray(p.alimenti_personali) ? p.alimenti_personali : [],
     visite_antropometriche: visite,
@@ -406,6 +407,7 @@ export const normalizePaziente = (p) => {
       lingua: piano.lingua || 'it',
       allow_custom_intra_diario: Boolean(p.allow_custom_intra_diario || piano.allow_custom_intra_diario),
       allow_self_kj_atleta: Boolean(p.allow_self_kj_atleta || piano.allow_self_kj_atleta),
+      allow_strava_amatore: Boolean(p.allow_strava_amatore || piano.allow_strava_amatore),
       anagrafica: {
         nome: p.anagrafica?.nome || p.nome || piano.anagrafica?.nome || '',
         cognome: p.anagrafica?.cognome || p.cognome || piano.anagrafica?.cognome || '',
