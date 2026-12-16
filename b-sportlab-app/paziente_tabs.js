@@ -3268,6 +3268,8 @@ export function ComponiPiattoView({
   isFixedMode = false,
   consumedItems = {},
   onToggleConsumed,
+  diaryEntries = {},
+  onRemoveDiaryEntry = null,
   lang = 'it',
 }) {
   const t = UI[lang] || UI.it;
@@ -3374,8 +3376,17 @@ export function ComponiPiattoView({
   const mealCheckedIds = Object.keys(consumedItems || {})
     .filter((k) => k.startsWith(prefix) && consumedItems[k])
     .map((k) => k.slice(prefix.length));
+  const mealDiaryEntries = diaryEntries[m] || [];
+  const diaryExtra = mealDiaryEntries.reduce(
+    (acc, e) => ({
+      c: acc.c + (Number(e.c) || 0),
+      p: acc.p + (Number(e.p) || 0),
+      f: acc.f + (Number(e.f) || 0),
+    }),
+    { c: 0, p: 0, f: 0 }
+  );
   const solved = M.solveComponiPiattoMeal
-    ? M.solveComponiPiattoMeal(mealData, mealCheckedIds)
+    ? M.solveComponiPiattoMeal(mealData, mealCheckedIds, diaryExtra)
     : null;
 
   const checkedSet = new Set(mealCheckedIds);
@@ -3436,7 +3447,7 @@ export function ComponiPiattoView({
   }
   if (!fatDone) missingSteps.push(lang === 'de' ? 'Gesunde Fette' : lang === 'fr' ? 'Bons lipides' : lang === 'en' ? 'Healthy fats' : 'Grassi buoni');
 
-  const isMealComplete = missingSteps.length === 0 && (mealCheckedIds.length > 0 || (solved && solved.checkedCount > 0));
+  const isMealComplete = missingSteps.length === 0 && (mealCheckedIds.length > 0 || mealDiaryEntries.length > 0 || (solved && solved.checkedCount > 0));
 
   return (
     <View style={{ marginBottom: 20 }}>
@@ -3448,7 +3459,7 @@ export function ComponiPiattoView({
       >
         {mealOrder.map((mealKey) => {
           const isAct = mealKey === m;
-          const mealHasItems = Object.keys(consumedItems || {}).some((k) => k.startsWith(`${mealKey}_`) && consumedItems[k]);
+          const mealHasItems = Object.keys(consumedItems || {}).some((k) => k.startsWith(`${mealKey}_`) && consumedItems[k]) || (diaryEntries[mealKey] || []).length > 0;
           return (
             <TouchableOpacity
               key={mealKey}
@@ -3498,6 +3509,39 @@ export function ComponiPiattoView({
             </View>
           ) : null}
         </View>
+
+        {/* Voci già registrate nel Diario Libero per questo pasto */}
+        {mealDiaryEntries.map((entry) => (
+          <View
+            key={entry.id}
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingVertical: 5,
+              paddingHorizontal: 8,
+              backgroundColor: '#EFF6FF',
+              borderRadius: 6,
+              marginTop: 6,
+              borderWidth: 1,
+              borderColor: '#BFDBFE',
+            }}
+          >
+            <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#1E3A8A' }}>
+                📖 {trFood(entry.nome, lang)} ({entry.grams}g {entry.isCooked ? (lang === 'de' ? 'gegart' : lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')})
+              </Text>
+              <Text style={{ fontSize: 10.5, color: '#3B82F6' }}>
+                {entry.kcal} kcal | {macroLetters(lang).p} {entry.p}g | {macroLetters(lang).c} {entry.c}g | {macroLetters(lang).f} {entry.f}g
+              </Text>
+            </View>
+            {!isFixedMode && onRemoveDiaryEntry ? (
+              <TouchableOpacity onPress={() => onRemoveDiaryEntry(m, entry.id)}>
+                <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: 'bold', padding: 4 }}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ))}
 
         {/* Stato Sintetico Guidato */}
         {!isFixedMode && m !== 'Pre-nanna' ? (
