@@ -494,7 +494,10 @@ export async function analizzaPastoAI({ codice, mode, imageBase64, audioBase64, 
 
   const res = await fetch(`${cleanUrl}/functions/v1/analyze-meal`, {
     method: 'POST',
-    headers: makeHeaders(),
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify({
       codice: cleanCode,
       mode,
