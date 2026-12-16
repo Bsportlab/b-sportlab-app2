@@ -488,6 +488,40 @@ export async function rinominaCodicePaziente(vecchioCodice, nuovoCodice) {
   throw new Error(rpcErr || 'Impossibile rinominare il codice paziente.');
 }
 
+export async function analizzaPastoAI({ codice, mode, imageBase64, audioBase64, mimeType, text, note, lang = 'it' }) {
+  const cleanCode = String(codice || '').trim().toUpperCase();
+  if (!cleanCode) throw new Error('Codice paziente mancante.');
+
+  const res = await fetch(`${cleanUrl}/functions/v1/analyze-meal`, {
+    method: 'POST',
+    headers: makeHeaders(),
+    body: JSON.stringify({
+      codice: cleanCode,
+      mode,
+      imageBase64: imageBase64 || undefined,
+      audioBase64: audioBase64 || undefined,
+      mimeType: mimeType || undefined,
+      text: text || undefined,
+      note: note || undefined,
+      lang,
+    }),
+  });
+
+  const rawText = await res.text().catch(() => '');
+  let parsed = null;
+  try {
+    parsed = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    parsed = null;
+  }
+
+  if (!res.ok) {
+    const serverMsg = parsed?.error || rawText || `HTTP ${res.status}`;
+    throw new Error(serverMsg);
+  }
+  return parsed || { items: [] };
+}
+
 export async function calcolaAntropometriaServer(misure) {
   try {
     const formattedPayload = {
