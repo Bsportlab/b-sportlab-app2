@@ -444,6 +444,24 @@ export function generaDiagnosiClinica({
     return `Le poids corporel (${peso} kg, morphotype osseux ${bioFr}) représente la somme du muscle, de la graisse, du squelette et des liquides. Le patient présente ${gFat}\nLe muscle représente ${muscoloSuFFMPct} % de la masse maigre. ${gDist}\n${nBmr}`;
   }
 
+  if (lang === 'de') {
+    const bioDe = biotipoOsseo === 'LONGILINEA' ? 'schlank' : biotipoOsseo === 'ROBUSTA' ? 'kräftig' : 'ausgeglichen';
+    const gFat = fatPct < (isM ? 7.0 : 14.0)
+      ? `einen sehr niedrigen Körperfettanteil von ${fatPct} %, optimal für sportliche Höchstleistung und Definition.`
+      : fatPct <= fatOttimale
+      ? `einen Körperfettanteil von ${fatPct} %, in optimalem sportlichem und gesundheitlichem Gleichgewicht.`
+      : `einen Körperfettanteil von ${fatPct} % (+${fatDiff} % über dem Fitness-Zielwert), mit gutem Potenzial für eine Körperrekomposition.`;
+    const gDist = Math.abs(scoreSup - scoreInf) <= 1.0
+      ? `Die Muskelverteilung ist zwischen Oberkörper (${scoreSup}/10) und Unterkörper (${scoreInf}/10) gut ausbalanciert.`
+      : scoreInf > scoreSup
+      ? `Die Unterkörpermuskulatur (${scoreInf}/10) ist im Vergleich zum Oberkörper (${scoreSup}/10) besonders stark ausgeprägt. Gezieltes Krafttraining für den Oberkörper wird empfohlen.`
+      : `Die Oberkörpermuskulatur (${scoreSup}/10) ist im Vergleich zum Unterkörper (${scoreInf}/10) sehr gut entwickelt. Gezieltes Beintraining wird empfohlen.`;
+    const nBmr = bmrDiff > 100
+      ? `Dank der hohen aktiven Muskelmasse (${muscoloPct} % des Körpergewichts bzw. ${muscoloSuFFMPct} % der fettfreien Masse) liegt der reale Grundumsatz bei ${bmrFITcompX} kcal/Tag – deutlich höher (+${bmrDiff} kcal) als bei pauschalen Standardformeln.`
+      : `Der berechnete Grundumsatz beträgt ${bmrFITcompX} kcal/Tag und entspricht der aktuellen Körperzusammensetzung.`;
+    return `Das Körpergewicht (${peso} kg, ${bioDe}er Knochenbau) setzt sich aus Muskelmasse, Fett, Skelett und Körperwasser zusammen. Der Patient weist ${gFat}\nDie Muskelmasse macht ${muscoloSuFFMPct} % der fettfreien Masse aus. ${gDist}\n${nBmr}`;
+  }
+
   let giudizioGrasso = '';
   if (fatPct < (isM ? 7.0 : 14.0)) {
     giudizioGrasso = `una percentuale di grasso del ${fatPct}%, estremamente contenuta e ottimale per la massima prestazione atletica e definizione.`;
