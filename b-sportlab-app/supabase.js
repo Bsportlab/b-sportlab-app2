@@ -762,6 +762,12 @@ export async function sendTestPushNotification() {
   });
 }
 
+export async function sendExpiringPlansPush() {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/intervals-sync`, 'POST', {
+    action: 'check_expiring_push',
+  });
+}
+
 // ─── STRAVA AMATORE (PAZIENTE + RIEPILOGO DOTTORE) ─────────────────────────────
 export async function getPatientStravaDoctorSummary(codice) {
   const clean = String(codice || '').trim().toUpperCase();
