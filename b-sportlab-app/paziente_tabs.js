@@ -2268,13 +2268,48 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
   };
 
   if (!ultima || !res.grasso) {
+    const patientTag = [norm.anagrafica?.nome, norm.anagrafica?.cognome].filter(Boolean).join(' ') || norm.codice || '';
+    const waText = lang === 'it'
+      ? `Ciao Dott. Baldassarre, sono ${patientTag ? patientTag + ' ' : ''}(${norm.codice || ''}) e vorrei fissare un appuntamento per una visita plicometrica (composizione corporea).`
+      : `Hi Dr. Baldassarre, I am ${patientTag ? patientTag + ' ' : ''}(${norm.codice || ''}) and I would like to book an appointment for a skinfold & body composition assessment.`;
+    const waUrl = `https://wa.me/393519246513?text=${encodeURIComponent(waText)}`;
+
     return (
-      <View style={s.card}>
-        <Text style={[s.bold, { fontSize: 15, color: '#0F172A', marginBottom: 6 }]}>
+      <View style={[s.card, { borderWidth: 1.5, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF' }]}>
+        <Text style={[s.bold, { fontSize: 16, color: '#0F172A', marginBottom: 6 }]}>
           📊 {lang === 'de' ? 'Körperzusammensetzung' : lang === 'fr' ? 'Composition Corporelle' : lang === 'en' ? 'Body Composition' : 'Composizione Corporea'}
         </Text>
-        <Text style={[s.txt, { color: '#64748B' }]}>
-          {lang === 'de' ? 'Für dein Profil liegt noch keine anthropometrische Messung vor.' : lang === 'fr' ? 'Aucune mesure anthropométrique enregistrée pour votre profil.' : lang === 'en' ? 'No anthropometric assessment recorded for your profile.' : 'Nessuna rilevazione antropometrica registrata per il tuo profilo.'}
+        <Text style={[s.txt, { color: '#475569', lineHeight: 19, marginBottom: 10 }]}>
+          {lang === 'de'
+            ? 'Für dein Profil liegt noch keine Hautfaltenmessung (Anthropometrie) vor. Bei einer Messung vor Ort bestimmen wir exakt Muskelmasse, Körperfettanteil und deinen tatsächlichen Grundumsatz.'
+            : lang === 'fr'
+            ? 'Aucun bilan anthropométrique (plis cutanés) n’est encore enregistré sur votre profil. La visite permet de mesurer précisément votre masse musculaire, votre masse grasse et votre métabolisme de base réel.'
+            : lang === 'en'
+            ? 'No skinfold / anthropometric assessment is recorded on your profile yet. An in-person visit measures muscle mass, body fat percentage, and your true resting metabolism.'
+            : 'Non è ancora stata registrata alcuna visita plicometrica sul tuo profilo. Con la valutazione antropometrica misuriamo con precisione massa muscolare, grasso corporeo e metabolismo basale reale.'}
+        </Text>
+        <TouchableOpacity
+          onPress={() => Linking.openURL(waUrl).catch(() => {})}
+          style={{
+            backgroundColor: '#16A34A',
+            borderRadius: 10,
+            paddingVertical: 12,
+            paddingHorizontal: 14,
+            alignItems: 'center',
+          }}
+        >
+          <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#FFFFFF', textAlign: 'center' }}>
+            💬 {lang === 'de'
+              ? 'Termin für Hautfaltenmessung per WhatsApp anfragen'
+              : lang === 'fr'
+              ? 'Prendre RDV pour un bilan sur WhatsApp'
+              : lang === 'en'
+              ? 'Book body composition visit on WhatsApp'
+              : 'Contatta il dottore su WhatsApp per prenotare'}
+          </Text>
+        </TouchableOpacity>
+        <Text style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 8 }}>
+          📞 +39 351 924 6513 • Torino / Sanremo
         </Text>
       </View>
     );
@@ -2745,7 +2780,7 @@ export function ProfileTab({
       >
         {[
           ["menu", lang === "de" ? "📋 Plan & PDF" : lang === "fr" ? "📋 Fiche & PDF" : lang === "en" ? "📋 Sheet & PDF" : "📋 Scheda & PDF"],
-          ...(hasAntropo ? [["antropo", lang === "de" ? "📊 Körperanalyse" : lang === "fr" ? "📊 Composition Corporelle" : lang === "en" ? "📊 Body Composition" : "📊 Composizione Corporea"]] : []),
+          ["antropo", lang === "de" ? "📊 Körperanalyse" : lang === "fr" ? "📊 Composition Corporelle" : lang === "en" ? "📊 Body Composition" : "📊 Composizione Corporea"],
           ["peso", t.tabWeightSub || (lang === "de" ? "⚖️ Gewichtsverlauf" : lang === "fr" ? "⚖️ Suivi du Poids" : "⚖️ Diario Peso")],
           ["filtri", lang === "de" ? "⚙️ Filter & Kost" : lang === "fr" ? "⚙️ Filtres & Régime" : lang === "en" ? "⚙️ Filters & Diet" : "⚙️ Filtri & Dieta"],
           ["preferiti", lang === "de" ? `❤️ Favoriten (${(favs || []).length})` : lang === "fr" ? `❤️ Favoris (${(favs || []).length})` : lang === "en" ? `❤️ Favorites (${(favs || []).length})` : `❤️ Preferiti (${(favs || []).length})`],
