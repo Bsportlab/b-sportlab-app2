@@ -392,6 +392,7 @@ export const normalizePaziente = (p) => {
     allow_custom_intra_diario: Boolean(p.allow_custom_intra_diario || piano.allow_custom_intra_diario),
     allow_self_kj_atleta: Boolean(p.allow_self_kj_atleta || piano.allow_self_kj_atleta),
     allow_self_fitness_workout: Boolean(p.allow_self_fitness_workout || piano.allow_self_fitness_workout),
+    fitness_reintegro_pct: Math.max(40, Math.min(130, toNum(p.fitness_reintegro_pct ?? piano.fitness_reintegro_pct) || 85)),
     allow_ai_diario: Boolean(p.allow_ai_diario || piano.allow_ai_diario),
     diario_alimentare: (p.diario_alimentare && typeof p.diario_alimentare === 'object' && !Array.isArray(p.diario_alimentare)) ? p.diario_alimentare : {},
     alimenti_personali: Array.isArray(p.alimenti_personali) ? p.alimenti_personali : [],
@@ -750,14 +751,15 @@ export const estimateFitnessWorkoutDelta = ({
   durationMin = 60,
   intensity = 'leggera',
   peso = 70,
+  reintegroPct = 85,
 } = {}) => {
   const actMap = FITNESS_WORKOUT_METS[activity] || FITNESS_WORKOUT_METS.cycling;
   const met = actMap[intensity] || actMap.leggera || 5.8;
   const mins = Math.max(10, Math.min(480, toNum(durationMin) || 60));
   const wKg = Math.max(40, Math.min(140, toNum(peso) || 70));
-  // Fattore prudenziale 0.85 per amatori per evitare sovrastime del dispendio calorico
+  const pct = Math.max(40, Math.min(130, toNum(reintegroPct) || 85));
   const rawKcal = met * wKg * (mins / 60);
-  const deltaKcal = Math.max(50, Math.round(rawKcal * 0.85));
+  const deltaKcal = Math.max(50, Math.round(rawKcal * (pct / 100)));
   const isCarbBoost = mins >= 90 || intensity === 'intensa';
   return {
     deltaKcal,
@@ -866,6 +868,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         durationMin: selfFitnessWorkout.durationMin,
         intensity: selfFitnessWorkout.intensity || 'leggera',
         peso,
+        reintegroPct: normPaz.fitness_reintegro_pct ?? 85,
       });
       const deltaKcal = toNum(selfFitnessWorkout.deltaKcal) || selfFitEst.deltaKcal;
       const extraP = Math.round((deltaKcal * (selfFitEst.protPct / 100)) / 4);
