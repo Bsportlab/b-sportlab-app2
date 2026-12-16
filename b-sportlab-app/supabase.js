@@ -157,6 +157,9 @@ if (row.piano_dati?.note_private_dottore) {
 if (row.note_private_dottore) {
   delete row.note_private_dottore;
 }
+if (row.piano_dati?.intervals_athlete_id) {
+  delete row.piano_dati.intervals_athlete_id;
+}
 return row;
 }
 
@@ -593,4 +596,215 @@ export async function calcolaAntropometriaServer(misure) {
     console.warn('Fallback calcolo antropometria locale:', e);
   }
   return null;
+}
+
+// ─── Helper condivisi per Edge Function & REST autenticate (Dottore) ──────────
+async function callAuthenticatedDoctorApi(url, method = 'GET', bodyObj = null, extraHeaders = {}) {
+  let token = await getAccessToken();
+  if (!token) throw new Error('Sessione dottore non attiva.');
+
+  const doFetch = (tok) =>
+    fetch(url, {
+      method,
+      headers: {
+        ...makeHeaders(tok),
+        ...extraHeaders,
+      },
+      ...(bodyObj !== null ? { body: JSON.stringify(bodyObj) } : {}),
+    });
+
+  let res = await doFetch(token);
+  if (res.status === 401) {
+    const fresh = await refreshDoctorToken();
+    if (fresh?.access_token) {
+      res = await doFetch(fresh.access_token);
+    }
+  }
+  const raw = await res.text().catch(() => '');
+  let parsed = null;
+  try {
+    parsed = raw ? JSON.parse(raw) : null;
+  } catch {
+    parsed = null;
+  }
+  if (!res.ok) {
+    throw new Error(parsed?.error || parsed?.message || raw || `HTTP ${res.status}`);
+  }
+  return parsed;
+}
+
+async function callPublicFunction(fnName, bodyObj) {
+  const res = await fetch(`${cleanUrl}/functions/v1/${fnName}`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(bodyObj || {}),
+  });
+  const raw = await res.text().catch(() => '');
+  let parsed = null;
+  try {
+    parsed = raw ? JSON.parse(raw) : null;
+  } catch {
+    parsed = null;
+  }
+  if (!res.ok) {
+    throw new Error(parsed?.error || raw || `HTTP ${res.status}`);
+  }
+  return parsed || {};
+}
+
+// ─── COACHPEAKING / SCREENSHOT IMPORT (AI DOTTORE) ────────────────────────────
+export async function scansionaSettimanaScreenshotAI({ imageBase64, mimeType = 'image/jpeg', note = '', lang = 'it' }) {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/analyze-meal`, 'POST', {
+    mode: 'schedule_screenshot',
+    imageBase64,
+    mimeType,
+    note,
+    lang,
+  });
+}
+
+// ─── INTERVALS.ICU (SOLO DOTTORE) & WEB PUSH LIVELLO B ────────────────────────
+export async function getIntervalsConfig(codice) {
+  const clean = String(codice || '').trim().toUpperCase();
+  if (!clean) return null;
+  const rows = await callAuthenticatedDoctorApi(
+    `${cleanUrl}/rest/v1/doctor_athlete_integrations?codice=eq.${encodeURIComponent(clean)}&select=*`,
+    'GET',
+  );
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+export async function saveIntervalsConfig({
+  codice,
+  patient_id = '',
+  intervals_athlete_id = '',
+  intervals_alert_enabled = true,
+  intervals_threshold_pct = 10,
+}) {
+  const clean = String(codice || '').trim().toUpperCase();
+  if (!clean) throw new Error('Codice paziente mancante.');
+  const payload = {
+    codice: clean,
+    patient_id: String(patient_id || ''),
+    intervals_athlete_id: String(intervals_athlete_id || '').trim(),
+    intervals_alert_enabled: Boolean(intervals_alert_enabled),
+    intervals_threshold_pct: Math.max(1, Math.min(100, Number(intervals_threshold_pct) || 10)),
+    updated_at: new Date().toISOString(),
+  };
+  return await callAuthenticatedDoctorApi(
+    `${cleanUrl}/rest/v1/doctor_athlete_integrations?on_conflict=codice`,
+    'POST',
+    payload,
+    { Prefer: 'resolution=merge-duplicates,return=representation' },
+  );
+}
+
+export async function importIntervalsWeek({ athleteId, startDate, numDays = 7 }) {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/intervals-sync`, 'POST', {
+    action: 'import_week',
+    athleteId,
+    startDate,
+    numDays,
+  });
+}
+
+export async function syncIntervalsReports({ codice = '', daysBack = 7, sendPush = true } = {}) {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/intervals-sync`, 'POST', {
+    action: 'sync_reports',
+    codice,
+    daysBack,
+    sendPush,
+  });
+}
+
+export async function getIntervalsReports({ codice = '', onlyPending = false, limit = 30 } = {}) {
+  const params = [`select=*`, `order=activity_date.desc,created_at.desc`, `limit=${Math.max(1, Math.min(100, limit))}`];
+  if (codice) params.push(`codice=eq.${encodeURIComponent(String(codice).trim().toUpperCase())}`);
+  if (onlyPending) {
+    params.push('dismissed=eq.false');
+    params.push('exceeds_threshold=eq.true');
+  }
+  const rows = await callAuthenticatedDoctorApi(`${cleanUrl}/rest/v1/intervals_activity_reports?${params.join('&')}`, 'GET');
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function updateIntervalsReportStatus(id, patch) {
+  if (!id) return null;
+  return await callAuthenticatedDoctorApi(
+    `${cleanUrl}/rest/v1/intervals_activity_reports?id=eq.${encodeURIComponent(String(id))}`,
+    'PATCH',
+    patch,
+    { Prefer: 'return=representation' },
+  );
+}
+
+export async function getPushPublicKey() {
+  const res = await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/intervals-sync`, 'POST', {
+    action: 'get_vapid_public_key',
+  });
+  return res?.publicKey || '';
+}
+
+export async function savePushSubscription(subscription, userAgent = '') {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/intervals-sync`, 'POST', {
+    action: 'save_push_sub',
+    subscription,
+    userAgent,
+  });
+}
+
+export async function sendTestPushNotification() {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/intervals-sync`, 'POST', {
+    action: 'test_push',
+  });
+}
+
+// ─── STRAVA AMATORE (PAZIENTE + RIEPILOGO DOTTORE) ─────────────────────────────
+export async function getPatientStravaDoctorSummary(codice) {
+  const clean = String(codice || '').trim().toUpperCase();
+  if (!clean) return { connected: false };
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/strava-sync`, 'POST', {
+    action: 'doctor_summary',
+    codice: clean,
+  });
+}
+
+export async function getStravaAuthUrl(codice, redirectUri) {
+  return await callPublicFunction('strava-sync', {
+    action: 'auth_url',
+    codice: String(codice || '').trim().toUpperCase(),
+    redirectUri,
+  });
+}
+
+export async function exchangeStravaCode(codice, oauthCode) {
+  return await callPublicFunction('strava-sync', {
+    action: 'exchange_code',
+    codice: String(codice || '').trim().toUpperCase(),
+    oauthCode,
+  });
+}
+
+export async function getPatientStravaStatus(codice) {
+  return await callPublicFunction('strava-sync', {
+    action: 'status',
+    codice: String(codice || '').trim().toUpperCase(),
+  });
+}
+
+export async function syncPatientStravaToday(codice) {
+  return await callPublicFunction('strava-sync', {
+    action: 'sync_today',
+    codice: String(codice || '').trim().toUpperCase(),
+  });
+}
+
+export async function disconnectPatientStrava(codice) {
+  return await callPublicFunction('strava-sync', {
+    action: 'disconnect',
+    codice: String(codice || '').trim().toUpperCase(),
+  });
 }
