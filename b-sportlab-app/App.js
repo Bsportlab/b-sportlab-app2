@@ -1127,6 +1127,7 @@ const allTargetDays = useMemo(() => {
       durationMin: mins,
       intensity: fitDraft.intensity,
       peso: pesoVal,
+      reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
     });
     const nextFit = {
       active: true,
@@ -2535,6 +2536,7 @@ const allTargetDays = useMemo(() => {
                       durationMin: mins,
                       intensity: fitDraft.intensity,
                       peso: pesoVal,
+                      reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
                     });
                     const rip = normPaz?.piano_dati?.riposo_fitness || { p: 140, f: 60, c: 160 };
                     const ripKcal = (M.toNum(rip.p) * 4) + (M.toNum(rip.f) * 9) + (M.toNum(rip.c) * 4);
