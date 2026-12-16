@@ -123,23 +123,23 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             </Text>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍲 Persönliche Rezepte</Text>
-              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                Ausgewogene Gerichte, exakt aufs Gramm genau an deinen Bedarf angepasst.
-              </Text>
-            </View>
-
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 🍽️ Teller-Baukasten</Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍽️ Teller-Baukasten</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Maximale Schnelligkeit: Wähle deine bevorzugten Kohlenhydrate, Proteine und Fette inklusive Roh-/Gar-Gewicht.
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 📖 Freies Tagebuch (Makro-Tracker)</Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 📖 Freies Tagebuch (Makro-Tracker)</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Volle Freiheit beim Zusammenstellen deiner Mahlzeiten – mit Live-Anzeige deiner verbleibenden Makros.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 🥗 Rezeptbuch</Text>
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                Ausgewogene Gerichte, exakt aufs Gramm genau an deinen Bedarf angepasst.
               </Text>
             </View>
           </View>
@@ -158,23 +158,23 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             </Text>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍲 Recettes Personnalisées</Text>
-              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                Plats équilibrés prêts à l'emploi avec ingrédients pesés au gramme exact pour vos besoins.
-              </Text>
-            </View>
-
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 🍽️ Composer une Assiette Simple</Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍽️ Composer une Assiette Simple</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Rapidité maximale : choisissez vos glucides, protéines et lipides préférés avec grammages calculés cru/cuit.
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 📖 Journal Libre (Macro-Tracker)</Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 📖 Journal Libre (Macro-Tracker)</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Liberté totale de composer vos repas en pesant vos aliments, avec suivi en temps réel des macros restantes.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 🥗 Livre de Recettes</Text>
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                Plats équilibrés prêts à l'emploi avec ingrédients pesés au gramme exact pour vos besoins.
               </Text>
             </View>
           </View>
@@ -193,23 +193,23 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             </Text>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍲 Personalized Recipes</Text>
-              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                Balanced ready dishes with ingredients portioned to the exact gram for your needs.
-              </Text>
-            </View>
-
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 🍽️ Build a Simple Plate</Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍽️ Build a Simple Plate</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Maximum speed: pick your preferred carbs, proteins, and fats with weights pre-calculated raw/cooked.
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 📖 Free Diary (Macro-Tracker)</Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 📖 Free Diary (Macro-Tracker)</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Freedom to assemble meals weighing foods freely, with real-time indicators of remaining macros.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 🥗 Recipes Book</Text>
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                Balanced ready dishes with ingredients portioned to the exact gram for your needs.
               </Text>
             </View>
           </View>
@@ -228,23 +228,23 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             </Text>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍲 Ricettario Personalizzato</Text>
-              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                Piatti pronti bilanciati con ingredienti dosati al grammo esatto per il tuo fabbisogno.
-              </Text>
-            </View>
-
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 🍽️ Componi Piatto Semplice</Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>1. 🍽️ Componi Piatto Semplice</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Massima rapidità: scegli la tua fonte di carboidrati, proteine e grassi preferita con i pesi già calcolati a crudo/cotto.
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 📖 Diario Libero (Macro-Tracker)</Text>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>2. 📖 Diario Libero (Macro-Tracker)</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Libertà di comporre il pasto pesando a piacere gli alimenti, con indicatore real-time dei macronutrienti rimanenti.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 🥗 Ricettario Personalizzato</Text>
+              <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                Piatti pronti bilanciati con ingredienti dosati al grammo esatto per il tuo fabbisogno.
               </Text>
             </View>
           </View>
