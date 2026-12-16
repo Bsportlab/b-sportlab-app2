@@ -92,6 +92,20 @@ export function trMomentoIntegratore(id, lang = 'it') {
     };
     if (frMap[id]) return frMap[id];
   }
+  if (lang === 'de') {
+    const deMap = {
+      colazione: '🌅 Morgens / Frühstück',
+      pranzo: '🕛 Mittagessen',
+      cena: '🌙 Abends / Abendessen',
+      notte: '🛌 Vor dem Schlafen',
+      dopo_allenamento: '🥤 Nach dem Training',
+      pre_wo: '⚡ Pre-Workout (30 Min. vorher)',
+      intra_wo: '🚴 Intra-Workout (in der Trinkflasche)',
+      post_wo: '🥤 Post-Workout (Sofortige Regeneration)',
+      tutti: '🌍 Jederzeit',
+    };
+    if (deMap[id]) return deMap[id];
+  }
   const found = MOMENTI_INTEGRATORI.find((m) => m[0] === id);
   return found ? found[1] : String(id || '');
 }
@@ -377,6 +391,7 @@ export const normalizePaziente = (p) => {
     mostra_note_dottore: p.mostra_note_dottore !== undefined ? Boolean(p.mostra_note_dottore) : (piano.mostra_note_dottore !== undefined ? Boolean(piano.mostra_note_dottore) : true),
     allow_custom_intra_diario: Boolean(p.allow_custom_intra_diario || piano.allow_custom_intra_diario),
     allow_self_kj_atleta: Boolean(p.allow_self_kj_atleta || piano.allow_self_kj_atleta),
+    allow_ai_diario: Boolean(p.allow_ai_diario || piano.allow_ai_diario),
     diario_alimentare: (p.diario_alimentare && typeof p.diario_alimentare === 'object' && !Array.isArray(p.diario_alimentare)) ? p.diario_alimentare : {},
     alimenti_personali: Array.isArray(p.alimenti_personali) ? p.alimenti_personali : [],
     visite_antropometriche: visite,
