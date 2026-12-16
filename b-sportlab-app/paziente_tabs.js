@@ -4070,7 +4070,7 @@ export function DiarioLiberoView({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
-      const candidateTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      const candidateTypes = ['audio/webm', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg', 'audio/ogg;codecs=opus'];
       const chosenType = candidateTypes.find((mt) => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(mt)) || '';
       const recorder = chosenType ? new window.MediaRecorder(stream, { mimeType: chosenType }) : new window.MediaRecorder(stream);
       audioChunksRef.current = [];
@@ -4078,8 +4078,9 @@ export function DiarioLiberoView({
         if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
       };
       recorder.onstop = () => {
-        const mimeType = recorder.mimeType || chosenType || 'audio/webm';
-        const blob = new Blob(audioChunksRef.current, { type: mimeType });
+        const rawMime = recorder.mimeType || chosenType || 'audio/webm';
+        const mimeType = String(rawMime).split(';')[0].trim().toLowerCase() || 'audio/webm';
+        const blob = new Blob(audioChunksRef.current, { type: rawMime });
         try { stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
         mediaStreamRef.current = null;
         mediaRecorderRef.current = null;
@@ -4090,7 +4091,9 @@ export function DiarioLiberoView({
         }
         const reader = new FileReader();
         reader.onload = () => {
-          const base64 = String(reader.result || '').replace(/^data:[^;]+;base64,/, '');
+          const dataStr = String(reader.result || '');
+          const commaIdx = dataStr.indexOf(',');
+          const base64 = commaIdx !== -1 ? dataStr.slice(commaIdx + 1) : dataStr.replace(/^data:.*?;base64,/, '');
           const audioObj = { base64, mimeType };
           setAiAudioData(audioObj);
           runAiAnalysis({ mode: 'audio', audioData: audioObj, noteText: aiNote });
@@ -4099,7 +4102,7 @@ export function DiarioLiberoView({
         reader.readAsDataURL(blob);
       };
       mediaRecorderRef.current = recorder;
-      recorder.start();
+      recorder.start(250);
       setAiRecording(true);
     } catch (err) {
       setAiError(lang === 'de'
