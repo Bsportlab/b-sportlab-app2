@@ -956,6 +956,289 @@ const CONSIGLI_TR = {
         }
       ]
     }
+  },
+  de: {
+    chimica: {
+      title: "Chemie, Mikroplastik & endokrine Disruptoren",
+      subtitle: "Schütze dein Hormonsystem vor unsichtbaren Belastungen.",
+      summary: "Die Qualität deiner Ernährung hängt auch von den Materialien beim Kochen und Aufbewahren ab.",
+      points: [
+        {
+          titolo: "Beschädigte Antihaft-Pfannen (PFAS & PTFE)",
+          testo: "Zerkratzte oder sich ablösende Beschichtungen sollten sofort aussortiert werden. Bei starker Hitze können Mikropartikel und PFAS-Verbindungen freigesetzt werden, die als endokrine Disruptoren den Hormon- und Schilddrüsenstoffwechsel belasten.",
+          consiglio: "Nutze nur unbeschädigte Pfannen bei mittlerer Hitze oder wechsle zu inertem Edelstahl 18/10, Gusseisen oder zertifizierter Keramik."
+        },
+        {
+          titolo: "PET-Flaschen und Sommerhitze",
+          testo: "Einweg-PET-Flaschen sind zwar BPA-frei, doch bei Hitze (z. B. im geparkten Auto über 60–70 °C) wandern Antimon, Weichmacher und Nanoplastik deutlich schneller ins Wasser.",
+          consiglio: "Lass Plastikflaschen nie in der prallen Sonne liegen. Für Alltag und Sport eignen sich Edelstahl- oder Glasflaschen optimal."
+        },
+        {
+          titolo: "Pestizide: Wann Bio wirklich zählt",
+          testo: "Du musst nicht alles in Bio-Qualität kaufen: Priorisiere dünnschalige oder poröse Sorten (Erdbeeren, Äpfel, Beeren, Trauben, Spinat). Früchte mit dicker Schale (Bananen, Avocados, Orangen) sind auch konventionell unproblematisch.",
+          consiglio: "Obst und Gemüse immer gründlich unter fließendem Wasser abspülen – ein kurzes Bad mit etwas Natron entfernt Oberflächenrückstände zusätzlich."
+        },
+        {
+          titolo: "Die Regel der kurzen Zutatenliste",
+          testo: "Je weniger Zutaten auf dem Etikett stehen, desto naturbelassener ist das Produkt. Lange Listen aus Emulgatoren, Verdickungsmitteln und Aromen weisen auf hochverarbeitete Kost hin.",
+          consiglio: "Hat ein Produkt mehr als 5 Zutaten oder unverständliche Zusatzstoffe, genieße es nur selten und bevorzuge frische Grundzutaten."
+        }
+      ]
+    },
+    cottura: {
+      title: "Garmethoden: Nährstoffe bewahren, Schadstoffe vermeiden",
+      subtitle: "Schonendes Kochen versorgt den Körper ohne unnötige Entzündungsreize.",
+      summary: "Hitze verändert Lebensmittel: Sanftes Garen macht Speisen bekömmlich, Verbrennen erzeugt Schadstoffe.",
+      points: [
+        {
+          titolo: "Bevorzugte schonende Garmethoden",
+          testo: "Dämpfen ist ideal, denn hitzeempfindliche Vitamine (Vitamin C, B-Vitamine), Polyphenole und Mineralstoffe bleiben erhalten statt ins Kochwasser auszulaugen. Auch sanftes Schmoren und moderates Backen (150–175 °C) sind optimal.",
+          consiglio: "Gemüse bissfest (al dente) garen: So bleiben mehr Vitamine erhalten und der Blutzuckeranstieg fällt sanfter aus."
+        },
+        {
+          titolo: "Angebrannte Stellen (Acrylamid & PAK)",
+          testo: "Stark gebräunte oder schwarze Stellen an Pizza, Toast, Bratkartoffeln und Grillfleisch enthalten Acrylamid, PAK und heterozyklische Amine – proentzündliche und potenziell schädliche Verbindungen.",
+          consiglio: "Verbrannte Ränder immer großzügig wegschneiden und beim Backen möglichst unter 180 °C bleiben."
+        },
+        {
+          titolo: "Richtiger Umgang mit nativem Olivenöl extra",
+          testo: "Hochwertiges Olivenöl ist reich an Polyphenolen, sollte aber nie bis zum Rauchpunkt überhitzt werden (dabei entsteht reizendes Acrolein).",
+          consiglio: "Zum Anbraten nur wenig Öl bei moderater Temperatur nutzen und den Hauptteil frisch kalt über das fertige Gericht träufeln."
+        }
+      ]
+    },
+    conservazione: {
+      title: "Aufbewahrung & sicheres Meal Prep",
+      subtitle: "Gesunde Mahlzeiten richtig kühlen, lagern und auftauen.",
+      summary: "Vorkochen spart enorm viel Zeit, verlangt aber saubere Kühlketten gegen Keime.",
+      points: [
+        {
+          titolo: "Die 2-Stunden-Abkühlregel",
+          testo: "Gekochter Reis, Nudeln oder Fleisch sollten nicht stundenlang bei Raumtemperatur (Gefahrenzone 15–55 °C) stehen bleiben, da sich Bakterien dort rasant vermehren.",
+          consiglio: "Gekochte Speisen flach in Glasbehälter portionieren, damit sie zügig abkühlen, und innerhalb von 60–90 Minuten kühl stellen."
+        },
+        {
+          titolo: "Sicherheit bei gekochtem Reis (Bacillus cereus)",
+          testo: "Bleibt gekochter Reis zu lange ungekühlt stehen, können sich Sporen von Bacillus cereus vermehren und hitzestabile Toxine bilden.",
+          consiglio: "Gekochten Reis oder Getreide luftdicht im Kühlschrank lagern und innerhalb von 48–72 Stunden verbrauchen."
+        },
+        {
+          titolo: "Richtiges Auftauen",
+          testo: "Fleisch, Fisch oder fertige Gerichte nie über Stunden auf der Küchenplatte auftauen: Außen keimt es bereits, während der Kern noch gefroren ist.",
+          consiglio: "Immer über Nacht im Kühlschrank auftauen oder direkt die Auftaufunktion nutzen."
+        }
+      ]
+    },
+    stagionalita: {
+      title: "Saisonalität, Rotation & Vielfalt",
+      subtitle: "Stärke dein Darmmikrobiom und optimiere die Mikronährstoffzufuhr.",
+      summary: "Jeden Tag dieselben 4 Lebensmittel zu essen verarmt die Darmflora – Gesundheit lebt von Abwechslung.",
+      points: [
+        {
+          titolo: "Warum saisonal essen mehr Nährstoffe liefert",
+          testo: "Unter natürlichem Sonnenlicht gereiftes Saison-Gemüse enthält oft doppelt so viele Polyphenole, Flavonoide und Vitamine wie Treibhausware – bei besserem Geschmack.",
+          consiglio: "Orientiere dich am Jahreskalender: im Winter Zitrusfrüchte, Kohlsorten und Radicchio; im Sommer Tomaten, Pfirsiche und Zucchini."
+        },
+        {
+          titolo: "Abwechslung für das Mikrobiom",
+          testo: "Immer nur Reis und Hähnchen reduziert die bakterielle Vielfalt im Darm. Verschiedene Körner (Dinkel, Gerste, Quinoa, Hafer, Buchweizen) nähren unterschiedliche nützliche Bakterienstämme.",
+          consiglio: "Rotiere deine Eiweißquellen über die Woche: fetter Seefisch (Omega-3), mageres Fleisch, Eier, Hülsenfrüchte und Milchprodukte."
+        },
+        {
+          titolo: "Die 5-Farben-Regel auf dem Teller",
+          testo: "Jede Pflanzenfarbe liefert eigene Schutzstoffe: Rot (Lycopin), Orange (Beta-Carotin), Grün (Folsäure, Lutein), Blau/Violett (Anthocyane), Weiß (Quercetin, Allicin).",
+          consiglio: "Kombiniere möglichst 3–4 verschiedene Pflanzenfarben pro Tag."
+        }
+      ]
+    },
+    idratazione: {
+      title: "Strategische Flüssigkeitszufuhr in Alltag & Sport",
+      subtitle: "Wasser ist dein erstes und wirksamstes Leistungs-Supplement.",
+      summary: "Muskulatur besteht zu über 70 % aus Wasser: Schon leichtes Defizit senkt Kraft und Regeneration.",
+      points: [
+        {
+          titolo: "Was Dehydrierung wirklich kostet",
+          testo: "Bereits ein Flüssigkeitsverlust von 2 % des Körpergewichts (~1,4 kg bei 70 kg) reduziert Kraft und Ausdauer um 10–15 % und erhöht Puls sowie Krampfrisiko.",
+          consiglio: "Nicht erst trinken, wenn Durst entsteht – Durst ist bereits ein spätes Warnsignal."
+        },
+        {
+          titolo: "Wie viel Wasser brauchst du täglich?",
+          testo: "Pauschale „2 Liter für alle“ greifen zu kurz. Der Grundbedarf liegt bei ca. 30–35 ml pro kg Körpergewicht (bei 70 kg = 2,1–2,4 L) plus 500–1000 ml pro Stunde intensivem Training.",
+          consiglio: "Über den Tag verteilt in kleinen Schlucken trinken statt selten einen halben Liter auf einmal."
+        },
+        {
+          titolo: "Morgen-Hydration & Urinfarben-Check",
+          testo: "Über Nacht verliert der Körper Flüssigkeit über Atmung und Haut. 1–2 Gläser Wasser direkt nach dem Aufstehen bringen Kreislauf und Verdauung in Schwung.",
+          consiglio: "Ideal ist helles Strohgelb – ist der Urin dunkelgelb, direkt zwei Gläser Wasser nachlegen."
+        }
+      ]
+    },
+    alcool: {
+      title: "Alkohol, Muskelregeneration & Stoffwechsel",
+      subtitle: "Die Wirkung von Ethanol verstehen und bewusst einordnen.",
+      summary: "Der Körper behandelt Alkohol als vorrangigen Giftstoff – während des Abbaus pausiert die Fettverbrennung.",
+      points: [
+        {
+          titolo: "Leere Kalorien & gestoppte Fettverbrennung",
+          testo: "Alkohol liefert 7 kcal/g ohne Nährstoffe. Da er nicht gespeichert werden kann, priorisiert die Leber den Abbau und bremst vorübergehend die Fettverbrennung.",
+          consiglio: "Meide Alkohol in den 24 Stunden rund um harte Trainingseinheiten oder Wettkämpfe."
+        },
+        {
+          titolo: "Gebremste Muskelproteinsynthese & Tiefschlaf",
+          testo: "Alkohol senkt die muskuläre Proteinsynthese um bis zu 25–30 % und zerstückelt den erholsamen Tiefschlaf sowie die nächtliche Wachstumshormon-Ausschüttung.",
+          consiglio: "Wenn du abends etwas trinkst, höre mindestens 2 Stunden vor dem Schlafengehen damit auf."
+        },
+        {
+          titolo: "Die 1:1-Regel & nicht auf leeren Magen",
+          testo: "Alkohol entzieht dem Körper Flüssigkeit; auf nüchternen Magen schießt der Blutalkohol steil nach oben.",
+          consiglio: "Zu jedem alkoholischen Getränk ein großes Glas Wasser trinken und Alkohol nur zu einer ausgewogenen Mahlzeit kombinieren."
+        }
+      ]
+    },
+    sale_iodato: {
+      title: "Salz, Natrium, Sport & Jodsalz",
+      subtitle: "Salz ist kein Feind: Richtig dosiert schützt es Schilddrüse und Leistung.",
+      summary: "Kompletter Salzverzicht fördert Wassereinlagerungen und Schlappheit. WHO-Leitsatz: wenig Salz, aber jodiert.",
+      points: [
+        {
+          titolo: "Warum JODSALZ für die Schilddrüse zählt",
+          testo: "Jod ist unentbehrlich für die Schilddrüsenhormone T3 und T4, die deinen Grundumsatz steuern. Erwachsene brauchen ca. 150 µg täglich – unjodiertes Meersalz oder Himalaya-Salz deckt dies oft nicht.",
+          consiglio: "Halte dich an die WHO-Empfehlung: „Wenig Salz, dafür konsequent JODSALZ“."
+        },
+        {
+          titolo: "Natrium ist im Sport unverzichtbar",
+          testo: "Zu wenig Salz aktiviert Aldosteron, verschlechtert Wassereinlagerungen und führt zu niedrigem Blutdruck, Müdigkeit und Krämpfen.",
+          consiglio: "Würze hausgemachte Mahlzeiten normal – meide lieber verstecktes Salz in Fertigprodukten und Snacks."
+        }
+      ]
+    },
+    caffeina: {
+      title: "Kaffee & Koffein: Warum maximal 3 Tassen pro Tag",
+      subtitle: "Wachheit nutzen, ohne Rezeptoren und Schlafqualität zu belasten.",
+      summary: "Bis zu 3 Tassen Kaffee pro Tag liefern wertvolle Polyphenole. Darüber hinaus leiden Cortisol und Schlaf.",
+      points: [
+        {
+          titolo: "Warum 3 Tassen/Tag die EFSA-Obergrenze sind",
+          testo: "Die EFSA empfiehlt für gesunde Erwachsene maximal 300–400 mg Koffein/Tag (etwa 3 Espressi). Höhere Mengen erhöhen Ruhe-Cortisol, Gewöhnung und hemmen die Eisenaufnahme.",
+          consiglio: "Bleibe bei 2–3 über den Tag verteilten Tassen für Fokus ohne Nebenwirkungen."
+        },
+        {
+          titolo: "Timing: Die 90-Minuten-Regel & Nachmittags-Stopp",
+          testo: "Direkt nach dem Aufwachen ist der natürliche Cortisolspiegel ohnehin hoch, und Koffein hat eine Halbwertszeit von 5–7 Stunden.",
+          consiglio: "Warte morgens 60–90 Minuten bis zum ersten Kaffee und lege nach 14:00–14:30 Uhr eine Koffeinpause ein."
+        }
+      ]
+    },
+    fame_emotiva: {
+      title: "Körperlicher Hunger vs. emotionaler Appetit",
+      subtitle: "Signale des Körpers ohne Schuldgefühle richtig deuten.",
+      summary: "Körperlicher Hunger entsteht im Magen; emotionaler Hunger kommt durch Stress, Langeweile oder Dopamin-Suche.",
+      points: [
+        {
+          titolo: "In 5 Sekunden unterscheiden",
+          testo: "Echter Hunger baut sich langsam auf und lässt sich mit jeder vollwertigen Mahlzeit stillen. Emotionaler Appetit kommt schlagartig und verlangt gezielt nach Süßem oder Knabbereien.",
+          consiglio: "Stell dir die Probe-Frage: „Hätte ich jetzt Lust auf einen Apfel oder Gemüse?“ Wenn nicht, ist es Stress oder Gewohnheit – kein echter Hunger."
+        },
+        {
+          titolo: "Wasser- & 10-Minuten-Reset",
+          testo: "Ein akuter Heißhunger-Impuls flaut meist nach 8–12 Minuten deutlich ab, wenn man den Reiz kurz unterbricht.",
+          consiglio: "Trink ein großes Glas kaltes Wasser, verlass kurz die Küche und geh 10 Minuten an die frische Luft."
+        }
+      ]
+    },
+    digestione: {
+      title: "Verdauung, Kauen & Völlegefühl vermeiden",
+      subtitle: "Verdauung beginnt im Mund: einfache Gewohnheiten gegen Blähbauch.",
+      summary: "Hastiges Herunterschlingen überlastet den Magen und fördert unangenehme Gärprozesse.",
+      points: [
+        {
+          titolo: "Gründliches Kauen & Speichel-Amylase",
+          testo: "Der Magen hat keine Zähne. Große Bissen gären leichter im Dickdarm, während der Speichel bereits im Mund beginnt, Stärke vorzuverdauen.",
+          consiglio: "Jeden Bissen 15–20-mal kauen – besonders Pasta, Reis und Vollkorn werden so viel bekömmlicher."
+        },
+        {
+          titolo: "In Ruhe essen aktiviert die Verdauung",
+          testo: "Im Stehen, unter Zeitdruck oder vor E-Mails zu essen hält den Körper im Stressmodus und drosselt die Magen-Darm-Durchblutung.",
+          consiglio: "Im Sitzen essen, vor dem ersten Bissen drei ruhige Atemzüge nehmen und Bildschirme kurz zur Seite legen."
+        },
+        {
+          titolo: "Praxistipps für Hülsenfrüchte",
+          testo: "Hülsenfrüchte enthalten fermentierbare Ballaststoffe, an die sich der Darm erst gewöhnen muss.",
+          consiglio: "Mit geschälten roten Linsen beginnen, Konserven gründlich abspülen und mit Lorbeer oder Fenchelsamen zubereiten."
+        }
+      ]
+    },
+    sonno: {
+      title: "Schlaf & Regenerationshormone",
+      subtitle: "Erholsamer Schlaf ist fester Teil von Training und Ernährung.",
+      summary: "Schlafmangel steigert das Hungergefühl und bremst den Fettabbau – Schlaf ist ein Stoffwechsel-Grundpfeiler.",
+      points: [
+        {
+          titolo: "Einfluss auf Ghrelin & Leptin",
+          testo: "Weniger als 7 Stunden Schlaf erhöhen Ghrelin (Hungerhormon) um ca. 25 % und senken Leptin (Sättigung), was tagsüber Heißhunger begünstigt.",
+          consiglio: "Peile konstant 7–8 Stunden guten Schlaf an, um Appetit und Muskelmasse stabil zu halten."
+        },
+        {
+          titolo: "Nächtliche Wachstumshormon-Spitze (GH)",
+          testo: "Über 70 % des täglichen GH werden im Tiefschlaf ausgeschüttet – entscheidend für Muskelreparatur und Fettstoffwechsel.",
+          consiglio: "Feste Schlafenszeiten einhalten und 45 Minuten vor dem Schlafen grelle Bildschirme meiden."
+        }
+      ]
+    },
+    spezie: {
+      title: "Gewürze, Kräuter & tägliche Antioxidantien",
+      subtitle: "Kleine Zusätze, die Alltagsmahlzeiten stoffwechselaktiv aufwerten.",
+      summary: "Kräuter und Gewürze besitzen eine extrem hohe Polyphenol-Dichte – großzügig einsetzen!",
+      points: [
+        {
+          titolo: "Zimt & Insulinsensitivität",
+          testo: "Polyphenole im Zimt unterstützen die Glukoseaufnahme in die Muskelzelle und glätten Blutzuckerspitzen nach dem Essen.",
+          consiglio: "Einen halben Teelöffel Zimt in Haferflocken, griechischen Joghurt oder Bratapfel rühren."
+        },
+        {
+          titolo: "Kurkuma + schwarzer Pfeffer",
+          testo: "Curcumin wirkt stark entzündungshemmend; Piperin aus schwarzem Pfeffer erhöht die Aufnahme im Darm deutlich.",
+          consiglio: "Kurkuma immer mit einer Prise schwarzem Pfeffer und etwas gutem Fett (z. B. Olivenöl) kombinieren."
+        },
+        {
+          titolo: "Rosmarin & Salbei beim Braten",
+          testo: "Die Antioxidantien in mediterranen Kräutern reduzieren freie Radikale beim scharfen Anbraten von Fleisch oder Fisch.",
+          consiglio: "Fleisch und Fisch vor dem Garen kurz mit frischen oder getrockneten Kräutern marinieren."
+        }
+      ]
+    },
+    diario_libero: {
+      title: "Freies Tagebuch & flexible Alltagspraxis",
+      subtitle: "Ernährungsbewusstsein und Freiheit ohne Waagen-Stress.",
+      summary: "Das Freie Tagebuch ist dein Kompass für Restaurant, Reisen oder eigene Rezepte: Ziel ist Kontinuität am Tagesende.",
+      points: [
+        {
+          titolo: "Goldene Regel: Gesamtbild statt Perfektion",
+          testo: "Das Freie Tagebuch soll keinen Druck erzeugen: Ziele darauf ab, am Tagesende nahe an deinen Eiweiß-, Kohlenhydrat- und Fett-Zielen zu landen.",
+          consiglio: "Orientiere dich an der dunklen Tagesleiste oben – sie aktualisiert sich nach jedem Eintrag live."
+        },
+        {
+          titolo: "Top-Priorität: Tägliches Eiweißziel",
+          testo: "An flexiblen Tagen hat das Eiweißziel Vorrang, um Muskelmasse zu schützen und lange satt zu bleiben.",
+          consiglio: "Baue jede Mahlzeit zuerst um eine gute Proteinquelle und ergänze dann Kohlenhydrate und Fette passend zu deiner Aktivität."
+        },
+        {
+          titolo: "Auswärts essen & Restaurant",
+          testo: "Lass das Tracking im Restaurant nicht aus Angst vor Ungenauigkeit weg – einfache Schätzwerte reichen völlig.",
+          consiglio: "Faustregeln: 1 Teller Pasta ≈ 90–100 g roh; 1 handgroßes Stück Fleisch/Fisch ≈ 150 g; 1 EL Olivenöl ≈ 9–10 g."
+        },
+        {
+          titolo: "Gekochtes vs. rohes Gewicht",
+          testo: "Wenn du für mehrere Tage oder die Familie vorkochst, schalte im Tagebuch einfach auf „Gekocht“ um – der Garfaktor wird automatisch berücksichtigt.",
+          consiglio: "Pasta und Reis verdoppeln ihr Gewicht etwa (ca. 2,2–2,4x), Fleisch und Fisch verlieren beim Garen ca. 15–20 % Wasser."
+        },
+        {
+          titolo: "Viel Gemüse & kein „Straf-Fasten“",
+          testo: "War das Mittagessen einmal üppiger, lass das Abendessen niemals komplett aus – Fasten aus schlechtem Gewissen treibt Cortisol und Heißhunger hoch.",
+          consiglio: "Iss reichlich rohes oder gedämpftes Gemüse (Öl mitberechnen) und eine leichte, eiweißbetonte Abendmahlzeit."
+        }
+      ]
+    }
   }
 };
 
@@ -1000,9 +1283,9 @@ export function TipsTab({ lang = "it" }) {
     <View style={{ marginBottom: 30 }}>
       {/* Intestazione */}
       <View style={{ marginBottom: 14 }}>
-        <Text style={s.sec}>💡 {lang === 'fr' ? 'Guide & Conseils du Nutritionniste' : lang === 'en' ? 'Nutritionist Guide & Tips' : 'Guida & Consigli del Nutrizionista'}</Text>
+        <Text style={s.sec}>💡 {lang === 'de' ? 'Leitfaden & Tipps vom Ernährungsberater' : lang === 'fr' ? 'Guide & Conseils du Nutritionniste' : lang === 'en' ? 'Nutritionist Guide & Tips' : 'Guida & Consigli del Nutrizionista'}</Text>
         <Text style={{ fontSize: 13, color: "#475569", lineHeight: 18 }}>
-          {lang === 'fr' ? 'Recommandations pratiques basées sur des preuves cliniques pour optimiser la santé, la sécurité alimentaire et la récupération sportive.' : lang === 'en' ? 'Practical recommendations based on clinical evidence to optimize health, food safety, and athletic recovery.' : 'Raccomandazioni pratiche basate su evidenze cliniche per ottimizzare la salute, la sicurezza alimentare e il recupero sportivo.'}
+          {lang === 'de' ? 'Praxisnahe Empfehlungen auf wissenschaftlicher Basis für Gesundheit, Lebensmittelsicherheit und sportliche Regeneration.' : lang === 'fr' ? 'Recommandations pratiques basées sur des preuves cliniques pour optimiser la santé, la sécurité alimentaire et la récupération sportive.' : lang === 'en' ? 'Practical recommendations based on clinical evidence to optimize health, food safety, and athletic recovery.' : 'Raccomandazioni pratiche basate su evidenze cliniche per ottimizzare la salute, la sicurezza alimentare e il recupero sportivo.'}
         </Text>
       </View>
 
@@ -1010,7 +1293,7 @@ export function TipsTab({ lang = "it" }) {
       <View style={{ marginBottom: 12 }}>
         <TextInput
           style={[s.inp, { textAlign: "left", fontSize: 13, paddingHorizontal: 12, outlineStyle: "none" }]}
-          placeholder={lang === 'fr' ? '🔍 Rechercher par thème (ex. microplastiques, sel, sommeil...)' : lang === 'en' ? '🔍 Search by topic (e.g. microplastics, salt, sleep...)' : '🔍 Cerca per argomento (es. microplastiche, sale, sonno...)'}
+          placeholder={lang === 'de' ? '🔍 Nach Thema suchen (z. B. Mikroplastik, Salz, Schlaf...)' : lang === 'fr' ? '🔍 Rechercher par thème (ex. microplastiques, sel, sommeil...)' : lang === 'en' ? '🔍 Search by topic (e.g. microplastics, salt, sleep...)' : '🔍 Cerca per argomento (es. microplastiche, sale, sonno...)'}
           value={search}
           onChangeText={setSearch}
         />
@@ -1024,10 +1307,10 @@ export function TipsTab({ lang = "it" }) {
         style={{ marginBottom: 16 }}
       >
         {[
-          ["all", lang === 'fr' ? "Tous (12)" : lang === 'en' ? "All (12)" : "Tutte (12)"],
-          ["cucina", lang === 'fr' ? "🍳 Cuisine & Alimentation" : lang === 'en' ? "🍳 Kitchen & Food" : "🍳 Cucina & Cibo"],
-          ["corpo", lang === 'fr' ? "🧬 Santé & Corps" : lang === 'en' ? "🧬 Health & Body" : "🧬 Salute & Corpo"],
-          ["abitudini", lang === 'fr' ? "🧘 Mode de Vie" : lang === 'en' ? "🧘 Lifestyle" : "🧘 Stile di Vita"],
+          ["all", lang === 'de' ? "Alle (13)" : lang === 'fr' ? "Tous (13)" : lang === 'en' ? "All (13)" : "Tutte (13)"],
+          ["cucina", lang === 'de' ? "🍳 Küche & Lebensmittel" : lang === 'fr' ? "🍳 Cuisine & Alimentation" : lang === 'en' ? "🍳 Kitchen & Food" : "🍳 Cucina & Cibo"],
+          ["corpo", lang === 'de' ? "🧬 Gesundheit & Körper" : lang === 'fr' ? "🧬 Santé & Corps" : lang === 'en' ? "🧬 Health & Body" : "🧬 Salute & Corpo"],
+          ["abitudini", lang === 'de' ? "🧘 Lebensstil" : lang === 'fr' ? "🧘 Mode de Vie" : lang === 'en' ? "🧘 Lifestyle" : "🧘 Stile di Vita"],
         ].map(([catKey, catLbl]) => {
           const isAct = activeCat === catKey;
           return (
@@ -1091,7 +1374,7 @@ export function TipsTab({ lang = "it" }) {
                 }}
               >
                 <Text style={{ fontSize: 11.5, fontWeight: "bold", color: item.badgeColor }}>
-                  {isExp ? (lang === 'fr' ? '▲ Fermer' : lang === 'en' ? '▲ Close' : '▲ Chiudi') : (lang === 'fr' ? '▼ Lire' : lang === 'en' ? '▼ Read' : '▼ Leggi')}
+                  {isExp ? (lang === 'de' ? '▲ Schließen' : lang === 'fr' ? '▲ Fermer' : lang === 'en' ? '▲ Close' : '▲ Chiudi') : (lang === 'de' ? '▼ Lesen' : lang === 'fr' ? '▼ Lire' : lang === 'en' ? '▼ Read' : '▼ Leggi')}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -1111,7 +1394,7 @@ export function TipsTab({ lang = "it" }) {
                   }}
                 >
                   <Text style={{ fontSize: 11.5, fontWeight: "700", color: item.badgeColor, marginBottom: 2 }}>
-                    ✨ {lang === 'fr' ? 'LA RÈGLE D’OR :' : lang === 'en' ? 'THE GOLDEN RULE:' : 'LA REGOLA D’ORO:'}
+                    ✨ {lang === 'de' ? 'DIE GOLDENE REGEL:' : lang === 'fr' ? 'LA RÈGLE D’OR :' : lang === 'en' ? 'THE GOLDEN RULE:' : 'LA REGOLA D’ORO:'}
                   </Text>
                   <Text style={{ fontSize: 12, color: "#1E293B", lineHeight: 17 }}>
                     {item.summary}
@@ -1140,7 +1423,7 @@ export function TipsTab({ lang = "it" }) {
                       {p.consiglio ? (
                         <View style={{ backgroundColor: "#FFFFFF", padding: 8, borderRadius: 6, borderLeftWidth: 2, borderLeftColor: LIME_DARK }}>
                           <Text style={{ fontSize: 11.5, color: "#15803D", fontWeight: "600" }}>
-                            💡 {lang === 'fr' ? 'Conseil pratique : ' : lang === 'en' ? 'Practical tip: ' : 'Consiglio pratico: '}<Text style={{ fontWeight: "400", color: "#334155" }}>{p.consiglio}</Text>
+                            💡 {lang === 'de' ? 'Praxistipp: ' : lang === 'fr' ? 'Conseil pratique : ' : lang === 'en' ? 'Practical tip: ' : 'Consiglio pratico: '}<Text style={{ fontWeight: "400", color: "#334155" }}>{p.consiglio}</Text>
                           </Text>
                         </View>
                       ) : null}
