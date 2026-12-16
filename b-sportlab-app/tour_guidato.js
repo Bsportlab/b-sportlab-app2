@@ -258,39 +258,40 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         id: 'diario_libero',
         icon: '📖',
         title: 'So funktioniert das Freie Tagebuch',
-        subtitle: 'Maximale Flexibilität fürs Restaurant oder spontane Mahlzeiten.',
+        subtitle: 'Maximale Flexibilität – klassisch, per eigenem Lebensmittel oder optional mit KI.',
         body: (
-          <View style={{ gap: 10 }}>
-            <Text style={{ fontSize: 13, color: '#475569', lineHeight: 18 }}>
-              Wenn du auswärts isst, selbst kochst oder vom festen Menü abweichst, nutze das <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Freie Tagebuch</Text> in 3 Schritten:
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 17 }}>
+              Wenn du auswärts isst, selbst kochst oder flexibel planst, nutze das <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Freie Tagebuch</Text>:
             </Text>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Mahlzeit wählen & Lebensmittel suchen</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Tippe auf „+ Hinzufügen“ (z. B. Mittag- oder Abendessen) und wähle das Lebensmittel aus der Datenbank.
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Suchen, eigene Produkte & Vortag wiederholen</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Tippe auf „+ Hinzufügen“, suche in deiner Sprache, speichere eigene Produkte (/100g) wie Riegel oder Kuchen oder nutze „Vortag wiederholen“.
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Gramm eingeben (roh oder gegart)</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Wiege deine Zutaten ab. Hast du Reis oder Nudeln bereits gekocht gewogen? Aktiviere „Gekocht“ – die App rechnet automatisch um!
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Roh-/Gar-Gewicht & Live-Tagesziel</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Wechsle bei Bedarf zwischen Rohgewicht und Gegart – die dunkle Leiste oben zeigt live deine verbleibenden Kalorien und Makros.
               </Text>
             </View>
 
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>3️⃣ Tagesziel-Leiste oben verfolgen</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Die dunkle Leiste zeigt dir live, wie viel Eiweiß, Kohlenhydrate und Fette dir bis zum Tagesziel noch bleiben.
+            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>📷 Foto & 🎙️ Spracheingabe (optional im Freien Tagebuch)</Text>
+              <Text style={{ fontSize: 11, color: '#1E3A8A', marginTop: 2, lineHeight: 15 }}>
+                Sofern von deinem Berater aktiviert, kannst du deinen Teller fotografieren oder die Mahlzeit auf DE/IT/EN/FR einsprechen.{'\n'}
+                ⚠️ Wichtig: Foto-Schätzungen können um ±20–35 % abweichen und sehen kein verstecktes Öl/Soßen – vor dem Speichern immer Grammzahl prüfen!
               </Text>
             </View>
 
-            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 12, color: '#166534', fontWeight: 'bold' }}>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
                 💡 Goldene Regel von Dr. Baldassarre:
               </Text>
-              <Text style={{ fontSize: 11.5, color: '#14532D', marginTop: 2, lineHeight: 16 }}>
+              <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
                 Perfektion auf das letzte Gramm ist nicht nötig! Achte am Tagesende auf gute Gesamtnäherung – mit Priorität auf Eiweiß und Gemüse.
               </Text>
             </View>
@@ -302,40 +303,41 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         id: 'diario_libero',
         icon: '📖',
         title: 'Comment Fonctionne le Journal Libre',
-        subtitle: 'Flexibilité maximale pour repas au restaurant ou imprévus.',
+        subtitle: 'Flexibilité maximale : saisie manuelle, produits perso ou IA en option.',
         body: (
-          <View style={{ gap: 10 }}>
-            <Text style={{ fontSize: 13, color: '#475569', lineHeight: 18 }}>
-              Si vous mangez au restaurant, cuisinez votre propre recette ou ne pouvez pas suivre le menu fixe, utilisez le <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Journal Libre</Text> en 3 étapes :
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 17 }}>
+              Au restaurant, en déplacement ou quand vous cuisinez librement, utilisez le <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Journal Libre</Text> :
             </Text>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Choisissez le repas et cherchez l’aliment</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Touchez "+ Ajouter" (ex. Déjeuner ou Dîner) et trouvez l'aliment dans la table nutritionnelle certifiée.
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Rechercher, créer un aliment ou répéter la veille</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Touchez « + Ajouter aliment », cherchez dans votre langue, enregistrez vos produits personnels (/100g) ou touchez « Répéter jour préc. ».
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Entrez les grammes (cru ou cuit)</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Pesez vos aliments. Si vous avez pesé du riz ou des pâtes déjà cuits, activez le bouton "Poids Cuit" : l'application convertit automatiquement les macros !
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Poids Cru/Cuit & barre d'objectifs en direct</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Basculez entre cru et cuit si nécessaire : la barre en haut indique en temps réel vos kcal et macros restantes.
               </Text>
             </View>
 
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>3️⃣ Suivez la barre d'objectifs en haut</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                La barre sombre s'actualise en temps réel pour afficher les Protéines, Glucides et Lipides restants pour compléter votre journée.
+            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>📷 Photo & 🎙️ Dictée IA (fonction optionnelle)</Text>
+              <Text style={{ fontSize: 11, color: '#1E3A8A', marginTop: 2, lineHeight: 15 }}>
+                Si votre nutritionniste l’a activée, photographiez votre assiette ou dictez/écrivez votre repas en IT/EN/FR/DE.{'\n'}
+                ⚠️ Rappel : l’estimation visuelle varie de ±20 à 35 % et ne voit pas l’huile ni les sauces cachées — vérifiez toujours les grammes avant de valider !
               </Text>
             </View>
 
-            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 12, color: '#166534', fontWeight: 'bold' }}>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
                 💡 Règle d'or du Dr Baldassarre :
               </Text>
-              <Text style={{ fontSize: 11.5, color: '#14532D', marginTop: 2, lineHeight: 16 }}>
-                La perfection obsessionnelle au gramme près n'est pas nécessaire ! Visez à vous rapprocher de vos cibles en fin de journée, en priorisant toujours l'apport protéique et les légumes.
+              <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
+                La perfection obsessionnelle au gramme près n'est pas nécessaire ! Visez à vous rapprocher de vos cibles en priorisant protéines et légumes.
               </Text>
             </View>
           </View>
@@ -346,40 +348,41 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         id: 'diario_libero',
         icon: '📖',
         title: 'How the Free Diary Works',
-        subtitle: 'Maximum flexibility for dining out or unexpected meals.',
+        subtitle: 'Maximum flexibility: search, custom foods, or optional AI photo/voice.',
         body: (
-          <View style={{ gap: 10 }}>
-            <Text style={{ fontSize: 13, color: '#475569', lineHeight: 18 }}>
-              If dining out, cooking your own recipe, or unable to follow the fixed menu, use the <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Free Diary</Text> in 3 simple steps:
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 17 }}>
+              When dining out, traveling, or cooking freely, use the <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Free Diary</Text>:
             </Text>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Select meal and search food</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Tap "+ Add" (e.g. Lunch or Dinner) and search food in the certified nutrition database.
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Search, save personal foods, or repeat yesterday</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Tap "+ Add food", search in your language, save your own packaged items (per 100g), or one-tap "Repeat prev. day".
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Enter grams (raw or cooked)</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Weigh food. If you weighed cooked rice or pasta, toggle "Cooked Weight": the app automatically converts the macros!
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Raw/Cooked weight & live target bar</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Toggle raw vs cooked whenever needed: the top dark bar updates remaining kcal and macros in real time.
               </Text>
             </View>
 
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>3️⃣ Follow target bar at the top</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                The dark bar updates in real time showing remaining Proteins, Carbs, and Fats to complete your day.
+            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>📷 Photo & 🎙️ Voice AI (optional Free Diary feature)</Text>
+              <Text style={{ fontSize: 11, color: '#1E3A8A', marginTop: 2, lineHeight: 15 }}>
+                When enabled by your nutritionist, snap a dish photo or speak/type your meal in IT/EN/FR/DE.{'\n'}
+                ⚠️ Note: photo estimates vary by ±20–35% and cannot see hidden oil, butter, or sauces — always check and adjust grams before saving!
               </Text>
             </View>
 
-            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 12, color: '#166534', fontWeight: 'bold' }}>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
                 💡 Dr. Baldassarre's Rule:
               </Text>
-              <Text style={{ fontSize: 11.5, color: '#14532D', marginTop: 2, lineHeight: 16 }}>
-                Maniacal gram-perfection is not needed! Aim to get close to targets by end of day, always prioritizing protein intake and vegetables.
+              <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
+                Maniacal gram-perfection is not needed! Aim to get close to daily targets, prioritizing protein intake and vegetables.
               </Text>
             </View>
           </View>
@@ -390,40 +393,41 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         id: 'diario_libero',
         icon: '📖',
         title: 'Come Funziona il Diario Libero',
-        subtitle: 'Massima flessibilità per pasti fuori casa o imprevisti.',
+        subtitle: 'Massima flessibilità: ricerca rapida, alimenti tuoi e foto/voce AI opzionale.',
         body: (
-          <View style={{ gap: 10 }}>
-            <Text style={{ fontSize: 13, color: '#475569', lineHeight: 18 }}>
-              Se mangi al ristorante, prepari una ricetta tua o non puoi seguire il menù fisso, usa il <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Diario Libero</Text> in 3 semplici passaggi:
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 17 }}>
+              Se mangi fuori casa, cucini a piacere o viaggi, usa il <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Diario Libero</Text>:
             </Text>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Scegli il pasto e cerca l’alimento</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Tocca "+ Aggiungi" (es. a Pranzo o Cena) e cerca il cibo nel catalogo certificato CREA.
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Cerca, crea alimenti personali o ripeti ieri</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Tocca "+ Aggiungi cibo", cerca nel catalogo CREA, salva i tuoi prodotti (/100g) come barrette o gel, oppure usa "Ripeti giorno prec.".
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Inserisci i grammi (crudo o cotto)</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                Pesa gli alimenti. Se hai pesato riso o pasta già cotti, attiva lo switch "Peso Cotto": l'app converte automaticamente i valori!
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>2️⃣ Peso crudo/cotto e barra target live</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Scegli peso a crudo o da cotto e controlla la barra in alto: si aggiorna in tempo reale con kcal e macro rimanenti.
               </Text>
             </View>
 
-            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>3️⃣ Segui la barra dei target in alto</Text>
-              <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                La barra scura si aggiorna in tempo reale mostrandoti quante Proteine, Carboidrati e Grassi ti mancano per completare la giornata.
+            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>📷 Foto piatto & 🎙️ Detta pasto AI (funzione opzionale)</Text>
+              <Text style={{ fontSize: 11, color: '#1E3A8A', marginTop: 2, lineHeight: 15 }}>
+                Se abilitata dal nutrizionista sul tuo profilo, puoi fotografare il piatto o dettare a voce/testo cosa hai mangiato in IT/EN/FR/DE.{'\n'}
+                ⚠️ Attenzione: la foto offre una stima (±20–35%) e non vede condimenti nascosti (olio, burro, salse) — verifica e regola sempre i grammi prima di aggiungere!
               </Text>
             </View>
 
-            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
-              <Text style={{ fontSize: 12, color: '#166534', fontWeight: 'bold' }}>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
                 💡 Regola del Dott. Baldassarre:
               </Text>
-              <Text style={{ fontSize: 11.5, color: '#14532D', marginTop: 2, lineHeight: 16 }}>
-                Non serve la perfezione maniacale al grammo! Punta ad avvicinarti ai target a fine giornata, dando sempre priorità alla quota proteica e alle verdure.
+              <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
+                Non serve la perfezione maniacale al grammo! Punta ad avvicinarti ai target a fine giornata, dando sempre priorità a proteine e verdure.
               </Text>
             </View>
           </View>
@@ -679,7 +683,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         body: (
           <View style={{ gap: 10 }}>
             <Text style={{ fontSize: 13, color: '#334155', lineHeight: 19 }}>
-              Dans l'onglet <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>💡 Conseils</Text>, découvrez 12 chapitres pratiques fondés sur la science :
+              Dans l'onglet <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>💡 Conseils</Text>, découvrez 13 chapitres pratiques fondés sur la science :
             </Text>
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
@@ -701,7 +705,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         body: (
           <View style={{ gap: 10 }}>
             <Text style={{ fontSize: 13, color: '#334155', lineHeight: 19 }}>
-              In the <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>💡 Tips</Text> tab, find 12 practical science-backed chapters:
+              In the <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>💡 Tips</Text> tab, find 13 practical science-backed chapters:
             </Text>
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
@@ -723,7 +727,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         body: (
           <View style={{ gap: 10 }}>
             <Text style={{ fontSize: 13, color: '#334155', lineHeight: 19 }}>
-              Nel tab <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>💡 Consigli</Text> trovi 12 capitoli pratici basati su evidenze scientifiche:
+              Nel tab <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>💡 Consigli</Text> trovi 13 capitoli pratici basati su evidenze scientifiche:
             </Text>
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
@@ -743,7 +747,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       list.push({
         id: 'profile',
         icon: '👤',
-        title: 'Profil, Gewichtsverlauf & PDF',
+        title: 'Profil, Sprache & PDF',
         subtitle: 'Deine persönliche Schaltzentrale.',
         body: (
           <View style={{ gap: 10 }}>
@@ -752,10 +756,10 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             </Text>
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
+                • Jederzeit zwischen <Text style={{ fontWeight: 'bold' }}>IT / EN / FR / DE</Text> wechseln (deine Mahlzeiten bleiben erhalten){'\n'}
                 • Regelmäßig dein Gewicht im <Text style={{ fontWeight: 'bold' }}>Gewichtstagebuch</Text> erfassen{'\n'}
-                • Unverträglichkeiten oder ausgeschlossene Lebensmittel in den <Text style={{ fontWeight: 'bold' }}>Filtern</Text> festlegen{'\n'}
-                • Mit Herz markierte Rezepte unter <Text style={{ fontWeight: 'bold' }}>Favoriten</Text> abrufen{'\n'}
-                • Deinen kompletten Plan als druckbares <Text style={{ fontWeight: 'bold' }}>PDF</Text> speichern
+                • Unverträglichkeiten oder Vorlieben in den <Text style={{ fontWeight: 'bold' }}>Filtern</Text> festlegen{'\n'}
+                • Deinen kompletten Plan & Befund als druckbares <Text style={{ fontWeight: 'bold' }}>PDF</Text> speichern
               </Text>
             </View>
           </View>
@@ -765,7 +769,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       list.push({
         id: 'profile',
         icon: '👤',
-        title: 'Profil, Suivi du Poids & PDF',
+        title: 'Profil, Langue & PDF',
         subtitle: 'Votre centre de contrôle personnel.',
         body: (
           <View style={{ gap: 10 }}>
@@ -774,10 +778,10 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             </Text>
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
-                • Enregistrer régulièrement votre poids dans le <Text style={{ fontWeight: 'bold' }}>Suivi du Poids</Text>{'\n'}
-                • Indiquer vos intolérances ou aliments exclus dans les <Text style={{ fontWeight: 'bold' }}>Filtres</Text>{'\n'}
-                • Retrouver les recettes enregistrées avec le cœur dans vos <Text style={{ fontWeight: 'bold' }}>Favoris</Text>{'\n'}
-                • Télécharger votre plan complet au format <Text style={{ fontWeight: 'bold' }}>PDF imprimable</Text>
+                • Changer de langue (<Text style={{ fontWeight: 'bold' }}>IT / EN / FR / DE</Text>) sans perdre vos repas enregistrés{'\n'}
+                • Suivre votre poids dans le <Text style={{ fontWeight: 'bold' }}>Suivi du Poids</Text>{'\n'}
+                • Régler vos intolérances et favoris dans les <Text style={{ fontWeight: 'bold' }}>Filtres</Text>{'\n'}
+                • Télécharger votre plan complet en <Text style={{ fontWeight: 'bold' }}>PDF imprimable</Text>
               </Text>
             </View>
           </View>
@@ -787,7 +791,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       list.push({
         id: 'profile',
         icon: '👤',
-        title: 'Profile, Weight Log & PDF',
+        title: 'Profile, Language & PDF',
         subtitle: 'Your personal control dashboard.',
         body: (
           <View style={{ gap: 10 }}>
@@ -796,10 +800,10 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             </Text>
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
+                • Switch between <Text style={{ fontWeight: 'bold' }}>IT / EN / FR / DE</Text> anytime without losing saved meals{'\n'}
                 • Regularly log your weight in the <Text style={{ fontWeight: 'bold' }}>Weight Log</Text>{'\n'}
-                • Set intolerances or excluded foods in <Text style={{ fontWeight: 'bold' }}>Filters</Text>{'\n'}
-                • Find heart-saved recipes in <Text style={{ fontWeight: 'bold' }}>Favorites</Text>{'\n'}
-                • Download your complete sheet in <Text style={{ fontWeight: 'bold' }}>printable PDF</Text>
+                • Manage intolerances and heart-saved <Text style={{ fontWeight: 'bold' }}>Favorites</Text>{'\n'}
+                • Download your full plan & report in <Text style={{ fontWeight: 'bold' }}>printable PDF</Text>
               </Text>
             </View>
           </View>
@@ -809,7 +813,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       list.push({
         id: 'profile',
         icon: '👤',
-        title: 'Profilo, Diario Peso & PDF',
+        title: 'Profilo, Lingua & PDF',
         subtitle: 'Il tuo centro di controllo personale.',
         body: (
           <View style={{ gap: 10 }}>
@@ -818,10 +822,10 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             </Text>
             <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
-                • Registrare periodicamente il tuo peso nel <Text style={{ fontWeight: 'bold' }}>Diario Peso</Text>{'\n'}
-                • Impostare intolleranze o alimenti esclusi nei <Text style={{ fontWeight: 'bold' }}>Filtri</Text>{'\n'}
-                • Ritrovare le ricette salvate con il cuoricino nei <Text style={{ fontWeight: 'bold' }}>Preferiti</Text>{'\n'}
-                • Scaricare la scheda completa in <Text style={{ fontWeight: 'bold' }}>PDF stampabile</Text>
+                • Cambiare lingua tra <Text style={{ fontWeight: 'bold' }}>IT / EN / FR / DE</Text> senza perdere i pasti salvati{'\n'}
+                • Registrare periodicamente il peso nel <Text style={{ fontWeight: 'bold' }}>Diario Peso</Text>{'\n'}
+                • Gestire intolleranze nei <Text style={{ fontWeight: 'bold' }}>Filtri</Text> e ricette <Text style={{ fontWeight: 'bold' }}>Preferite</Text>{'\n'}
+                • Scaricare scheda e referto completi in <Text style={{ fontWeight: 'bold' }}>PDF stampabile</Text>
               </Text>
             </View>
           </View>
