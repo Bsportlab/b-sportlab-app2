@@ -29,10 +29,10 @@ import {
 import { confirmAction, ConfirmModalContainer } from './confirm';
 import AdminPanel from './admin';
 import SchermataCodicePaziente from './SchermataCodicePaziente';
-import { RecipeCard, WeightTab, PrefsTab, FavsTab, ShopTab, SupplementsPanel, PeriWorkoutCard, ProfileTab, ComponiPiattoView, DiarioLiberoView, TipsTab } from './paziente_tabs';
+import { RecipeCard, WeightTab, PrefsTab, FavsTab, ShopTab, SupplementsPanel, PeriWorkoutCard, ProfileTab, ComponiPiattoView, DiarioLiberoView, TipsTab, pickAndCompressPhotoWeb } from './paziente_tabs';
 import { TourGuidatoModal, getTourStorageKey } from './tour_guidato';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LANGS, UI, trDayLabel, macroLetters } from './lingue';
+import { LANGS, UI, trDayLabel, macroLetters, trRecipeText } from './lingue';
 import { ErrorBoundary } from './ErrorBoundary';
 
 const WHATSAPP_PHONE = '393519246513';
@@ -94,7 +94,12 @@ export default function App() {
   const [shopDay, setShopDay] = useState(initialDay);
   const [favs, setFavs] = useState([]);
 const [consumedPlateItems, setConsumedPlateItems] = useState({});
+const [consumedRecipes, setConsumedRecipes] = useState({});
 const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+const [pantryPhotoData, setPantryPhotoData] = useState(null);
+const [pantryAiResults, setPantryAiResults] = useState({});
+const [pantryAiLoading, setPantryAiLoading] = useState(false);
+const [pantryAiErr, setPantryAiErr] = useState('');
 const [periConsumed, setPeriConsumed] = useState({ intra: false, post: false });
 const [customIntraC, setCustomIntraC] = useState(null);
 const [intraAdjustMode, setIntraAdjustMode] = useState(null);
@@ -346,6 +351,7 @@ const lastCloudDailyCoreRef = useRef(null);
             'Pre-nanna': Array.isArray(d['Pre-nanna']) ? d['Pre-nanna'] : [],
           };
           const nextPlate = chosen.consumedPlateItems && typeof chosen.consumedPlateItems === 'object' ? chosen.consumedPlateItems : {};
+          const nextConsumedRecipes = chosen.consumedRecipes && typeof chosen.consumedRecipes === 'object' ? chosen.consumedRecipes : {};
           const nextPeri = chosen.periConsumed && typeof chosen.periConsumed === 'object'
             ? { intra: Boolean(chosen.periConsumed.intra), post: Boolean(chosen.periConsumed.post) }
             : { intra: false, post: false };
@@ -357,6 +363,7 @@ const lastCloudDailyCoreRef = useRef(null);
 
           setDiaryEntries(nextDiary);
           setConsumedPlateItems(nextPlate);
+          setConsumedRecipes(nextConsumedRecipes);
           setPeriConsumed(nextPeri);
           setCustomIntraC(nextIntra);
           setIntraAdjustMode(nextAdjustMode);
@@ -366,6 +373,7 @@ const lastCloudDailyCoreRef = useRef(null);
             lastCloudDailyCoreRef.current = JSON.stringify({
               diaryEntries: nextDiary,
               consumedPlateItems: nextPlate,
+              consumedRecipes: nextConsumedRecipes,
               periConsumed: nextPeri,
               customIntraC: nextIntra,
               intraAdjustMode: nextAdjustMode,
@@ -380,6 +388,7 @@ const lastCloudDailyCoreRef = useRef(null);
         const emptyDiary = { Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] };
         setDiaryEntries(emptyDiary);
         setConsumedPlateItems({});
+        setConsumedRecipes({});
         setPeriConsumed({ intra: false, post: false });
         setCustomIntraC(null);
         setIntraAdjustMode(null);
@@ -387,6 +396,7 @@ const lastCloudDailyCoreRef = useRef(null);
         lastCloudDailyCoreRef.current = JSON.stringify({
           diaryEntries: emptyDiary,
           consumedPlateItems: {},
+          consumedRecipes: {},
           periConsumed: { intra: false, post: false },
           customIntraC: null,
           intraAdjustMode: null,
@@ -410,13 +420,14 @@ const lastCloudDailyCoreRef = useRef(null);
         updatedAt: Date.now(),
         diaryEntries,
         consumedPlateItems,
+        consumedRecipes,
         periConsumed,
         customIntraC,
         intraAdjustMode,
         selfFitnessWorkout,
       })
     ).catch(() => {});
-  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
+  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
 
   // ─── ALIMENTI PERSONALI PERSISTENTI DEL PAZIENTE ────────────────────────
   const activeCustomFoodsKey = (role === 'patient' && savedCode)
@@ -806,6 +817,114 @@ const handleRemoveDiaryEntry = (mealKey, entryId) => {
     ...prev,
     [mealKey]: (prev[mealKey] || []).filter((x) => x.id !== entryId),
   }));
+};
+
+const handleRemoveConsumedRecipe = (mealKey) => {
+  setConsumedRecipes((prev) => {
+    const next = { ...prev };
+    delete next[mealKey];
+    return next;
+  });
+};
+
+const handleToggleConsumedRecipe = (recipeItem, mealKey) => {
+  if (!recipeItem) return;
+  const mKey = mealKey || recipeItem.m || meal;
+  const normC = Number(recipeItem.totC ?? recipeItem.c ?? recipeItem.gC ?? 0) || 0;
+  const normP = Number(recipeItem.totP ?? recipeItem.p ?? recipeItem.gP ?? 0) || 0;
+  const normF = Number(recipeItem.totF ?? recipeItem.f ?? recipeItem.gF ?? 0) || 0;
+  const normKcal = Math.round(Number(recipeItem.kcal) || ((normC * 4) + (normP * 4) + (normF * 9)));
+  setConsumedRecipes((prev) => {
+    if (prev?.[mKey]?.id === recipeItem.id) {
+      const next = { ...prev };
+      delete next[mKey];
+      return next;
+    }
+    return {
+      ...prev,
+      [mKey]: {
+        id: recipeItem.id,
+        title: recipeItem.title || trRecipeText(recipeItem, lang)?.title || 'Ricetta',
+        ingredientsLabel: recipeItem.ingredientsLabel || '',
+        steps: recipeItem.steps || '',
+        kcal: normKcal,
+        totC: Math.round(normC * 10) / 10,
+        totP: Math.round(normP * 10) / 10,
+        totF: Math.round(normF * 10) / 10,
+      },
+    };
+  });
+};
+
+const handlePickPantryPhoto = async () => {
+  setPantryAiErr('');
+  try {
+    const pic = await pickAndCompressPhotoWeb(lang);
+    if (pic) setPantryPhotoData(pic);
+  } catch (err) {
+    setPantryAiErr(err?.message || 'Errore foto');
+  }
+};
+
+const handleGeneratePantryRecipe = async (curMealTarget) => {
+  if (!normPaz?.allow_ai_diario || pantryAiLoading) return;
+  const txt = String(pantry[meal] || '').trim();
+  if (!txt && !pantryPhotoData?.base64) {
+    setPantryAiErr(
+      lang === 'de' ? 'Bitte gib deine Zutaten ein oder mache ein Kühlschrank-Foto.'
+      : lang === 'fr' ? 'Indiquez vos ingrédients ou prenez une photo du frigo.'
+      : lang === 'en' ? 'Enter your ingredients or take a fridge photo first.'
+      : 'Scrivi prima cosa hai in casa oppure scatta una foto al frigo.'
+    );
+    return;
+  }
+  if (!paziente?.codice) return;
+  setPantryAiLoading(true);
+  setPantryAiErr('');
+  try {
+    const tC = Math.round(curMealTarget?.c || 0);
+    const tP = Math.round(curMealTarget?.p || 0);
+    const tF = Math.round(curMealTarget?.f || 0);
+    const tKcal = Math.round((tC * 4) + (tP * 4) + (tF * 9));
+    const res = await analizzaPastoAI({
+      codice: paziente.codice,
+      mode: 'pantry_recipe',
+      meal,
+      text: txt || undefined,
+      imageBase64: pantryPhotoData?.base64 || undefined,
+      mimeType: pantryPhotoData?.mimeType || undefined,
+      targets: { kcal: tKcal, c: tC, p: tP, f: tF },
+      intolerances: { flt, bad: bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : [] },
+      lang,
+    });
+    if (!res?.recipe) {
+      throw new Error(
+        lang === 'de' ? 'Kein passendes Rezept erstellt.'
+        : lang === 'fr' ? 'Aucune recette générée.'
+        : lang === 'en' ? 'Could not generate a recipe.'
+        : 'Nessuna ricetta generata, riprova con altri ingredienti.'
+      );
+    }
+    setPantryAiResults((prev) => ({
+      ...prev,
+      [meal]: {
+        id: `ai_pantry_${meal}_${Date.now()}`,
+        title: res.recipe.title,
+        ingredientsLabel: res.recipe.ingredientsLabel,
+        steps: res.recipe.steps,
+        kcal: res.recipe.kcal,
+        c: res.recipe.c,
+        p: res.recipe.p,
+        f: res.recipe.f,
+        warning: res.recipe.warning || '',
+        remainingToday: res.remainingToday,
+      },
+    }));
+  } catch (err) {
+    setPantryAiErr(err?.message || 'Errore AI');
+  } finally {
+    setPantryAiLoading(false);
+  }
 };
 
 const handleTogglePeriConsumed = (field, val) => {
@@ -1222,7 +1341,7 @@ const allTargetDays = useMemo(() => {
   // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
   useEffect(() => {
     if (doctorPreview || role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
-    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode, customKj: activeOverrideKj, customRecovery, selfFitnessWorkout });
+    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, customKj: activeOverrideKj, customRecovery, selfFitnessWorkout });
     if (lastCloudDailyCoreRef.current === coreSerialized) return;
 
     const timer = setTimeout(() => {
@@ -1233,6 +1352,7 @@ const allTargetDays = useMemo(() => {
         dietMode,
         diaryEntries,
         consumedPlateItems,
+        consumedRecipes,
         periConsumed,
         customIntraC,
         intraAdjustMode,
@@ -1257,7 +1377,7 @@ const allTargetDays = useMemo(() => {
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout]);
+  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout]);
 
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
@@ -1668,7 +1788,34 @@ const allTargetDays = useMemo(() => {
                 </Text>
               </TouchableOpacity>
 
-              {/* Opzione 2: Ricettario B-sportlab */}
+              {/* Opzione 2: Diario Libero */}
+              <TouchableOpacity
+                style={[
+                  s.card,
+                  {
+                    borderLeftWidth: 4,
+                    borderColor: '#475569',
+                    marginBottom: 8,
+                    backgroundColor: dietMode === 'DIARIO' ? '#F8FAFC' : '#FFFFFF',
+                  },
+                ]}
+                onPress={() => {
+                  setDietMode('DIARIO');
+                  setQuizDone(true);
+                }}
+              >
+                <View style={s.rowBet}>
+                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
+                    🎯 {t.modeDiary || (lang === 'de' ? 'Freies Ernährungstagebuch' : lang === 'fr' ? 'Journal Libre' : lang === 'en' ? 'Free Food Diary' : 'Diario Libero')}
+                  </Text>
+                  <Text style={{ fontSize: 13 }}>👉</Text>
+                </View>
+                <Text style={[s.txt, { fontSize: 11.5 }]}>
+                  {t.modeDiaryDesc || '«Componi liberamente ciò che mangi e raggiungi il tuo target»'}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Opzione 3: Ricettario B-sportlab */}
               <TouchableOpacity
                 style={[
                   s.card,
@@ -1710,33 +1857,6 @@ const allTargetDays = useMemo(() => {
                   ))}
                 </View>
               ) : null}
-
-              {/* Opzione 3: Diario Libero */}
-              <TouchableOpacity
-                style={[
-                  s.card,
-                  {
-                    borderLeftWidth: 4,
-                    borderColor: '#475569',
-                    marginBottom: 8,
-                    backgroundColor: dietMode === 'DIARIO' ? '#F8FAFC' : '#FFFFFF',
-                  },
-                ]}
-                onPress={() => {
-                  setDietMode('DIARIO');
-                  setQuizDone(true);
-                }}
-              >
-                <View style={s.rowBet}>
-                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
-                    🎯 {t.modeDiary || (lang === 'de' ? 'Freies Ernährungstagebuch' : lang === 'fr' ? 'Journal Libre' : lang === 'en' ? 'Free Food Diary' : 'Diario Libero')}
-                  </Text>
-                  <Text style={{ fontSize: 13 }}>👉</Text>
-                </View>
-                <Text style={[s.txt, { fontSize: 11.5 }]}>
-                  {t.modeDiaryDesc || '«Componi liberamente ciò che mangi e raggiungi il tuo target»'}
-                </Text>
-              </TouchableOpacity>
             </View>
           ) : (
             /* Modalità Fissa impostata dal Dottore */
@@ -2040,8 +2160,8 @@ const allTargetDays = useMemo(() => {
                 <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0', flexDirection: 'row', gap: 6 }}>
                   {[
                     ['PIATTO', `🍽️ ${t.modePlate || 'Componi Piatto'}`],
-                    ['RICETTE', `🥗 ${t.modeRecipes || 'Ricettario'}`],
                     ['DIARIO', `🎯 ${t.modeDiary || 'Diario Libero'}`],
+                    ['RICETTE', `🥗 ${t.modeRecipes || 'Ricettario'}`],
                   ].map(([mId, mLbl]) => {
                     const active = dietMode === mId;
                     return (
@@ -2100,6 +2220,8 @@ const allTargetDays = useMemo(() => {
     onToggleConsumed={handleToggleConsumedPlate}
     diaryEntries={diaryEntries}
     onRemoveDiaryEntry={handleRemoveDiaryEntry}
+    consumedRecipes={consumedRecipes}
+    onRemoveConsumedRecipe={handleRemoveConsumedRecipe}
     lang={lang}
   />
 ) : null}
@@ -2173,7 +2295,95 @@ const allTargetDays = useMemo(() => {
       >
         <Text style={[s.btnTxt, { color: TEXT_DARK }]}>{t.shuffleBtn} ({t.meals[meal] || meal})</Text>
       </TouchableOpacity>
+      {normPaz?.allow_ai_diario ? (
+        <View style={{ marginTop: 8 }}>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            <TouchableOpacity
+              disabled={pantryAiLoading}
+              onPress={() => handleGeneratePantryRecipe(curTarget)}
+              style={[s.btn, { flex: 2, backgroundColor: pantryAiLoading ? '#94A3B8' : '#0F172A', marginTop: 0 }]}
+            >
+              <Text style={[s.btnTxt, { color: '#A3E635', fontSize: 12 }]}>
+                {pantryAiLoading
+                  ? (lang === 'de' ? '⏳ KI erstellt Rezept...' : lang === 'fr' ? '⏳ Recette IA...' : lang === 'en' ? '⏳ Creating AI recipe...' : '⏳ Creazione ricetta AI...')
+                  : (lang === 'de' ? '✨ KI-Rezept aus Vorrat' : lang === 'fr' ? '✨ Créer recette IA' : lang === 'en' ? '✨ Create AI recipe' : '✨ Crea ricetta AI con ciò che ho')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={pantryAiLoading}
+              onPress={handlePickPantryPhoto}
+              style={{
+                flex: 1,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: pantryPhotoData ? '#16A34A' : '#94A3B8',
+                backgroundColor: pantryPhotoData ? '#DCFCE7' : '#F8FAFC',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 6,
+              }}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: pantryPhotoData ? '#166534' : '#334155', textAlign: 'center' }}>
+                {pantryPhotoData ? '📷 OK ✓' : (lang === 'de' ? '📷 Kühlschrank' : lang === 'fr' ? '📷 Frigo' : lang === 'en' ? '📷 Fridge' : '📷 Foto frigo')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          {pantryPhotoData?.previewUrl ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, backgroundColor: '#F8FAFC', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#CBD5E1' }}>
+              <Image source={{ uri: pantryPhotoData.previewUrl }} style={{ width: 42, height: 42, borderRadius: 4 }} />
+              <Text style={{ flex: 1, fontSize: 11, color: '#334155', marginLeft: 8 }}>
+                {lang === 'de' ? 'Kühlschrank-Foto bereit' : lang === 'fr' ? 'Photo frigo prête' : lang === 'en' ? 'Fridge photo ready' : 'Foto del frigo pronta per la ricetta AI'}
+              </Text>
+              <TouchableOpacity onPress={() => setPantryPhotoData(null)}>
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#DC2626', padding: 4 }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {pantryAiErr ? (
+            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626', marginTop: 6 }}>⚠️ {pantryAiErr}</Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
+
+    {pantryAiResults[meal] ? (() => {
+      const aiRec = pantryAiResults[meal];
+      const isAiConsumed = consumedRecipes?.[meal]?.id === aiRec.id;
+      return (
+        <View style={[s.rCard, { borderLeftColor: '#0284C7', borderLeftWidth: 4, backgroundColor: '#F0F9FF' }]}>
+          <Text style={[s.badge, { backgroundColor: '#0284C7', color: '#FFFFFF', alignSelf: 'flex-start', marginBottom: 4 }]}>
+            ✨ {lang === 'de' ? 'KI-SPEZIALREZEPT FÜR DICH' : lang === 'fr' ? 'RECETTE IA SUR MESURE' : lang === 'en' ? 'AI CUSTOM RECIPE' : 'RICETTA AI SU MISURA'}
+          </Text>
+          <Text style={s.rTitle}>{aiRec.title}</Text>
+          <Text style={[s.txt, { marginBottom: 6 }]}>
+            <Text style={s.bTxt}>{t.useWord} </Text>{aiRec.ingredientsLabel}.
+          </Text>
+          <Text style={s.txt}>{aiRec.steps}</Text>
+          {aiRec.warning ? (
+            <Text style={{ fontSize: 10.5, color: '#B45309', marginTop: 4 }}>⚠️ {aiRec.warning}</Text>
+          ) : null}
+          <TouchableOpacity
+            style={{
+              marginTop: 8,
+              paddingVertical: 8,
+              paddingHorizontal: 10,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: isAiConsumed ? '#16A34A' : '#0284C7',
+              backgroundColor: isAiConsumed ? '#DCFCE7' : '#FFFFFF',
+              alignItems: 'center',
+            }}
+            onPress={() => handleToggleConsumedRecipe(aiRec, meal)}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: isAiConsumed ? '#166534' : '#0369A1' }}>
+              {isAiConsumed
+                ? (lang === 'de' ? '☑️ Heute gegessen (in Tagebuch & Teller)' : lang === 'fr' ? '☑️ Mangée aujourd’hui (Journal & Assiette)' : lang === 'en' ? '☑️ Eaten today (in Diary & Plate)' : '☑️ Ho mangiato questa ricetta (sincronizzata)')
+                : (lang === 'de' ? '🍽️ Als gegessen markieren' : lang === 'fr' ? '🍽️ J’ai mangé cette recette' : lang === 'en' ? '🍽️ I ate this recipe' : '🍽️ Ho mangiato questa ricetta')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      );
+    })() : null}
 
     {(results[meal] || []).map((it, i) => (
       <RecipeCard
@@ -2183,12 +2393,14 @@ const allTargetDays = useMemo(() => {
         isPeriWorkout={curTarget.isPeriWorkout}
         isAdded={weekPlan[shopDay]?.[it.m]?.id === it.id}
         isFav={favs.includes(it.id)}
+        isConsumed={consumedRecipes?.[it.m || meal]?.id === it.id}
         shopDay={shopDay}
         flt={flt}
         showMacro={showMacro}
         lang={lang}
         onToggleFav={() => setFavs((p) => (p.includes(it.id) ? p.filter((x) => x !== it.id) : [...p, it.id]))}
         onAdd={() => setWeekPlan((p) => ({ ...p, [shopDay]: { ...p[shopDay], [it.m]: it } }))}
+        onToggleConsumed={(recWithDosi) => handleToggleConsumedRecipe(recWithDosi, it.m || meal)}
       />
     ))}
   </View>
@@ -2220,6 +2432,8 @@ const allTargetDays = useMemo(() => {
     onRemoveCustomFood={handleRemoveCustomFood}
     weekPlan={weekPlan}
     shopDay={shopDay}
+    consumedRecipes={consumedRecipes}
+    onRemoveConsumedRecipe={handleRemoveConsumedRecipe}
     flt={flt}
     bad={bad ? bad.split(',').map((x) => x.trim()) : []}
     lang={lang}
@@ -2270,6 +2484,9 @@ const allTargetDays = useMemo(() => {
             weekPlan={weekPlan}
             setWeekPlan={setWeekPlan}
             flt={flt}
+            bad={bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : []}
+            allowAiDiario={Boolean(normPaz?.allow_ai_diario)}
+            patientCode={paziente?.codice || ''}
             lang={lang}
             onSelectMealToPick={(m) => {
               setMeal(m);
