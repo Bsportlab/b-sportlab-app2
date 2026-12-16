@@ -130,7 +130,10 @@ export default function SchermataCodicePaziente({
 }) {
   const safeLang = COPY[lang] ? lang : 'it';
   const txt = COPY[safeLang];
-  const resolvedDefaultWa = initialWaMessage || txt.defaultWaMessage;
+  const isDefaultItWa =
+    !initialWaMessage ||
+    /vorrei richiedere o recuperare il mio codice paziente/i.test(initialWaMessage);
+  const resolvedDefaultWa = isDefaultItWa ? txt.defaultWaMessage : initialWaMessage;
 
   // ─── Stato paziente ────────────────────────────────
   const [codice, setCodice] = useState(initialCode);
@@ -360,7 +363,13 @@ export default function SchermataCodicePaziente({
           © 2026 B-sportlab di Federico Baldassarre
         </Text>
         <Text style={{ fontSize: 10, color: '#3F3F46', textAlign: 'center', marginTop: 2 }}>
-          Tutti i diritti riservati • Biologo Nutrizionista Sportivo
+          {safeLang === 'de'
+            ? 'Alle Rechte vorbehalten • Sport-Ernährungsbiologe'
+            : safeLang === 'fr'
+            ? 'Tous droits réservés • Biologiste Nutritionniste du Sport'
+            : safeLang === 'en'
+            ? 'All rights reserved • Sports Nutrition Biologist'
+            : 'Tutti i diritti riservati • Biologo Nutrizionista Sportivo'}
         </Text>
       </View>
     </View>
