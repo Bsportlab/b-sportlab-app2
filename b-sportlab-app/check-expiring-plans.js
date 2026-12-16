@@ -56,9 +56,6 @@ module.exports = async function handler(req, res) {
   if (!serviceKey) {
     return res.status(500).json({ error: 'Missing SUPABASE_SERVICE_ROLE_KEY env var' });
   }
-  if (!resendKey || !notifyEmail) {
-    return res.status(500).json({ error: 'Missing RESEND_API_KEY or NOTIFY_EMAIL env var' });
-  }
 
   try {
     const supaRes = await fetch(
@@ -132,6 +129,42 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    // 1. Invia Notifica Web Push Livello B tramite Edge Function Supabase
+    let pushSent = 0;
+    let pushError = null;
+    try {
+      const pushRes = await fetch(`${supabaseUrl}/functions/v1/intervals-sync`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action: 'check_expiring_push' }),
+      });
+      if (pushRes.ok) {
+        const pushData = await pushRes.json().catch(() => ({}));
+        pushSent = Number(pushData?.sent || 0);
+      } else {
+        pushError = await pushRes.text().catch(() => `HTTP ${pushRes.status}`);
+      }
+    } catch (pe) {
+      pushError = pe?.message || 'Push call failed';
+    }
+
+    // 2. Se configurati RESEND_API_KEY + NOTIFY_EMAIL, invia anche il riepilogo email
+    if (!resendKey || !notifyEmail) {
+      return res.status(200).json({
+        ok: true,
+        checked: pazienti.length,
+        tomorrow: tomorrowIso,
+        expiringCount: expiringTomorrow.length,
+        pushSent,
+        pushError,
+        emailSent: false,
+      });
+    }
+
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'B-sportlab Notifiche <onboarding@resend.dev>';
     const subject =
       expiringTomorrow.length === 1
@@ -186,6 +219,8 @@ module.exports = async function handler(req, res) {
       checked: pazienti.length,
       tomorrow: tomorrowIso,
       expiringCount: expiringTomorrow.length,
+      pushSent,
+      pushError,
       emailSent: true,
       emailId: emailData.id || null,
     });
