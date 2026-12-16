@@ -1633,7 +1633,7 @@ mealsListPdf.forEach((m) => {
         s += 'BT\n';
         // Titolo Studio & Dottore (Sinistra)
         s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 98.00 778.00 Tm\n(Dr. Federico Baldassarre) Tj\n';
-        s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 762.00 Tm\n(biologo nutrizionista sportivo) Tj\n';
+        s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 762.00 Tm\n(' + sanitizePdfText(isDe ? 'Sport-Ernaehrungsbiologe' : isFr ? 'Biologiste Nutritionniste du Sport' : isEn ? 'Sports Nutrition Biologist' : 'Biologo Nutrizionista Sportivo') + ') Tj\n';
         // Contatti Testata (Destra)
         s += '0.32 0.65 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 450.00 778.00 Tm\n(Website:) Tj\n';
         s += '0.15 0.2 0.25 rg\n/F1 8.5 Tf\n1 0 0 1 450.00 764.00 Tm\n(www.b-sportlab.com) Tj\n';
@@ -1641,14 +1641,14 @@ mealsListPdf.forEach((m) => {
       } else {
         s += 'BT\n';
         s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 40.00 780.00 Tm\n(Dr. Federico Baldassarre) Tj\n';
-        s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(biologo nutrizionista sportivo | Piano Nutrizionale) Tj\n';
+        s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(' + sanitizePdfText(isDe ? 'Sport-Ernaehrungsbiologe | Ernaehrungsplan' : isFr ? 'Biologiste Nutritionniste du Sport | Plan Nutritionnel' : isEn ? 'Sports Nutrition Biologist | Nutrition Plan' : 'Biologo Nutrizionista Sportivo | Piano Nutrizionale') + ') Tj\n';
         s += '0.32 0.65 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 450.00 780.00 Tm\n(Website:) Tj\n';
         s += '0.15 0.2 0.25 rg\n/F1 8.5 Tf\n1 0 0 1 450.00 766.00 Tm\n(www.b-sportlab.com) Tj\n';
         s += 'ET\n';
       }
     } else {
       s += 'BT\n';
-      s += '0.25 0.55 0.05 rg\n/F2 9 Tf\n1 0 0 1 40.00 805.00 Tm\n(B-SPORTLAB - Dr. Federico Baldassarre | biologo nutrizionista sportivo) Tj\n';
+      s += '0.25 0.55 0.05 rg\n/F2 9 Tf\n1 0 0 1 40.00 805.00 Tm\n(' + sanitizePdfText(isDe ? 'B-SPORTLAB - Dr. Federico Baldassarre | Sport-Ernaehrungsbiologe' : isFr ? 'B-SPORTLAB - Dr Federico Baldassarre | Biologiste Nutritionniste du Sport' : isEn ? 'B-SPORTLAB - Dr. Federico Baldassarre | Sports Nutrition Biologist' : 'B-SPORTLAB - Dr. Federico Baldassarre | Biologo Nutrizionista Sportivo') + ') Tj\n';
       s += '0.3 0.35 0.4 rg\n/F1 8 Tf\n1 0 0 1 465.00 805.00 Tm\n(www.b-sportlab.com) Tj\n';
       s += '0.75 0.75 0.75 rg\n/F1 8 Tf\n1 0 0 1 40.00 795.00 Tm\n(--------------------------------------------------------------------------------) Tj\n';
       s += 'ET\n';
@@ -1669,17 +1669,17 @@ mealsListPdf.forEach((m) => {
     s += 'q\n0.82 0.85 0.82 RG\n0.5 w\n40.00 46.00 m\n555.00 46.00 l\nS\nQ\n';
     s += 'BT\n';
     // Colonna 1: Cellulare
-    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 40.00 34.00 Tm\n(Cellulare:) Tj\n';
+    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 40.00 34.00 Tm\n(' + sanitizePdfText(isDe ? 'Telefon:' : isFr ? 'Telephone:' : isEn ? 'Phone:' : 'Cellulare:') + ') Tj\n';
     s += '0.2 0.25 0.3 rg\n/F1 7.5 Tf\n1 0 0 1 40.00 23.00 Tm\n(+39 3519246513) Tj\n';
     // Colonna 2: P. IVA & Pagina
-    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 220.00 34.00 Tm\n(P. IVA: 13364110018) Tj\n';
-    s += `0.45 0.5 0.55 rg\n/F1 7.5 Tf\n1 0 0 1 220.00 23.00 Tm\n(B-sportlab  |  Pagina ${idx + 1} di ${totPages}) Tj\n`;
+    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 220.00 34.00 Tm\n(' + sanitizePdfText(isDe ? 'USt-IdNr.: 13364110018' : isFr ? 'TVA : 13364110018' : isEn ? 'VAT: 13364110018' : 'P. IVA: 13364110018') + ') Tj\n';
+    s += '0.45 0.5 0.55 rg\n/F1 7.5 Tf\n1 0 0 1 220.00 23.00 Tm\n(' + sanitizePdfText(isDe ? `B-sportlab  |  Seite ${idx + 1} von ${totPages}` : isFr ? `B-sportlab  |  Page ${idx + 1} sur ${totPages}` : isEn ? `B-sportlab  |  Page ${idx + 1} of ${totPages}` : `B-sportlab  |  Pagina ${idx + 1} di ${totPages}`) + ') Tj\n';
     // Colonna 3: Indirizzi sedi
-    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 410.00 34.00 Tm\n(Indirizzo:) Tj\n';
+    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 410.00 34.00 Tm\n(' + sanitizePdfText(isDe ? 'Praxen:' : isFr ? 'Adresses:' : isEn ? 'Locations:' : 'Indirizzo:') + ') Tj\n';
     s += '0.2 0.25 0.3 rg\n/F1 7 Tf\n1 0 0 1 410.00 24.00 Tm\n(Torino - Corso Moncalieri 47) Tj\n';
     s += '0.2 0.25 0.3 rg\n/F1 7 Tf\n1 0 0 1 410.00 15.00 Tm\n(Sanremo - Piazza C. Colombo 4) Tj\n';
     // Copyright B-sportlab
-    s += '0.45 0.5 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 40.00 8.00 Tm\n(Copyright \\(c\\) 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati - Biologo Nutrizionista Sportivo) Tj\n';
+    s += '0.45 0.5 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 40.00 8.00 Tm\n(' + sanitizePdfText(isDe ? 'Copyright (c) 2026 B-sportlab - Dr. Federico Baldassarre. Alle Rechte vorbehalten.' : isFr ? 'Copyright (c) 2026 B-sportlab - Dr Federico Baldassarre. Tous droits reserves.' : isEn ? 'Copyright (c) 2026 B-sportlab - Dr. Federico Baldassarre. All rights reserved.' : 'Copyright (c) 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati - Biologo Nutrizionista Sportivo') + ') Tj\n';
     s += 'ET\n';
 
     contentStreams.push(s);
@@ -2983,7 +2983,7 @@ export function ProfileTab({
             B-SPORTLAB
           </Text>
           <Text style={{ fontSize: 13, fontWeight: "700", color: "#475569" }}>
-            Dr. Federico Baldassarre • Biologo Nutrizionista Sportivo
+            Dr. Federico Baldassarre • {lang === 'de' ? 'Sport-Ernährungsbiologe' : lang === 'fr' ? 'Biologiste Nutritionniste du Sport' : lang === 'en' ? 'Sports Nutrition Biologist' : 'Biologo Nutrizionista Sportivo'}
           </Text>
         </View>
 
