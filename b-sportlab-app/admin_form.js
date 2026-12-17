@@ -1235,27 +1235,6 @@ export default function AdminForm({
 
   return (
     <View style={{ marginBottom: 40 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-        <TouchableOpacity onPress={onBack}>
-          <Text style={{ color: LIME_TEXT, fontWeight: 'bold', fontSize: 14 }}>← Torna all’elenco pazienti</Text>
-        </TouchableOpacity>
-        {onOpenPatientView ? (
-          <TouchableOpacity
-            onPress={() => onOpenPatientView(cur)}
-            style={{
-              backgroundColor: '#E0F2FE',
-              borderWidth: 1,
-              borderColor: '#38BDF8',
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 8,
-            }}
-          >
-            <Text style={{ color: '#0369A1', fontWeight: '800', fontSize: 12 }}>👁️ Apri App Paziente</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
       <Text style={[s.sec, { fontSize: 20, marginBottom: 8 }]}>
         {cur.codice ? `Scheda Paziente: ${cur.codice}` : 'Nuovo Paziente'}
       </Text>
@@ -2812,13 +2791,13 @@ export default function AdminForm({
                 </Text>
                 {(cur.piano_dati?.giorni_atleta || []).length > 0 ? (() => {
                   const allList = cur.piano_dati?.giorni_atleta || [];
-                  const allCollapsed = allList.every((d, i) => Boolean(collapsedAthleteDays[d.id || `idx_${i}`]));
+                  const allCollapsed = allList.every((d, i) => collapsedAthleteDays[d.id || `idx_${i}`] !== false);
                   return (
                     <TouchableOpacity
                       onPress={() => {
                         const next = {};
-                        if (!allCollapsed) {
-                          allList.forEach((d, i) => { next[d.id || `idx_${i}`] = true; });
+                        if (allCollapsed) {
+                          allList.forEach((d, i) => { next[d.id || `idx_${i}`] = false; });
                         }
                         setCollapsedAthleteDays(next);
                       }}
@@ -3014,7 +2993,7 @@ export default function AdminForm({
 
                 const isDupOpen = dupSourceIdx === idx;
                 const dayCollapseKey = g.id || `idx_${idx}`;
-                const isDayCollapsed = Boolean(collapsedAthleteDays[dayCollapseKey]);
+                const isDayCollapsed = collapsedAthleteDays[dayCollapseKey] !== false;
 
                 return (
                   <View key={g.id || idx} style={[s.card, { marginTop: 10, padding: 12, backgroundColor: '#F8FAFC' }]}>
@@ -3025,7 +3004,7 @@ export default function AdminForm({
                         onChangeText={(v) => handleUpdAthleteDay(idx, 'nome', v)}
                       />
                       <TouchableOpacity
-                        onPress={() => setCollapsedAthleteDays((prev) => ({ ...prev, [dayCollapseKey]: !isDayCollapsed }))}
+                        onPress={() => setCollapsedAthleteDays((prev) => ({ ...prev, [dayCollapseKey]: isDayCollapsed ? false : true }))}
                         style={{ flexShrink: 0, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: isDayCollapsed ? '#DCFCE7' : '#F1F5F9', borderRadius: 6, borderWidth: 1, borderColor: isDayCollapsed ? '#16A34A' : '#CBD5E1' }}
                       >
                         <Text style={{ color: isDayCollapsed ? '#166534' : '#334155', fontSize: 12, fontWeight: 'bold' }}>
