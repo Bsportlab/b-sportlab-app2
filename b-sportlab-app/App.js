@@ -103,6 +103,7 @@ export default function App() {
   const [shopDay, setShopDay] = useState(initialDay);
   const [favs, setFavs] = useState([]);
 const [consumedPlateItems, setConsumedPlateItems] = useState({});
+const [skippedPlateMeals, setSkippedPlateMeals] = useState([]);
 const [consumedRecipes, setConsumedRecipes] = useState({});
 const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
 const [pantryPhotoData, setPantryPhotoData] = useState(null);
@@ -265,6 +266,9 @@ const lastCloudDailyCoreRef = useRef(null);
 
   useEffect(() => {
     let active = true;
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
 
     // Rileva eventuale codice paziente passato come parametro URL (?code=BS-101) o ritorno OAuth Strava (?state=STRAVA_BS-101&code=...)
     let urlCode = null;
@@ -314,9 +318,13 @@ const lastCloudDailyCoreRef = useRef(null);
         setRole('doctor');
       } else if (urlCode) {
         const cleanCode = urlCode.trim().toUpperCase();
-        setPassInput(cleanCode);
-        // Si ferma sulla schermata di blocco con il codice già precompilato nella barra;
-        // il paziente preme "ENTRA NEL PIANO" per accedere.
+        if (d?.savedCode && d.savedCode.trim().toUpperCase() === cleanCode) {
+          syncPaziente(d.savedCode);
+        } else {
+          setPassInput(cleanCode);
+          // Primo accesso tramite link ?code=XXX: precompila il codice nella barra;
+          // una volta effettuato l'accesso, i riavvii successivi entrano direttamente.
+        }
       } else if (d?.savedCode) {
         syncPaziente(d.savedCode);
       }
@@ -893,10 +901,10 @@ const handleToggleConsumedRecipe = (recipeItem, mealKey) => {
   });
 };
 
-const handlePickPantryPhoto = async () => {
+const handlePickPantryPhoto = async (preferCamera = true) => {
   setPantryAiErr('');
   try {
-    const pic = await pickAndCompressPhotoWeb(lang);
+    const pic = await pickAndCompressPhotoWeb(lang, 1200, 0.82, preferCamera);
     if (pic) setPantryPhotoData(pic);
   } catch (err) {
     setPantryAiErr(err?.message || 'Errore foto');
@@ -1427,8 +1435,15 @@ const allTargetDays = useMemo(() => {
   const plateMealsForDaily = useMemo(() => {
     if (!daily) return {};
     const badArr = bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : [];
-    return M.buildComponiPiattoMeals(daily, flt, badArr);
-  }, [daily, flt, bad]);
+    return M.buildComponiPiattoMeals(daily, flt, badArr, skippedPlateMeals);
+  }, [daily, flt, bad, skippedPlateMeals]);
+
+  const handleToggleSkipPlateMeal = useCallback((mealKey) => {
+    setSkippedPlateMeals((prev) => {
+      const exists = prev.includes(mealKey);
+      return exists ? prev.filter((x) => x !== mealKey) : [...prev, mealKey];
+    });
+  }, []);
 
   const handleToggleConsumedPlate = useCallback((mealKey, itemId, itemData) => {
     const key = `${mealKey}_${itemId}`;
@@ -1523,6 +1538,7 @@ const allTargetDays = useMemo(() => {
 
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
+  const hideMacros = normPaz?.piano_dati?.mostra_macro === false;
 
   const profileBadge = useMemo(() => {
     if (!normPaz) return { lbl: '', bg: '#F1F5F9', col: '#334155' };
@@ -1578,6 +1594,16 @@ const allTargetDays = useMemo(() => {
       });
     }
   }, [daily, quizDone, dietMode]);
+
+  // Aggiornamento automatico delle 5 ricette quando si cambia Dolce/Salato, tempo di cucina o ingredienti in dispensa
+  useEffect(() => {
+    if (!quizDone || !daily || !daily.mealTargets || dietMode !== 'RICETTE') return;
+    const timer = setTimeout(() => {
+      const next = M.generateAllMeals(RECIPES, { daily, prepMode, mealKinds, flt, season, bad, pantry });
+      setResults(next);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [mealKinds, pantry, prepMode, flt, season, bad, quizDone, dietMode]);
 
   const startWithQuiz = (selectedMood) => {
     setPrepMode(selectedMood);
@@ -1953,7 +1979,7 @@ const allTargetDays = useMemo(() => {
                   <Text style={{ fontSize: 13 }}>👉</Text>
                 </View>
                 <Text style={[s.txt, { fontSize: 11.5 }]}>
-                  {t.modeDiaryDesc || '«Componi liberamente ciò che mangi e raggiungi il tuo target»'}
+                  {t.modeDiaryDesc || '«Registra liberamente i tuoi pasti con ricerca alimenti, foto del piatto o dettatura AI (se attiva) e centra il target»'}
                 </Text>
               </TouchableOpacity>
 
@@ -2077,10 +2103,10 @@ const allTargetDays = useMemo(() => {
             <Text style={{ color: '#A3E635', fontWeight: '800', fontSize: 11 }}>
               {!isFixedMode
                 ? (normPaz?.metodo === 'BENESSERE'
-                    ? (lang === 'de' ? '⚙︎ Modus' : lang === 'fr' ? '⚙︎ Mode' : lang === 'en' ? '⚙︎ Mode' : '⚙︎ Modalità')
-                    : (lang === 'de' ? '📅 Tag / Modus' : lang === 'fr' ? '📅 Jour / Mode' : lang === 'en' ? '📅 Day / Mode' : '📅 Giorno / Modalità'))
+                    ? (lang === 'de' ? '🔀 Modus' : lang === 'fr' ? '🔀 Mode' : lang === 'en' ? '🔀 Switch Mode' : '🔀 Cambia Modalità')
+                    : (lang === 'de' ? '📅 Tag / Modus' : lang === 'fr' ? '📅 Jour / Mode' : lang === 'en' ? '📅 Day & Mode' : '📅 Giorno / Modalità'))
                 : (normPaz?.metodo === 'BENESSERE'
-                    ? (lang === 'de' ? '⚙︎ Setup' : lang === 'fr' ? '⚙︎ Réglages' : lang === 'en' ? '⚙︎ Setup' : '⚙︎ Setup')
+                    ? (lang === 'de' ? '⚙︎ Setup' : lang === 'fr' ? '⚙︎ Réglages' : lang === 'en' ? '⚙︎ Setup' : '⚙︎ Impostazioni')
                     : (lang === 'de' ? '📅 Tag ändern' : lang === 'fr' ? '📅 Changer Jour' : lang === 'en' ? '📅 Change Day' : '📅 Cambia Giorno'))}
             </Text>
           </TouchableOpacity>
@@ -2364,6 +2390,8 @@ const allTargetDays = useMemo(() => {
     onRemoveDiaryEntry={handleRemoveDiaryEntry}
     consumedRecipes={consumedRecipes}
     onRemoveConsumedRecipe={handleRemoveConsumedRecipe}
+    skippedMeals={skippedPlateMeals}
+    onToggleSkipMeal={handleToggleSkipPlateMeal}
     lang={lang}
   />
 ) : null}
@@ -2371,30 +2399,48 @@ const allTargetDays = useMemo(() => {
 {/* Modalità 2: Ricettario B-sportlab */}
 {dietMode === 'RICETTE' ? (
   <View>
-    {/* Selezione rapida tempo di preparazione */}
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 8 }}>
-      {M.MOODS.map(([k]) => {
-        const active = prepMode === k;
-        return (
-          <TouchableOpacity
-            key={k}
-            onPress={() => startWithQuiz(k)}
-            style={{
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 8,
-              borderWidth: active ? 1.5 : 1,
-              borderColor: active ? LIME_DARK : '#CBD5E1',
-              backgroundColor: active ? '#F7FEE7' : '#FFFFFF',
-            }}
-          >
-            <Text style={{ fontSize: 11.5, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
-              {t.moods[k]?.at(0) || k}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
+    {/* Selezione chiara del tempo di preparazione (senza scorrimento nascosto su mobile) */}
+    <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#475569', marginBottom: 6 }}>
+        ⏱️ {lang === 'de' ? 'Wie viel Zeit hast du zum Kochen?' : lang === 'fr' ? 'Temps disponible pour cuisiner :' : lang === 'en' ? 'Time available to cook:' : 'Quanto tempo hai per cucinare?'}
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {M.MOODS.map(([k]) => {
+          const active = prepMode === k;
+          return (
+            <TouchableOpacity
+              key={k}
+              onPress={() => startWithQuiz(k)}
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+                borderRadius: 8,
+                borderWidth: active ? 1.5 : 1,
+                borderColor: active ? LIME_DARK : '#CBD5E1',
+                backgroundColor: active ? '#F7FEE7' : '#FFFFFF',
+              }}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
+                {t.moods[k]?.at(0) || k}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+
+    {shopDay && shopDay !== initialDay ? (
+      <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E3A8A', flex: 1 }}>
+          📅 {lang === 'de' ? `Wochenplan-Auswahl für: ${t.days?.[shopDay] || shopDay}` : lang === 'fr' ? `Sélection menu pour : ${t.days?.[shopDay] || shopDay}` : lang === 'en' ? `Picking meal for: ${t.days?.[shopDay] || shopDay}` : `Stai scegliendo il piatto per: ${t.days?.[shopDay] || shopDay}`}
+        </Text>
+        <TouchableOpacity onPress={() => setTab('shop')}>
+          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#2563EB' }}>
+            ← {t.tabShop || 'Menù'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    ) : null}
 
     {/* Selezione Pasti del Giorno */}
     <View style={s.row}>
@@ -2431,12 +2477,6 @@ const allTargetDays = useMemo(() => {
         value={pantry[meal]}
         onChangeText={(v) => setPantry((p) => ({ ...p, [meal]: v }))}
       />
-      <TouchableOpacity
-        style={[s.btn, { backgroundColor: LIME_ACCENT, borderWidth: 1, borderColor: LIME_DARK }]}
-        onPress={shuffleMeal}
-      >
-        <Text style={[s.btnTxt, { color: TEXT_DARK }]}>{t.shuffleBtn} ({t.meals[meal] || meal})</Text>
-      </TouchableOpacity>
       {normPaz?.allow_ai_diario ? (
         <View style={{ marginTop: 8 }}>
           <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -2453,7 +2493,7 @@ const allTargetDays = useMemo(() => {
             </TouchableOpacity>
             <TouchableOpacity
               disabled={pantryAiLoading}
-              onPress={handlePickPantryPhoto}
+              onPress={() => handlePickPantryPhoto(true)}
               style={{
                 flex: 1,
                 borderRadius: 8,
@@ -2528,24 +2568,30 @@ const allTargetDays = useMemo(() => {
     })() : null}
 
     {(results[meal] || []).map((it, i) => (
-      <RecipeCard
-        key={it.id}
-        it={it}
-        isBest={i === 0}
-        isPeriWorkout={curTarget.isPeriWorkout}
-        isAdded={weekPlan[shopDay]?.[it.m]?.id === it.id}
-        isFav={favs.includes(it.id)}
-        isConsumed={consumedRecipes?.[it.m || meal]?.id === it.id}
-        shopDay={shopDay}
-        flt={flt}
-        showMacro={showMacro}
-        lang={lang}
-        onToggleFav={() => setFavs((p) => (p.includes(it.id) ? p.filter((x) => x !== it.id) : [...p, it.id]))}
-        onAdd={() => setWeekPlan((p) => ({ ...p, [shopDay]: { ...p[shopDay], [it.m]: it } }))}
-        onToggleConsumed={(recWithDosi) => handleToggleConsumedRecipe(recWithDosi, it.m || meal)}
-      />
-    ))}
-  </View>
+          <RecipeCard
+            key={it.id}
+            it={it}
+            isBest={i === 0}
+            isPeriWorkout={curTarget.isPeriWorkout}
+            isAdded={weekPlan[shopDay]?.[it.m]?.id === it.id}
+            isFav={favs.includes(it.id)}
+            isConsumed={consumedRecipes?.[it.m || meal]?.id === it.id}
+            shopDay={shopDay}
+            flt={flt}
+            showMacro={showMacro}
+            lang={lang}
+            onToggleFav={() => setFavs((p) => (p.includes(it.id) ? p.filter((x) => x !== it.id) : [...p, it.id]))}
+            onAdd={() => setWeekPlan((p) => ({ ...p, [shopDay]: { ...p[shopDay], [it.m]: it } }))}
+            onToggleConsumed={(recWithDosi) => handleToggleConsumedRecipe(recWithDosi, it.m || meal)}
+          />
+        ))}
+        <TouchableOpacity
+          style={[s.btn, { backgroundColor: LIME_ACCENT, borderWidth: 1, borderColor: LIME_DARK, marginTop: 6, marginBottom: 12 }]}
+          onPress={shuffleMeal}
+        >
+          <Text style={[s.btnTxt, { color: TEXT_DARK }]}>{t.shuffleBtn} ({t.meals[meal] || meal})</Text>
+        </TouchableOpacity>
+      </View>
 ) : null}
 
 {/* Modalità 3: Diario Libero */}
@@ -2574,8 +2620,19 @@ const allTargetDays = useMemo(() => {
     onRemoveCustomFood={handleRemoveCustomFood}
     weekPlan={weekPlan}
     shopDay={shopDay}
+    todayDayKey={initialDay}
+    hideMacros={hideMacros}
     consumedRecipes={consumedRecipes}
     onRemoveConsumedRecipe={handleRemoveConsumedRecipe}
+    onLoadPlannedRecipe={(mKey, rec) => {
+      if (rec && daily?.mealTargets?.[mKey]) {
+        const tm = daily.mealTargets[mKey];
+        handleToggleConsumedRecipe(M.calcOne(rec, tm.c, tm.p, tm.f), mKey);
+      } else if (rec) {
+        handleToggleConsumedRecipe(rec, mKey);
+      }
+    }}
+    onRemovePlateItem={(mKey, itemId) => handleToggleConsumedPlate(mKey, itemId, {})}
     flt={flt}
     bad={bad ? bad.split(',').map((x) => x.trim()) : []}
     lang={lang}
@@ -2629,9 +2686,17 @@ const allTargetDays = useMemo(() => {
             bad={bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : []}
             allowAiDiario={Boolean(normPaz?.allow_ai_diario)}
             patientCode={paziente?.codice || ''}
+            daily={daily}
+            customFoods={customFoods}
+            hideMacros={hideMacros}
             lang={lang}
             onSelectMealToPick={(m) => {
               setMeal(m);
+              setDietMode('RICETTE');
+              setQuizDone(true);
+              if (daily && (!results[m] || results[m].length === 0)) {
+                setResults(M.generateAllMeals(RECIPES, { daily, prepMode, mealKinds, flt, season, bad, pantry }));
+              }
               setTab('calc');
             }}
             onFillDay={(targetDay, overwrite) => {
@@ -2691,9 +2756,11 @@ const allTargetDays = useMemo(() => {
   );
   }
 
+  const rootBg = (!role && !paziente) || (role !== 'doctor' && !paziente && !loading) ? '#050505' : '#F8FAFC';
+
   return (
     <ErrorBoundary>
-      <View style={{ flex: 1, minHeight: 0, width: '100%' }}>
+      <View style={{ flex: 1, minHeight: 0, width: '100%', backgroundColor: rootBg }}>
         {screenContent}
         {silentUpdateMsg ? (
           <View
