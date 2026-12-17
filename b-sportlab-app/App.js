@@ -1712,7 +1712,7 @@ const allTargetDays = useMemo(() => {
             );
           })}
         </View>
-        <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 100 }]}>
+        <ScrollView style={{ flex: 1, minHeight: 0, backgroundColor: '#F8FAFC' }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 100 }]}>
           <View style={s.wBox}>
             <Text style={s.wTit}>
               {patientName ? (lang === 'de' ? `Hallo ${patientName}! ${t.organizeDay || 'Lass uns deinen Tag planen 📋'}` : lang === 'fr' ? `Bonjour ${patientName} ! ${t.organizeDay || 'Organisons votre journée 📋'}` : lang === 'en' ? `Hi ${patientName}! ${t.organizeDay || 'Let’s organize your day 📋'}` : `Ciao ${patientName}! ${t.organizeDay || 'Organizziamo la tua giornata 📋'}`) : t.quizTitle}
@@ -2131,7 +2131,7 @@ const allTargetDays = useMemo(() => {
         ))}
       </View>
 
-      <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 120 }]}>
+      <ScrollView style={{ flex: 1, minHeight: 0, backgroundColor: '#F8FAFC' }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 120 }]}>
         {tab === 'calc' ? (
           <View>
             {paziente.note_dottore && normPaz?.mostra_note_dottore !== false ? (
