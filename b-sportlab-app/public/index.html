@@ -12,7 +12,8 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#0F172A" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="only light" />
+    <meta name="supported-color-schemes" content="light" />
     
     <!-- Apple Touch Icon (Icona per Schermata Home iOS) -->
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -27,7 +28,7 @@
 
     <style>
       :root {
-        color-scheme: light;
+        color-scheme: only light;
       }
       html, body {
         width: 100%;
@@ -35,8 +36,8 @@
         margin: 0;
         padding: 0;
         -webkit-text-size-adjust: 100%;
-        background-color: #F8FAFC;
-        color-scheme: light;
+        background-color: #FFFFFF !important;
+        color-scheme: only light !important;
         overflow-x: hidden;
         overscroll-behavior: none;
       }
@@ -45,7 +46,8 @@
         height: 100%;
         display: flex;
         flex-direction: column;
-        background-color: #F8FAFC;
+        background-color: #FFFFFF !important;
+        color-scheme: only light !important;
         overflow: hidden;
         overscroll-behavior: none;
       }
