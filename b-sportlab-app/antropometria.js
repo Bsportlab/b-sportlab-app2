@@ -191,15 +191,16 @@ export function calcolaAntropometria(input = {}) {
   // ─── 2. DENSITÀ CORPOREA E MASSA GRASSA (Modello FITcompX 6 Pliche calibrato M/F) ───
   const somma6Pliche = pliche.tricipite + pliche.scapola + pliche.torace + pliche.addominale + pliche.iliaca + pliche.coscia;
 
-  // Densità corporea (g/ml): Uomo lineare multi-sito; Donna logaritmica 6-pliche
+  // Densità corporea (g/ml): Uomo quadratica 4-pliche + età; Donna logaritmica 6-pliche
+  const somma4PlicheM = pliche.tricipite + pliche.scapola + pliche.torace + pliche.coscia;
   let densita = isM
-    ? 1.105921 - (0.000516 * pliche.tricipite) - (0.001041 * pliche.scapola) - (0.000616 * pliche.torace) - (0.000613 * pliche.coscia) - (0.000132 * eta)
+    ? 1.10798467 - (0.000593286 * pliche.tricipite) - (0.001223128 * pliche.scapola) - (0.000523010 * pliche.torace) - (0.000807805 * pliche.coscia) + (0.000001197 * (somma4PlicheM ** 2)) - (0.000130109 * eta)
     : 1.143887 - (0.047031 * Math.log10(Math.max(15, somma6Pliche))) - (0.000255 * eta);
   densita = Number(Math.max(1.005, Math.min(1.105, densita)).toFixed(4));
 
   // Percentuale di grasso (equazione FITcompX calibrata su densità, somma pliche ed età)
   let fatPct = isM
-    ? (-317.369512 + (347.212567 / densita) + (0.064772 * somma6Pliche) + (0.039891 * eta))
+    ? (-316.025341 + (345.743079 / densita) + (0.065051 * somma6Pliche) + (0.040079 * eta))
     : (-186.602510 + (203.002430 / densita) + (0.117404 * somma6Pliche) + (0.042420 * eta) + 4.072238);
   fatPct = Number(Math.max(3.5, Math.min(55, fatPct)).toFixed(2));
   const grassoKg = Number(((peso * fatPct) / 100).toFixed(2));
@@ -220,8 +221,14 @@ export function calcolaAntropometria(input = {}) {
   const cmCosciaMed = Math.max(22, (circ.cosciaMediana || circ.cosciaRadice * 0.93) - Math.PI * (pliche.coscia / 10));
 
   // Massa Muscolare Distrettuale (Superiore + Inferiore -> Muscolo Totale FITcompX)
-  const muscoloSuperioreKg = Number(Math.max(3, 0.709955 + 0.551140 * ((cmBraccio * cmBraccio * altezza) / 10000) + 0.106193 * ffmKg - 0.028835 * peso + (isM ? 0 : -0.117009)).toFixed(2));
-  const muscoloInferioreKg = Number(Math.max(5, 2.477356 + 0.112072 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.320665 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.017514 * ffmKg + (isM ? 0 : -1.800213)).toFixed(2));
+  const muscoloSuperioreKg = Number(Math.max(3, isM
+    ? (2.837061 + 0.571583 * ((cmBraccio * cmBraccio * altezza) / 10000) + 0.040812 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.070875 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) - 0.006777 * ffmKg - 0.002144 * circ.vita - 0.321508 * diam.gomito)
+    : (0.709955 + 0.551140 * ((cmBraccio * cmBraccio * altezza) / 10000) + 0.106193 * ffmKg - 0.028835 * peso - 0.117009)
+  ).toFixed(2));
+  const muscoloInferioreKg = Number(Math.max(5, isM
+    ? (2.437624 + 0.163946 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.332678 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) - 0.051606 * ffmKg + 0.023445 * peso - 0.011538 * eta)
+    : (2.477356 + 0.112072 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.320665 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.017514 * ffmKg - 1.800213)
+  ).toFixed(2));
   const muscoloKg = Number((muscoloSuperioreKg + muscoloInferioreKg).toFixed(2));
   const muscoloPct = Number(((muscoloKg / peso) * 100).toFixed(2));
   const muscoloSuFFMPct = Number(((muscoloKg / Math.max(1, ffmKg)) * 100).toFixed(2));
@@ -266,7 +273,7 @@ export function calcolaAntropometria(input = {}) {
     : Number((655.0955 + (9.5634 * peso) + (1.8496 * altezza) - (4.6756 * eta)).toFixed(2));
 
   // Metabolismo Basale FITcompX: formula calibrata su SMM, tessuti residui, osso, grasso ed età
-  const bmrFITcompX = Math.max(800, Math.round(406.434528 + 60.594994 * muscoloKg - 7.296611 * altroKg - 3.759021 * grassoKg - 27.130221 * ossaKg - 0.750678 * eta + (isM ? 0 : 45.909513)));
+  const bmrFITcompX = Math.max(800, Math.round(421.4079 + 57.6770 * muscoloKg - 6.5229 * altroKg - 6.2613 * grassoKg - 20.7015 * ossaKg - 0.4129 * eta + (isM ? 0 : 69.3827)));
 
   // ─── 9. FREQUENZE CARDIACHE E CONSUMI CALORICI ───
   const fcMax = Math.round(220 - eta);
