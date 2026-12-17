@@ -288,6 +288,101 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       });
     }
 
+    // ─── SLIDE 2A: COME FUNZIONA COMPONI PIATTO ───
+    if (isDe) {
+      list.push({
+        id: 'componi_piatto',
+        icon: '🍽️',
+        title: '1. So funktioniert der Teller-Baukasten',
+        subtitle: 'Wähle einfache Zutaten – die perfekte Grammzahl berechnet sich automatisch.',
+        body: (
+          <View style={{ gap: 8 }}>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Aus jeder Gruppe wählen</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Tippe je 1 Kohlenhydrat-, Eiweiß- und Fettquelle an (mit Roh- und Gargewicht). Bei 2 Quellen (z.B. Reis + Brot) teilt die App automatisch passend auf.
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>2️⃣ Fertiger Teller & Mahlzeit überspringen</Text>
+              <Text style={{ fontSize: 11, color: '#15803D', marginTop: 2, lineHeight: 15 }}>
+                Unten erscheint „Dein fertiger Teller“ zum Abwiegen. Wenn du eine Mahlzeit auslässt, tippe „Mahlzeit überspringen“ – die Kalorien werden automatisch auf die nächsten Mahlzeiten verteilt!
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isFr) {
+      list.push({
+        id: 'componi_piatto',
+        icon: '🍽️',
+        title: '1. Comment Fonctionne Composer une Assiette',
+        subtitle: 'Choisissez des ingrédients simples avec grammages automatiques.',
+        body: (
+          <View style={{ gap: 8 }}>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Cochez 1 aliment par catégorie</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Sélectionnez vos glucides, protéines et bons lipides (poids cru et cuit affichés). Si vous choisissez 2 sources, les quantités se rééquilibrent toutes seules.
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>2️⃣ Assiette prête & repas sauté</Text>
+              <Text style={{ fontSize: 11, color: '#15803D', marginTop: 2, lineHeight: 15 }}>
+                Le résumé « Votre assiette prête » vous indique exactement quoi peser. Si vous sautez une collation, touchez « Je saute ce repas » pour reporter ses kcal sur les repas suivants.
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isEn) {
+      list.push({
+        id: 'componi_piatto',
+        icon: '🍽️',
+        title: '1. How Simple Plate Works',
+        subtitle: 'Pick simple foods and let the app balance every gram for you.',
+        body: (
+          <View style={{ gap: 8 }}>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Check 1 food per category</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Pick carbs, proteins, and healthy fats (raw + cooked weights included). Select 2 sources of carbs or protein and portions split automatically!
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>2️⃣ Ready Plate & Skip Meal Recovery</Text>
+              <Text style={{ fontSize: 11, color: '#15803D', marginTop: 2, lineHeight: 15 }}>
+                See "Your ready plate" at the bottom with exact grams. Need to skip a snack? Tap "Skip this meal" to move its calories to the next meals without losing macros.
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else {
+      list.push({
+        id: 'componi_piatto',
+        icon: '🍽️',
+        title: '1. Come Funziona Componi Piatto',
+        subtitle: 'Scegli ingredienti semplici: l’app calcola e bilancia ogni grammo.',
+        body: (
+          <View style={{ gap: 8 }}>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Spunta 1 alimento per categoria</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Scegli carboidrati, proteine e grassi (con peso a crudo e da cotto). Puoi selezionare anche 2 fonti insieme: le grammature si dividono e ricalcolano in automatico!
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>2️⃣ Piatto pronto e recupero pasti saltati</Text>
+              <Text style={{ fontSize: 11, color: '#15803D', marginTop: 2, lineHeight: 15 }}>
+                In fondo trovi «Il tuo piatto pronto» con tutto ciò che devi pesare. Se salti uno spuntino, tocca «Salto questo pasto» per spostare in automatico le calorie negli altri pasti!
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    }
+
     // ─── SLIDE 2B: COME FUNZIONA IL DIARIO LIBERO / JOURNAL LIBRE / FREIES TAGEBUCH ───
     if (isDe) {
       list.push({
@@ -464,6 +559,101 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
               </Text>
               <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
                 Non serve la perfezione maniacale al grammo! Punta ad avvicinarti ai target a fine giornata, dando sempre priorità a proteine e verdure.
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    }
+
+    // ─── SLIDE 2C: COME FUNZIONA IL RICETTARIO ───
+    if (isDe) {
+      list.push({
+        id: 'ricettario',
+        icon: '🥗',
+        title: '3. So funktioniert das Rezeptbuch',
+        subtitle: '5 passende Rezepte auf Knopfdruck – exakt auf dich berechnet.',
+        body: (
+          <View style={{ gap: 8 }}>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Vorrats-Suche, Süß/Herzhaft & Zeitfilter</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Wähle Zubereitungszeit, Süß/Herzhaft oder tippe ein, was du im Kühlschrank hast – die 5 besten Rezepte aktualisieren sich sofort automatisch. (Optional erstellt KI ein eigenes Rezept aus deinen Zutaten.)
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>2️⃣ Als „Gegessen“ markieren oder Wochenplan füllen</Text>
+              <Text style={{ fontSize: 11, color: '#15803D', marginTop: 2, lineHeight: 15 }}>
+                Tippe „Dieses Rezept gegessen“, um es direkt ins Tagebuch & den Teller zu übernehmen – oder füge es für deine Einkaufsliste zum Wochenplan hinzu!
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isFr) {
+      list.push({
+        id: 'ricettario',
+        icon: '🥗',
+        title: '3. Comment Fonctionne le Livre de Recettes',
+        subtitle: '5 idées équilibrées calculées au gramme pour votre repas.',
+        body: (
+          <View style={{ gap: 8 }}>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Temps, Sucré/Salé & Placard en direct</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Choisissez votre temps disponible, Sucré ou Salé, ou écrivez ce que vous avez dans le frigo : les 5 recettes se mettent à jour automatiquement (avec création de recette IA si activée).
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>2️⃣ « J’ai mangé » ou Menu de la semaine</Text>
+              <Text style={{ fontSize: 11, color: '#15803D', marginTop: 2, lineHeight: 15 }}>
+                Touchez « J’ai mangé cette recette » pour la synchroniser avec votre Journal et Assiette, ou ajoutez-la au Menu de la Semaine pour générer la liste de courses !
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else if (isEn) {
+      list.push({
+        id: 'ricettario',
+        icon: '🥗',
+        title: '3. How the Recipes Book Works',
+        subtitle: '5 balanced meal ideas automatically scaled to your targets.',
+        body: (
+          <View style={{ gap: 8 }}>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Time, Sweet/Savory & Instant Pantry Filter</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Pick prep time, Sweet/Savory, or type ingredients in your fridge — 5 tailored recipes refresh automatically (plus AI Fridge Recipe creator if enabled).
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>2️⃣ Log as Eaten or Plan Your Week</Text>
+              <Text style={{ fontSize: 11, color: '#15803D', marginTop: 2, lineHeight: 15 }}>
+                Tap "I ate this recipe" to sync it instantly with your Diary & Plate, or add it to your Weekly Menu to build your grocery list!
+              </Text>
+            </View>
+          </View>
+        ),
+      });
+    } else {
+      list.push({
+        id: 'ricettario',
+        icon: '🥗',
+        title: '3. Come Funziona il Ricettario',
+        subtitle: '5 ricette pronte a scelta, già pesate sui tuoi obiettivi.',
+        body: (
+          <View style={{ gap: 8 }}>
+            <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>1️⃣ Tempo, Dolce/Salato & Dispensa automatica</Text>
+              <Text style={{ fontSize: 11, color: '#475569', marginTop: 2, lineHeight: 15 }}>
+                Scegli quanto tempo hai, Dolce o Salato, oppure scrivi cosa hai in frigo: le 5 ricette si aggiornano subito in automatico (più la Ricetta AI su misura con testo o foto frigo, se attiva).
+              </Text>
+            </View>
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>2️⃣ Segna «Ho mangiato» o salva nella Spesa</Text>
+              <Text style={{ fontSize: 11, color: '#15803D', marginTop: 2, lineHeight: 15 }}>
+                Tocca «Ho mangiato questa ricetta» per sincronizzarla in Diario e Componi Piatto, oppure aggiungila a Menù Settimana per avere la lista della spesa!
               </Text>
             </View>
           </View>
