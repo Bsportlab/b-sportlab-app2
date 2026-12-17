@@ -789,7 +789,13 @@ export const cleanWeekPlanByFilters = (weekPlan, flt = [], bad = '') => {
     const cleanDay = {};
     MEALS.forEach((m) => {
       const r = dayObj[m];
-      cleanDay[m] = r && isRecipeCompatible(r, flt, bad) ? r : null;
+      if (!r) {
+        cleanDay[m] = null;
+      } else if (r.isCustomFree) {
+        cleanDay[m] = r;
+      } else {
+        cleanDay[m] = isRecipeCompatible(r, flt, bad) ? r : null;
+      }
     });
     next[d] = cleanDay;
   });
@@ -1441,7 +1447,7 @@ export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season 
   };
 
   const freshPool = basePool.filter((r) => !excludeIds.includes(r.id));
-  const poolToUse = freshPool.length >= 3 ? freshPool : basePool;
+  const poolToUse = freshPool.length >= 5 ? freshPool : basePool;
 
   return poolToUse
     .map((r) => {
@@ -1466,7 +1472,7 @@ export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season 
       };
     })
     .sort((a, b) => (b.hits - a.hits) || (b.seasonPriority - a.seasonPriority) || (b.prepPriority - a.prepPriority) || (b.rnd - a.rnd))
-    .slice(0, 3);
+    .slice(0, 5);
 };
 
 export const generateAllMeals = (recipes, params) => {
@@ -1603,6 +1609,16 @@ export const getWeekShop = (weekPlan, flt) => {
     MEALS.forEach((m) => {
       const r = weekPlan[d]?.[m];
       if (!r) return;
+      if (r.isCustomFree && Array.isArray(r.items)) {
+        r.items.forEach((it) => {
+          const itemG = Math.round(Number(it?.gramsRaw ?? it?.grams) || 0);
+          if (itemG > 0 && it?.nome) {
+            const kName = String(it.nome).trim().toLowerCase();
+            tot[kName] = (tot[kName] || 0) + itemG;
+          }
+        });
+        return;
+      }
       const entries = [
         [r.nomeC || r.c?.at(0), r.gC],
         [r.nomeP || r.p?.at(0), r.gP],
@@ -1761,10 +1777,37 @@ export function getComponiFoodBounds(it) {
   return { minG: 100, maxG: 300 };
 }
 
-export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
+export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals = []) {
   const res = {};
   const isAthlete = daily?.metodo === 'ATLETA' || Boolean(daily?.mealTargets?.['Pre-nanna']);
   const meals = getComponiMealsOrder(daily);
+  const skipSet = new Set(Array.isArray(skippedMeals) ? skippedMeals : []);
+
+  // Ridistribuisce i macro dei pasti saltati sui pasti attivi successivi (o tutti gli attivi se saltata la cena)
+  const adjustedTargets = {};
+  const solidMeals = meals.filter((x) => x !== 'Pre-nanna');
+  solidMeals.forEach((m) => {
+    const base = daily?.mealTargets?.[m] || { p: 25, c: 50, f: 12, isPeriWorkout: false };
+    adjustedTargets[m] = { ...base, p: Number(base.p) || 0, c: Number(base.c) || 0, f: Number(base.f) || 0 };
+  });
+  const activeSolid = solidMeals.filter((x) => !skipSet.has(x));
+  if (activeSolid.length > 0 && skipSet.size > 0) {
+    solidMeals.forEach((sm, sIdx) => {
+      if (!skipSet.has(sm)) return;
+      const st = adjustedTargets[sm];
+      const laterActive = solidMeals.slice(sIdx + 1).filter((x) => !skipSet.has(x));
+      const receivers = laterActive.length > 0 ? laterActive : activeSolid;
+      const addP = st.p / receivers.length;
+      const addC = st.c / receivers.length;
+      const addF = st.f / receivers.length;
+      receivers.forEach((rm) => {
+        adjustedTargets[rm].p = Math.round((adjustedTargets[rm].p + addP) * 10) / 10;
+        adjustedTargets[rm].c = Math.round((adjustedTargets[rm].c + addC) * 10) / 10;
+        adjustedTargets[rm].f = Math.round((adjustedTargets[rm].f + addF) * 10) / 10;
+      });
+      adjustedTargets[sm] = { ...st, p: 0, c: 0, f: 0 };
+    });
+  }
 
   meals.forEach((m) => {
     if (m === 'Pre-nanna') {
@@ -1873,7 +1916,8 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
       return;
     }
 
-    const t = daily?.mealTargets?.[m] || { p: 25, c: 50, f: 12, isPeriWorkout: false };
+    const t = adjustedTargets[m] || daily?.mealTargets?.[m] || { p: 25, c: 50, f: 12, isPeriWorkout: false };
+    const isSkippedMeal = skipSet.has(m);
     const isAthletePeri = Boolean(t.isPeriWorkout);
 
     function processCat(cat) {
@@ -2023,6 +2067,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = []) {
 
     res[m] = {
       target: t,
+      isSkipped: isSkippedMeal,
       isPeriWorkout: isAthletePeri,
       carbo: processCat('C'),
       protein: processCat('P'),
