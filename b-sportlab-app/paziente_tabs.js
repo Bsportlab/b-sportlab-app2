@@ -4956,7 +4956,7 @@ export function DiarioLiberoView({
       setCustomF(String(Math.round((Number(lbl.f) || 0) * 10) / 10));
       const remTxt = typeof res?.remainingToday === 'number' ? ` (${res.remainingToday} AI)` : '';
       setLabelScanMsg(
-        `${lang === 'de' ? '✓ Etikett pro 100g übernommen!' : lang === 'fr' ? '✓ Valeurs /100g lues !' : lang === 'en' ? '✓ Values /100g loaded!' : '✓ Valori /100g letti!'} ${lbl.note ? `(${lbl.note})` : ''}${remTxt}`
+        `${lang === 'de' ? '✓ Werte /100g übernommen! Name prüfen & unten „Speichern & nutzen“ tippen.' : lang === 'fr' ? '✓ Valeurs /100g lues ! Vérifiez le nom et touchez « Enregistrer et Utiliser ».' : lang === 'en' ? '✓ Values /100g loaded! Check the name below and tap "Save & Use".' : '✓ Valori /100g letti! Controlla o scrivi il nome qui sotto e tocca «Salva e Usa».'} ${lbl.note ? `(${lbl.note})` : ''}${remTxt}`
       );
     } catch (err) {
       setCustomError(err?.message || 'Errore lettura etichetta');
@@ -5218,6 +5218,43 @@ export function DiarioLiberoView({
     setAiResult((prev) => {
       if (!prev) return prev;
       return { ...prev, items: prev.items.filter((_, i) => i !== idx) };
+    });
+  };
+
+  const handleUpdateAiItemName = (idx, nextName) => {
+    setAiResult((prev) => {
+      if (!prev || !Array.isArray(prev.items)) return prev;
+      const nextItems = prev.items.map((it, i) => (i === idx ? { ...it, nome: nextName, savedToCustom: false } : it));
+      return { ...prev, items: nextItems };
+    });
+  };
+
+  const handleSaveAiItemToCustom = (idx) => {
+    const it = aiResult?.items?.[idx];
+    if (!it || !onAddCustomFood) return;
+    const trimmed = String(it.nome || '').trim();
+    if (trimmed.length < 2) return;
+    const g = Math.max(1, Number(it.grams) || 100);
+    const factor = 100 / g;
+    const c100 = Math.round((Number(it.c) || 0) * factor * 10) / 10;
+    const p100 = Math.round((Number(it.p) || 0) * factor * 10) / 10;
+    const f100 = Math.round((Number(it.f) || 0) * factor * 10) / 10;
+    const kcal100 = Math.round((c100 * 4) + (p100 * 4) + (f100 * 9));
+    const cat = c100 >= p100 && c100 >= f100 ? 'C' : (p100 >= c100 && p100 >= f100 ? 'P' : 'F');
+    onAddCustomFood({
+      id: `custom_scan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      nome: trimmed,
+      cat,
+      c: c100,
+      p: p100,
+      f: f100,
+      kcal: kcal100,
+      isCustom: true,
+    });
+    setAiResult((prev) => {
+      if (!prev || !Array.isArray(prev.items)) return prev;
+      const nextItems = prev.items.map((x, i) => (i === idx ? { ...x, savedToCustom: true } : x));
+      return { ...prev, items: nextItems };
     });
   };
 
@@ -6973,13 +7010,24 @@ export function DiarioLiberoView({
                           marginBottom: 8,
                         }}
                       >
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                          <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A', flex: 1, marginRight: 6 }}>
-                            {item.nome}{' '}
-                            <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>
-                              ({item.isCooked ? (lang === 'de' ? 'gegart' : lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')})
-                            </Text>
-                          </Text>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6 }}>
+                          <TextInput
+                            value={item.nome}
+                            onChangeText={(txt) => handleUpdateAiItemName(idx, txt)}
+                            placeholder={lang === 'de' ? 'Name...' : lang === 'fr' ? 'Nom...' : lang === 'en' ? 'Food name...' : 'Nome alimento...'}
+                            style={{
+                              flex: 1,
+                              backgroundColor: '#FFFFFF',
+                              borderWidth: 1,
+                              borderColor: '#CBD5E1',
+                              borderRadius: 6,
+                              paddingVertical: 4,
+                              paddingHorizontal: 8,
+                              fontSize: 12.5,
+                              fontWeight: 'bold',
+                              color: '#0F172A',
+                            }}
+                          />
                           <TouchableOpacity onPress={() => handleRemoveAiItem(idx)}>
                             <Text style={{ fontSize: 13.5, fontWeight: 'bold', color: '#EF4444', paddingHorizontal: 4 }}>✕</Text>
                           </TouchableOpacity>
@@ -7006,10 +7054,34 @@ export function DiarioLiberoView({
                             />
                             <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#475569' }}>g</Text>
                           </View>
-                          <Text style={{ fontSize: 11, color: '#334155', fontWeight: '600', flex: 1, textAlign: 'right' }}>
-                            {item.kcal} kcal | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).f} {item.f}g
-                          </Text>
+                          {!hideMacros ? (
+                            <Text style={{ fontSize: 11, color: '#334155', fontWeight: '600', flex: 1, textAlign: 'right' }}>
+                              {item.kcal} kcal | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).f} {item.f}g
+                            </Text>
+                          ) : null}
                         </View>
+                        {onAddCustomFood ? (
+                          <TouchableOpacity
+                            disabled={Boolean(item.savedToCustom) || String(item.nome || '').trim().length < 2}
+                            onPress={() => handleSaveAiItemToCustom(idx)}
+                            style={{
+                              marginTop: 6,
+                              paddingVertical: 5,
+                              paddingHorizontal: 8,
+                              borderRadius: 6,
+                              backgroundColor: item.savedToCustom ? '#DCFCE7' : '#EFF6FF',
+                              borderWidth: 1,
+                              borderColor: item.savedToCustom ? '#86EFAC' : '#BFDBFE',
+                              alignSelf: 'flex-start',
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: item.savedToCustom ? '#166534' : '#1D4ED8' }}>
+                              {item.savedToCustom
+                                ? (lang === 'de' ? '✅ In deinen Lebensmitteln gespeichert' : lang === 'fr' ? '✅ Enregistré dans vos aliments' : lang === 'en' ? '✅ Saved to personal foods' : '✅ Salvato nel database personale')
+                                : (lang === 'de' ? '⭐ Unter diesem Namen speichern' : lang === 'fr' ? '⭐ Enregistrer avec ce nom' : lang === 'en' ? '⭐ Save to personal foods' : '⭐ Salva nel database personale con questo nome')}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
                       </View>
                     ))}
 
