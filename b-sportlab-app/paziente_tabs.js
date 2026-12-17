@@ -5891,15 +5891,16 @@ export function DiarioLiberoView({
           mF += (recipeForMeal.totF !== undefined ? recipeForMeal.totF : (recipeForMeal.f !== undefined ? recipeForMeal.f : recipeForMeal.gF)) || 0;
         }
 
-        const isOverC = m !== 'Cena' && mealTarget.c > 0 && mC > Math.round(mealTarget.c * 1.15);
-        const isOverP = m !== 'Cena' && mealTarget.p > 0 && mP > Math.round(mealTarget.p * 1.15);
-        const isOverF = m !== 'Cena' && mealTarget.f > 0 && mF > Math.round(mealTarget.f * 1.15);
-        const isOverKcal = m !== 'Cena' && mealTargetKcal > 0 && mKcal > Math.round(mealTargetKcal * 1.20);
+        const checkOverMeal = hideMacros || m !== 'Cena';
+        const isOverC = checkOverMeal && mealTarget.c > 0 && mC > Math.round(mealTarget.c * 1.12);
+        const isOverP = checkOverMeal && mealTarget.p > 0 && mP > Math.round(mealTarget.p * 1.12);
+        const isOverF = checkOverMeal && mealTarget.f > 0 && mF > Math.round(mealTarget.f * 1.12);
+        const isOverKcal = checkOverMeal && mealTargetKcal > 0 && mKcal > Math.round(mealTargetKcal * 1.15);
         const isOverAny = isOverC || isOverP || isOverF || isOverKcal;
         const hasAnyFoodInMeal = entries.length > 0 || plateConsumedForMeal.length > 0 || isRecipeActive;
-        const isLowProt = m !== 'Pre-nanna' && mealTarget.p >= 12 && hasAnyFoodInMeal && mP < Math.round(mealTarget.p * 0.5);
-        const isLowCarbo = m !== 'Pre-nanna' && mealTarget.c >= 20 && hasAnyFoodInMeal && mC < Math.round(mealTarget.c * 0.45);
-        const isLowFat = m !== 'Pre-nanna' && mealTarget.f >= 8 && hasAnyFoodInMeal && mF < Math.round(mealTarget.f * 0.40);
+        const isLowProt = m !== 'Pre-nanna' && mealTarget.p >= 10 && hasAnyFoodInMeal && mP < Math.round(mealTarget.p * 0.75);
+        const isLowCarbo = m !== 'Pre-nanna' && mealTarget.c >= 15 && hasAnyFoodInMeal && mC < Math.round(mealTarget.c * 0.75);
+        const isLowFat = m !== 'Pre-nanna' && mealTarget.f >= 6 && hasAnyFoodInMeal && mF < Math.round(mealTarget.f * 0.75);
         const overParts = [];
         if (isOverC) overParts.push(hideMacros ? (lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carboidrati') : `+${Math.round(mC - mealTarget.c)}g ${lang === 'de' ? 'Kohlenh.' : lang === 'fr' ? 'glucides' : lang === 'en' ? 'carbs' : 'carbo'}`);
         if (isOverP) overParts.push(hideMacros ? (lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine') : `+${Math.round(mP - mealTarget.p)}g ${lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'prot.' : lang === 'en' ? 'protein' : 'prot'}`);
@@ -6017,7 +6018,15 @@ export function DiarioLiberoView({
             {isOverAny ? (
               <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 6, padding: 6, marginTop: 6 }}>
                 <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B91C1C' }}>
-                  {lang === 'de'
+                  {m === 'Cena'
+                    ? (lang === 'de'
+                        ? `🔴 Zu viel in dieser Mahlzeit: ${overParts.join(', ')}.`
+                        : lang === 'fr'
+                        ? `🔴 En excès dans ce repas : ${overParts.join(', ')}.`
+                        : lang === 'en'
+                        ? `🔴 Too high in this meal: ${overParts.join(', ')}.`
+                        : `🔴 Troppi in questo pasto: ${overParts.join(', ')}.`)
+                    : lang === 'de'
                     ? `⚠️ Diese Mahlzeit überschreitet das empfohlene Budget (${overParts.join(', ')}). Achte darauf, beim Abendessen nicht zu stark einsparen zu müssen!`
                     : lang === 'fr'
                     ? `⚠️ Ce repas dépasse le budget conseillé (${overParts.join(', ')}). Attention à ne pas trop réduire le dîner !`
