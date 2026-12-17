@@ -142,6 +142,15 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
                 Ausgewogene Gerichte, exakt aufs Gramm genau an deinen Bedarf angepasst.
               </Text>
             </View>
+
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                🔄 Alle 3 Modi arbeiten automatisch zusammen!
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#15803D', marginTop: 2, lineHeight: 16 }}>
+                Du kannst sie am selben Tag frei mischen (z.B. Frühstück im Teller-Baukasten, Mittagessen aus dem Rezeptbuch mit „Gegessen“ und Abendessen im Freien Tagebuch). Alles wird automatisch abgezogen und aufeinander abgestimmt.
+              </Text>
+            </View>
           </View>
         ),
       });
@@ -175,6 +184,15 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
               <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 🥗 Livre de Recettes</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Plats équilibrés prêts à l'emploi avec ingrédients pesés au gramme exact pour vos besoins.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                🔄 Les 3 modes sont synchronisés entre eux !
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#15803D', marginTop: 2, lineHeight: 16 }}>
+                Vous pouvez les combiner dans la même journée (ex. petit-déjeuner en Assiette, déjeuner avec une Recette marquée « Mangée », dîner dans le Journal Libre) : tout se met à jour et se déduit automatiquement.
               </Text>
             </View>
           </View>
@@ -212,6 +230,15 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
                 Balanced ready dishes with ingredients portioned to the exact gram for your needs.
               </Text>
             </View>
+
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                🔄 All 3 modes stay automatically in sync!
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#15803D', marginTop: 2, lineHeight: 16 }}>
+                Mix them freely in the same day (e.g., breakfast in Simple Plate, lunch from Recipes marked "Eaten", dinner in Free Diary): remaining macros and portions automatically update everywhere.
+              </Text>
+            </View>
           </View>
         ),
       });
@@ -245,6 +272,15 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
               <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>3. 🥗 Ricettario Personalizzato</Text>
               <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                 Piatti pronti bilanciati con ingredienti dosati al grammo esatto per il tuo fabbisogno.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                🔄 Puoi usarle insieme nella stessa giornata!
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#15803D', marginTop: 2, lineHeight: 16 }}>
+                Non devi scegliere un solo metodo: puoi fare colazione con Componi Piatto, pranzo dal Ricettario (toccando «Ho mangiato questa ricetta») e cena nel Diario Libero. Tutto si sincronizza in automatico scalando calorie e grammi rimanenti.
               </Text>
             </View>
           </View>
