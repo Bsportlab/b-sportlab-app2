@@ -784,7 +784,7 @@ export const isRecipeCompatible = (recipe, flt = [], bad = '') => {
 
 export const cleanWeekPlanByFilters = (weekPlan, flt = [], bad = '') => {
   const next = {};
-  DAYS.forEach((d) => {
+  Object.keys(weekPlan || {}).forEach((d) => {
     const dayObj = weekPlan?.[d] || {};
     const cleanDay = {};
     MEALS.forEach((m) => {
@@ -1620,7 +1620,7 @@ export const fillDayMeals = (weekPlan, targetDay, recipes, params, overwriteExis
 
 export const getWeekShop = (weekPlan, flt) => {
   const tot = {};
-  DAYS.forEach((d) => {
+  Object.keys(weekPlan || {}).forEach((d) => {
     MEALS.forEach((m) => {
       const r = weekPlan[d]?.[m];
       if (!r) return;
