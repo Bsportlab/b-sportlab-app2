@@ -104,6 +104,7 @@ export default function App() {
   const [favs, setFavs] = useState([]);
 const [consumedPlateItems, setConsumedPlateItems] = useState({});
 const [skippedPlateMeals, setSkippedPlateMeals] = useState([]);
+const [pickingFromShop, setPickingFromShop] = useState(false);
 const [consumedRecipes, setConsumedRecipes] = useState({});
 const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
 const [pantryPhotoData, setPantryPhotoData] = useState(null);
@@ -1682,7 +1683,7 @@ const allTargetDays = useMemo(() => {
           </View>
           <View style={{ flexShrink: 0 }}>
             <TouchableOpacity onPress={handleLogout}>
-              <Text style={[s.saveBadge, { color: '#0F172A', backgroundColor: '#A3E635', borderColor: '#A3E635', paddingHorizontal: 10, paddingVertical: 6, fontSize: 11 }]}>{t.changeBtn}</Text>
+              <Text style={[s.saveBadge, { color: '#0F172A', backgroundColor: '#A3E635', borderColor: '#A3E635', paddingHorizontal: 10, paddingVertical: 6, fontSize: 11 }]}>{t.exitBtn}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -2064,7 +2065,7 @@ const allTargetDays = useMemo(() => {
     const curTarget = daily?.mealTargets?.[meal] || { p: 30, f: 15, c: 50 };
     const shuffleMeal = () =>
       setResults((p) =>
-        M.shuffleAndRebalance(RECIPES, p, meal, { daily, prepMode, mealKinds, flt, season, bad, pantry })
+        M.appendMoreRecipes(RECIPES, p, meal, { daily, prepMode, mealKinds, flt, season, bad, pantry })
       );
 
     screenContent = (
@@ -2103,8 +2104,8 @@ const allTargetDays = useMemo(() => {
             <Text style={{ color: '#A3E635', fontWeight: '800', fontSize: 11 }}>
               {!isFixedMode
                 ? (normPaz?.metodo === 'BENESSERE'
-                    ? (lang === 'de' ? '🔀 Modus' : lang === 'fr' ? '🔀 Mode' : lang === 'en' ? '🔀 Switch Mode' : '🔀 Cambia Modalità')
-                    : (lang === 'de' ? '📅 Tag / Modus' : lang === 'fr' ? '📅 Jour / Mode' : lang === 'en' ? '📅 Day & Mode' : '📅 Giorno / Modalità'))
+                    ? (lang === 'de' ? '✨ Heute planen' : lang === 'fr' ? '✨ Organiser' : lang === 'en' ? '✨ Plan Today' : '✨ Organizza oggi')
+                    : (lang === 'de' ? '📅 Tag / Plan' : lang === 'fr' ? '📅 Jour / Choix' : lang === 'en' ? '📅 Day / Plan' : '📅 Giorno / Oggi'))
                 : (normPaz?.metodo === 'BENESSERE'
                     ? (lang === 'de' ? '⚙︎ Setup' : lang === 'fr' ? '⚙︎ Réglages' : lang === 'en' ? '⚙︎ Setup' : '⚙︎ Impostazioni')
                     : (lang === 'de' ? '📅 Tag ändern' : lang === 'fr' ? '📅 Changer Jour' : lang === 'en' ? '📅 Change Day' : '📅 Cambia Giorno'))}
@@ -2581,7 +2582,13 @@ const allTargetDays = useMemo(() => {
             showMacro={showMacro}
             lang={lang}
             onToggleFav={() => setFavs((p) => (p.includes(it.id) ? p.filter((x) => x !== it.id) : [...p, it.id]))}
-            onAdd={() => setWeekPlan((p) => ({ ...p, [shopDay]: { ...p[shopDay], [it.m]: it } }))}
+            onAdd={() => {
+              setWeekPlan((p) => ({ ...p, [shopDay]: { ...p[shopDay], [it.m]: it } }));
+              if (pickingFromShop) {
+                setPickingFromShop(false);
+                setTab('shop');
+              }
+            }}
             onToggleConsumed={(recWithDosi) => handleToggleConsumedRecipe(recWithDosi, it.m || meal)}
           />
         ))}
@@ -2691,6 +2698,7 @@ const allTargetDays = useMemo(() => {
             hideMacros={hideMacros}
             lang={lang}
             onSelectMealToPick={(m) => {
+              setPickingFromShop(true);
               setMeal(m);
               setDietMode('RICETTE');
               setQuizDone(true);
