@@ -591,20 +591,12 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
 
             <View style={s.rowBet}>
               <Text style={s.sec}>Pazienti ({list.length})</Text>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                <TouchableOpacity
-                  style={[s.btn, { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#EFF6FF', borderColor: '#3B82F6' }]}
-                  onPress={() => openNewWithMetodo('BENESSERE')}
-                >
-                  <Text style={[s.btnTxt, { color: '#1D4ED8', fontSize: 12 }]}>🩺 Nuova Visita</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[s.btn, { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12 }]}
-                  onPress={() => setShowNewModal(!showNewModal)}
-                >
-                  <Text style={s.btnTxt}>{showNewModal ? '✕ Annulla' : '+ Nuovo Paziente'}</Text>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                style={[s.btn, { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12 }]}
+                onPress={() => setShowNewModal(!showNewModal)}
+              >
+                <Text style={s.btnTxt}>{showNewModal ? '✕ Annulla' : '+ Nuovo Paziente'}</Text>
+              </TouchableOpacity>
             </View>
 
             {/* Barra Ricerca Pazienti */}
