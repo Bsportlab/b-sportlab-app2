@@ -431,6 +431,14 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     setMsg(`📋 Nuovo piano preparato con codice ${newCode}. Il vecchio codice (${cur.codice}) resta attivo e invariato fino a quando non deciderai tu.`);
   };
 
+  const handleBackFromForm = () => {
+    if (cur && JSON.stringify(cur) === baselineSnapshotRef.current) {
+      AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
+      setDraft(null);
+    }
+    setCur(null);
+  };
+
   return (
     <SafeAreaView style={[s.bg, { flex: 1, minHeight: 0 }]}>
       <View style={s.top}>
@@ -474,6 +482,43 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
           </TouchableOpacity>
         </View>
       </View>
+
+      {cur ? (
+        <View
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderBottomWidth: 1,
+            borderColor: '#E2E8F0',
+            paddingHorizontal: 14,
+            paddingVertical: 8,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
+          <TouchableOpacity onPress={handleBackFromForm} style={{ paddingVertical: 4 }}>
+            <Text style={{ color: '#3F6212', fontWeight: '800', fontSize: 13.5 }}>
+              ← Torna all’elenco pazienti
+            </Text>
+          </TouchableOpacity>
+          {onOpenPatientView ? (
+            <TouchableOpacity
+              onPress={() => onOpenPatientView(cur, cur)}
+              style={{
+                backgroundColor: '#E0F2FE',
+                borderWidth: 1,
+                borderColor: '#38BDF8',
+                paddingHorizontal: 9,
+                paddingVertical: 5,
+                borderRadius: 7,
+              }}
+            >
+              <Text style={{ color: '#0369A1', fontWeight: '800', fontSize: 11.5 }}>👁️ App Paziente</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : null}
 
       <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 120 }]}>
         {pushModalOpen ? (
@@ -963,13 +1008,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
           <AdminForm
             cur={cur}
             setCur={setCur}
-            onBack={() => {
-              if (cur && JSON.stringify(cur) === baselineSnapshotRef.current) {
-                AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
-                setDraft(null);
-              }
-              setCur(null);
-            }}
+            onBack={handleBackFromForm}
             onSave={handleSave}
             onDelete={() => handleDeletePaziente(cur.codice)}
             onNewPlanForExisting={handleNewPlanForExistingPatient}
