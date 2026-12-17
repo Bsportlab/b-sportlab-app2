@@ -1422,7 +1422,7 @@ export const calcOne = (r, tC, tP, tF) => {
   };
 };
 
-export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season = 'all', bad, pantry, targetObj, excludeIds = [] }) => {
+export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season = 'all', bad, pantry, targetObj, excludeIds = [], onlyFresh = false }) => {
   const tP = parseFloat(targetObj.p) || 0;
   const tF = parseFloat(targetObj.f) || 0;
   const tC = parseFloat(targetObj.c) || 0;
@@ -1447,7 +1447,7 @@ export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season 
   };
 
   const freshPool = basePool.filter((r) => !excludeIds.includes(r.id));
-  const poolToUse = freshPool.length >= 5 ? freshPool : basePool;
+  const poolToUse = onlyFresh ? freshPool : (freshPool.length >= 5 ? freshPool : basePool);
 
   return poolToUse
     .map((r) => {
@@ -1515,6 +1515,21 @@ export const generateAllMeals = (recipes, params) => {
   });
 
   return out;
+};
+
+export const appendMoreRecipes = (recipes, currentResults, targetMeal, params) => {
+  const { daily } = params;
+  const curList = currentResults[targetMeal] || [];
+  const prevIds = curList.map((x) => x.id);
+  const moreFive = filterRecipes(recipes, {
+    ...params,
+    meal: targetMeal,
+    targetObj: daily.mealTargets[targetMeal],
+    excludeIds: prevIds,
+    onlyFresh: true,
+  });
+  if (moreFive.length === 0) return currentResults;
+  return { ...currentResults, [targetMeal]: [...curList, ...moreFive] };
 };
 
 export const shuffleAndRebalance = (recipes, currentResults, targetMeal, params) => {
