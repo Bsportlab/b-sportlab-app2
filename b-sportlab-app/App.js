@@ -1026,19 +1026,7 @@ const handleRemoveCustomFood = (foodId) => {
     if (normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta || rawDays.length === 0) {
       return rawDays;
     }
-    const now = new Date();
-    const weekdayIdx = now.getDay() === 0 ? 6 : now.getDay() - 1;
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekdayIdx);
-    const weekNames = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
-    return rawDays.map((g, idx) => {
-      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
-      return {
-        ...g,
-        id: g.id || `ath_week_${idx + 1}`,
-        data: M.formatDateDMY(d),
-        nome: g.nome || weekNames[idx % 7],
-      };
-    });
+    return M.getSelfManagedAthleteWeek ? M.getSelfManagedAthleteWeek(rawDays) : rawDays;
   }, [normPaz]);
 
   // Sync cloud dei kJ settimanali inseriti dall'atleta in autogestione
