@@ -57,7 +57,7 @@ export function compressImageFileToJpeg(file, lang = 'it', maxSide = 1200, quali
   });
 }
 
-export function pickAndCompressPhotoWeb(lang = 'it', maxSide = 1200, quality = 0.82) {
+export function pickAndCompressPhotoWeb(lang = 'it', maxSide = 1200, quality = 0.82, preferCamera = false) {
   return new Promise((resolve, reject) => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') {
       reject(new Error(
@@ -71,6 +71,9 @@ export function pickAndCompressPhotoWeb(lang = 'it', maxSide = 1200, quality = 0
     const inp = document.createElement('input');
     inp.type = 'file';
     inp.accept = 'image/*';
+    if (preferCamera) {
+      inp.setAttribute('capture', 'environment');
+    }
     inp.onchange = async (e) => {
       const file = e.target?.files?.[0];
       if (!file) {
@@ -186,6 +189,18 @@ export function WeightTab({ paziente, pesoOggi, setPesoOggi, handleSaveWeight, o
   return (
     <View>
       <Text style={s.sec}>{t.weightTitle || '⚖️ Monitoraggio Peso Corporeo'}</Text>
+      <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+        <Text style={{ fontSize: 11.5, color: '#1E3A8A', fontWeight: '600', lineHeight: 16 }}>
+          ⏰{' '}
+          {lang === 'de'
+            ? 'Tipp: Wiege dich immer morgens nüchtern nach dem Toilettengang, leicht bekleidet oder unbekleidet und vor dem Frühstück.'
+            : lang === 'fr'
+            ? 'Conseil : pesez-vous le matin à jeun après être allé aux toilettes, avant de boire ou manger, pour des données fiables.'
+            : lang === 'en'
+            ? 'Tip: always weigh yourself in the morning fasted, after using the bathroom and before breakfast, for consistent tracking.'
+            : 'Consiglio: pesati sempre al mattino a digiuno dopo essere andato in bagno, prima di bere o fare colazione, per un dato reale e confrontabile.'}
+        </Text>
+      </View>
       <View style={s.card}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <TextInput
@@ -376,6 +391,47 @@ export function FavsTab({
   );
 }
 
+const DOCTOR_WHATSAPP_NUMBER = '393519246513';
+
+function filterPatientFoods(query, flt = [], customFoods = []) {
+  if (!query || query.trim().length < 2) return [];
+  const norm = (str) => String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const tokens = norm(query).split(/\s+/).filter(Boolean);
+  const matchingCustom = (customFoods || []).filter((cf) => {
+    const hay = norm(cf.nome);
+    return tokens.every((tk) => hay.includes(tk));
+  });
+  const dbHits = searchAlimenti(query, {
+    glutenFree: flt.includes('gf'),
+    dairyFree: flt.includes('lf'),
+    vegetarian: flt.includes('veg'),
+  });
+  return [...matchingCustom, ...dbHits];
+}
+
+function suggestFoodGramsForTarget(item, mTarget = {}, curMacros = {}) {
+  let suggested = 100;
+  if (item.cat === 'C' && item.c > 0) {
+    const remC = Math.max(0, (mTarget.c || 0) - (curMacros.c || 0));
+    suggested = remC > 3 ? Math.round(remC / (item.c / 100)) : 30;
+    suggested = Math.max(15, Math.min(350, suggested));
+  } else if (item.cat === 'P' && item.p > 0) {
+    const remP = Math.max(0, (mTarget.p || 0) - (curMacros.p || 0));
+    suggested = remP > 2 ? Math.round(remP / (item.p / 100)) : 50;
+    suggested = Math.max(20, Math.min(300, suggested));
+  } else if (item.cat === 'F' && item.f > 0) {
+    const remF = Math.max(0, (mTarget.f || 0) - (curMacros.f || 0));
+    suggested = remF > 1 ? Math.round(remF / (item.f / 100)) : (String(item.id || '').includes('olio') ? 5 : 10);
+    const maxFatG = String(item.id || '').includes('olio') || String(item.id || '').includes('burro_ghee') ? 40 : 120;
+    suggested = Math.max(3, Math.min(maxFatG, suggested));
+  } else if (item.cat === 'V') {
+    suggested = 200;
+  } else if (item.cat === 'FR') {
+    suggested = 150;
+  }
+  return suggested;
+}
+
 export function ShopTab({
   shopDay,
   setShopDay,
@@ -389,6 +445,9 @@ export function ShopTab({
   allowAiDiario = false,
   patientCode = '',
   bad = [],
+  daily = null,
+  customFoods = [],
+  hideMacros = false,
 }) {
   const activeDaysList = targetDays.length > 0
     ? targetDays
@@ -397,6 +456,93 @@ export function ShopTab({
   const [selectedCopyDays, setSelectedCopyDays] = useState([]);
   const [copiedMsg, setCopiedMsg] = useState('');
   const [copyFeedback, setCopyFeedback] = useState('');
+  const [freeMealKey, setFreeMealKey] = useState(null);
+  const [freeQuery, setFreeQuery] = useState('');
+  const [freeSelectedFood, setFreeSelectedFood] = useState(null);
+  const [freeGrams, setFreeGrams] = useState('100');
+  const [freeIsCooked, setFreeIsCooked] = useState(false);
+
+  const freeSearchResults = useMemo(() => {
+    return filterPatientFoods(freeQuery, flt, customFoods);
+  }, [freeQuery, flt, customFoods]);
+
+  const currentFreeMealItems = useMemo(() => {
+    if (!freeMealKey) return [];
+    const existing = weekPlan?.[shopDay]?.[freeMealKey];
+    return existing?.isCustomFree && Array.isArray(existing.items) ? existing.items : [];
+  }, [freeMealKey, weekPlan, shopDay]);
+
+  const openFreeFoodPlanner = (m) => {
+    setFreeMealKey(m);
+    setFreeQuery('');
+    setFreeSelectedFood(null);
+    setFreeGrams('100');
+    setFreeIsCooked(false);
+  };
+
+  const selectFreeFoodForPlan = (item) => {
+    setFreeSelectedFood(item);
+    setFreeIsCooked(false);
+    const mTarget = daily?.mealTargets?.[freeMealKey] || { c: 50, p: 30, f: 15 };
+    const curTotals = currentFreeMealItems.reduce(
+      (acc, it) => ({ c: acc.c + (it.c || 0), p: acc.p + (it.p || 0), f: acc.f + (it.f || 0) }),
+      { c: 0, p: 0, f: 0 }
+    );
+    setFreeGrams(String(suggestFoodGramsForTarget(item, mTarget, curTotals)));
+  };
+
+  const saveFreeMealItems = (mealK, nextItems) => {
+    setWeekPlan((prev) => {
+      const nextDay = { ...(prev[shopDay] || {}) };
+      if (!nextItems || nextItems.length === 0) {
+        nextDay[mealK] = null;
+      } else {
+        const totKcal = nextItems.reduce((s0, x) => s0 + (x.kcal || 0), 0);
+        const totC = nextItems.reduce((s0, x) => s0 + (x.c || 0), 0);
+        const totP = nextItems.reduce((s0, x) => s0 + (x.p || 0), 0);
+        const totF = nextItems.reduce((s0, x) => s0 + (x.f || 0), 0);
+        nextDay[mealK] = {
+          id: `custom_${shopDay}_${mealK}`,
+          m: mealK,
+          isCustomFree: true,
+          n: nextItems.map((it) => `${it.nome} ${it.grams}g`).join(' + '),
+          items: nextItems,
+          kcal: Math.round(totKcal),
+          totC: Math.round(totC * 10) / 10,
+          totP: Math.round(totP * 10) / 10,
+          totF: Math.round(totF * 10) / 10,
+        };
+      }
+      return { ...prev, [shopDay]: nextDay };
+    });
+  };
+
+  const handleConfirmAddFreeFood = () => {
+    if (!freeSelectedFood || !freeMealKey) return;
+    const gNum = parseFloat(String(freeGrams).replace(',', '.')) || 100;
+    const effRaw = freeIsCooked && freeSelectedFood.cookedRatio > 0
+      ? Math.round(gNum / freeSelectedFood.cookedRatio)
+      : Math.round(gNum);
+    const newItem = {
+      id: `wf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      foodId: freeSelectedFood.id,
+      nome: freeSelectedFood.nome,
+      isCustom: Boolean(freeSelectedFood.isCustom),
+      grams: Math.round(gNum),
+      gramsRaw: effRaw,
+      isCooked: freeIsCooked,
+      cookedRatio: freeSelectedFood.cookedRatio || 1.0,
+      kcal: Math.round(((freeSelectedFood.kcal || 0) * effRaw) / 100),
+      p: Math.round(((freeSelectedFood.p || 0) * effRaw) / 100),
+      c: Math.round(((freeSelectedFood.c || 0) * effRaw) / 100),
+      f: Math.round(((freeSelectedFood.f || 0) * effRaw) / 100),
+    };
+    saveFreeMealItems(freeMealKey, [...currentFreeMealItems, newItem]);
+    setFreeSelectedFood(null);
+    setFreeQuery('');
+    setFreeGrams('100');
+    setFreeIsCooked(false);
+  };
 
   const groupedAisles = useMemo(() => {
     return M.getWeekShopByAisle(weekPlan, flt);
@@ -484,10 +630,10 @@ export function ShopTab({
     setCmpError('');
     setCmpResult(null);
   };
-  const handlePickCmpPhoto = async (slot) => {
+  const handlePickCmpPhoto = async (slot, preferCamera = true) => {
     setCmpError('');
     try {
-      const pic = await pickAndCompressPhotoWeb(lang);
+      const pic = await pickAndCompressPhotoWeb(lang, 1200, 0.82, preferCamera);
       if (!pic) return;
       if (slot === 'A') setCmpPhotoA(pic);
       else setCmpPhotoB(pic);
@@ -582,36 +728,54 @@ export function ShopTab({
       <View style={s.card}>
         <Text style={s.bold}>{t.menuLbl} {currentDayDisplay}:</Text>
         {M.MEALS.map((m) => (
-          <View key={m} style={s.sRow}>
-            <Text style={s.bTxt}>{t.meals[m] || m}: </Text>
-            <Text style={{ flex: 1 }}>
-              {weekPlan[shopDay]?.[m] ? trRecipeText(weekPlan[shopDay][m], lang).title : t.noneLbl}
-            </Text>
-            {onSelectMealToPick ? (
-              <TouchableOpacity onPress={() => onSelectMealToPick(m)} style={{ marginRight: 10 }}>
-                <Text style={{ color: LIME_TEXT, fontWeight: 'bold', fontSize: 12 }}>{t.pickMealBtn}</Text>
-              </TouchableOpacity>
-            ) : null}
-            {weekPlan[shopDay]?.[m] ? (
+          <View key={m} style={[s.sRow, { flexWrap: 'wrap', gap: 6, paddingVertical: 8 }]}>
+            <View style={{ flex: 1, minWidth: 160 }}>
+              <Text style={s.bTxt}>{t.meals[m] || m}:</Text>
+              <Text style={{ fontSize: 12.5, color: weekPlan[shopDay]?.[m] ? '#0F172A' : '#64748B', marginTop: 1 }}>
+                {weekPlan[shopDay]?.[m] ? trRecipeText(weekPlan[shopDay][m], lang).title : t.noneLbl}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              {onSelectMealToPick ? (
+                <TouchableOpacity
+                  onPress={() => onSelectMealToPick(m)}
+                  style={{ backgroundColor: '#F7FEE7', borderWidth: 1, borderColor: LIME_DARK, borderRadius: 6, paddingVertical: 5, paddingHorizontal: 8 }}
+                >
+                  <Text style={{ color: LIME_TEXT, fontWeight: 'bold', fontSize: 11.5 }}>
+                    📖 {t.pickMealBtn || (lang === 'de' ? 'Rezept' : lang === 'fr' ? 'Recette' : lang === 'en' ? 'Recipe' : 'Ricettario')}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
-                onPress={() => {
-                  const mealName = t.meals[m] || m;
-                  const dayName = trDayLabel(t.days[shopDay] || shopDay, lang);
-                  const delTitle = t?.confirmDeleteMealTitle || 'Rimuovi pasto';
-                  const delMsg = t?.confirmDeleteMealMsg || 'Vuoi rimuovere questo pasto dal menù?';
-                  confirmAction({
-                    title: delTitle,
-                    message: `${delMsg}\n(${mealName} • ${dayName})`,
-                    confirmText: t?.deleteBtn || 'Elimina',
-                    cancelText: t?.confirmCancelBtn || 'Annulla',
-                    isDestructive: true,
-                    onConfirm: () => setWeekPlan((p) => ({ ...p, [shopDay]: { ...p[shopDay], [m]: null } })),
-                  });
-                }}
+                onPress={() => openFreeFoodPlanner(m)}
+                style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 6, paddingVertical: 5, paddingHorizontal: 8 }}
               >
-                <Text style={{ color: '#E53E3E', fontWeight: 'bold' }}>✕</Text>
+                <Text style={{ color: '#1D4ED8', fontWeight: 'bold', fontSize: 11.5 }}>
+                  ✏️ {lang === 'de' ? 'Freie Kost' : lang === 'fr' ? 'Aliments libres' : lang === 'en' ? 'Free foods' : 'Cibi liberi'}
+                </Text>
               </TouchableOpacity>
-            ) : null}
+              {weekPlan[shopDay]?.[m] ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    const mealName = t.meals[m] || m;
+                    const dayName = trDayLabel(t.days[shopDay] || shopDay, lang);
+                    const delTitle = t?.confirmDeleteMealTitle || 'Rimuovi pasto';
+                    const delMsg = t?.confirmDeleteMealMsg || 'Vuoi rimuovere questo pasto dal menù?';
+                    confirmAction({
+                      title: delTitle,
+                      message: `${delMsg}\n(${mealName} • ${dayName})`,
+                      confirmText: t?.deleteBtn || 'Elimina',
+                      cancelText: t?.confirmCancelBtn || 'Annulla',
+                      isDestructive: true,
+                      onConfirm: () => setWeekPlan((p) => ({ ...p, [shopDay]: { ...p[shopDay], [m]: null } })),
+                    });
+                  }}
+                  style={{ paddingHorizontal: 4, paddingVertical: 4 }}
+                >
+                  <Text style={{ color: '#E53E3E', fontWeight: 'bold', fontSize: 14 }}>✕</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
         ))}
 
@@ -686,59 +850,11 @@ export function ShopTab({
       <View style={s.card}>
         <Text style={s.bold}>{t.shopListLbl}</Text>
         {groupedAisles.length === 0 ? (
-<View style={{ marginTop: 8 }}>
-  <Text style={[s.txt, { color: '#64748B', marginBottom: 12 }]}>
-    {t.shopEmpty}
-  </Text>
-  <View style={{ backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
-    <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A', marginBottom: 6 }}>
-      {t.pantryBaseTitle || '📦 Dispensa Base per «Componi Piatto Semplice»:'}
-    </Text>
-    <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18, marginBottom: 8 }}>
-      {t.pantryBaseDesc || 'In modalità Componi Piatto puoi fare la spesa rifornendo la tua dispensa con questi alimenti base nelle quantità più comode per la settimana:'}
-    </Text>
-    <Text style={{ fontSize: 11.5, color: '#1E293B', marginBottom: 4 }}>
-      🌾 <Text style={{ fontWeight: 'bold' }}>{lang === 'de' ? 'Kohlenhydrate:' : lang === 'fr' ? 'Glucides :' : lang === 'en' ? 'Carbs:' : 'Carboidrati:'}</Text>{' '}
-      {lang === 'de'
-        ? 'Pasta/Reis, Roggenbrot, Haferflocken, Kartoffeln.'
-        : lang === 'fr'
-        ? 'Pâtes/riz, pain de seigle, flocons d’avoine, pommes de terre.'
-        : lang === 'en'
-        ? 'Pasta/rice, rye bread, rolled oats, potatoes.'
-        : 'Pasta di semola/riso, pane di segale, fiocchi d\'avena, patate.'}
-    </Text>
-    <Text style={{ fontSize: 11.5, color: '#1E293B', marginBottom: 4 }}>
-      🥩 <Text style={{ fontWeight: 'bold' }}>{lang === 'de' ? 'Eiweiß:' : lang === 'fr' ? 'Protéines :' : lang === 'en' ? 'Protein:' : 'Proteine:'}</Text>{' '}
-      {lang === 'de'
-        ? 'Hähnchen-/Putenbrust, Lachs/Kabeljau, frische Eier, griechischer Joghurt, Thunfisch im eigenen Saft.'
-        : lang === 'fr'
-        ? 'Blanc de poulet/dinde, saumon/cabillaud, œufs frais, yaourt grec entier, thon au naturel.'
-        : lang === 'en'
-        ? 'Chicken/turkey breast, salmon/cod, fresh eggs, whole Greek yogurt, tuna in water.'
-        : 'Petto di pollo/tacchino, salmone/merluzzo, uova fresche, yogurt greco intero, tonno al naturale.'}
-    </Text>
-    <Text style={{ fontSize: 11.5, color: '#1E293B', marginBottom: 4 }}>
-      🫒 <Text style={{ fontWeight: 'bold' }}>{lang === 'de' ? 'Gesunde Fette:' : lang === 'fr' ? 'Lipides & Assaisonnements :' : lang === 'en' ? 'Fats & Dressings:' : 'Grassi & Condimenti:'}</Text>{' '}
-      {lang === 'de'
-        ? 'Natives Olivenöl extra, Mandeln/Walnüsse, 100 % Erdnussmus.'
-        : lang === 'fr'
-        ? 'Huile d’olive vierge extra, amandes/noix, beurre de cacahuète 100 %.'
-        : lang === 'en'
-        ? 'Extra virgin olive oil, almonds/walnuts, 100% peanut butter.'
-        : 'Olio extravergine d\'oliva, mandorle/noci, burro d\'arachidi 100%.'}
-    </Text>
-    <Text style={{ fontSize: 11.5, color: '#1E293B' }}>
-      🥗 <Text style={{ fontWeight: 'bold' }}>{lang === 'de' ? 'Gemüse & Obst:' : lang === 'fr' ? 'Légumes & Fruits :' : lang === 'en' ? 'Vegetables & Fruit:' : 'Verdure & Frutta:'}</Text>{' '}
-      {lang === 'de'
-        ? 'Frisches oder tiefgekühltes Gemüse und Saisonobst nach Belieben.'
-        : lang === 'fr'
-        ? 'Légumes frais ou surgelés et fruits de saison à volonté.'
-        : lang === 'en'
-        ? 'Fresh or frozen vegetables and seasonal fruit as desired.'
-        : 'Verdure fresche o surgelate e frutta di stagione a piacere.'}
-    </Text>
-  </View>
-</View>
+          <View style={{ marginTop: 8 }}>
+            <Text style={[s.txt, { color: '#64748B', marginBottom: 4 }]}>
+              {t.shopEmpty}
+            </Text>
+          </View>
         ) : (
           <View>
             {groupedAisles.map((group) => (
@@ -797,35 +913,55 @@ export function ShopTab({
 
               <ScrollView style={{ maxHeight: 490, marginTop: 10 }} showsVerticalScrollIndicator={false}>
                 <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-                  <TouchableOpacity
-                    onPress={() => handlePickCmpPhoto('A')}
-                    style={{ flex: 1, backgroundColor: '#F8FAFC', borderWidth: 1.5, borderStyle: 'dashed', borderColor: cmpPhotoA ? '#4338CA' : '#94A3B8', borderRadius: 10, padding: 10, alignItems: 'center' }}
-                  >
-                    {cmpPhotoA?.previewUrl ? (
-                      <Image source={{ uri: cmpPhotoA.previewUrl }} style={{ width: '100%', height: 110, borderRadius: 6, marginBottom: 4 }} resizeMode="contain" />
-                    ) : null}
-                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E1B4B', textAlign: 'center' }}>
-                      📷 {lang === 'de' ? 'Produkt A (Pflicht)' : lang === 'fr' ? 'Produit A (requis)' : lang === 'en' ? 'Product A (req.)' : 'Prodotto A (obbl.)'}
-                    </Text>
-                    <Text style={{ fontSize: 10, color: '#64748B', textAlign: 'center', marginTop: 2 }}>
-                      {cmpPhotoA ? (lang === 'de' ? 'Ändern' : lang === 'fr' ? 'Changer' : lang === 'en' ? 'Change' : 'Cambia foto') : (lang === 'de' ? 'Zutaten fotografieren' : lang === 'fr' ? 'Photo ingrédients' : lang === 'en' ? 'Photo ingredients' : 'Foto ingredienti/etichetta')}
-                    </Text>
-                  </TouchableOpacity>
+                  <View style={{ flex: 1 }}>
+                    <TouchableOpacity
+                      onPress={() => handlePickCmpPhoto('A', true)}
+                      style={{ backgroundColor: '#F8FAFC', borderWidth: 1.5, borderStyle: 'dashed', borderColor: cmpPhotoA ? '#4338CA' : '#94A3B8', borderRadius: 10, padding: 10, alignItems: 'center' }}
+                    >
+                      {cmpPhotoA?.previewUrl ? (
+                        <Image source={{ uri: cmpPhotoA.previewUrl }} style={{ width: '100%', height: 110, borderRadius: 6, marginBottom: 4 }} resizeMode="contain" />
+                      ) : null}
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E1B4B', textAlign: 'center' }}>
+                        📷 {lang === 'de' ? 'Produkt A (Pflicht)' : lang === 'fr' ? 'Produit A (requis)' : lang === 'en' ? 'Product A (req.)' : 'Scatta Prodotto A'}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#64748B', textAlign: 'center', marginTop: 2 }}>
+                        {cmpPhotoA ? (lang === 'de' ? 'Neu aufnehmen' : lang === 'fr' ? 'Reprendre photo' : lang === 'en' ? 'Retake' : 'Scatta di nuovo') : (lang === 'de' ? 'Zutaten fotografieren' : lang === 'fr' ? 'Photo ingrédients' : lang === 'en' ? 'Camera ingredients' : 'Apri fotocamera')}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handlePickCmpPhoto('A', false)}
+                      style={{ marginTop: 4, alignSelf: 'center', paddingVertical: 3, paddingHorizontal: 8, borderRadius: 6, backgroundColor: '#EEF2FF' }}
+                    >
+                      <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#4338CA' }}>
+                        🖼️ {lang === 'de' ? 'Aus Galerie' : lang === 'fr' ? 'Galerie' : lang === 'en' ? 'From gallery' : 'Da galleria'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
 
-                  <TouchableOpacity
-                    onPress={() => handlePickCmpPhoto('B')}
-                    style={{ flex: 1, backgroundColor: '#F8FAFC', borderWidth: 1.5, borderStyle: 'dashed', borderColor: cmpPhotoB ? '#4338CA' : '#CBD5E1', borderRadius: 10, padding: 10, alignItems: 'center' }}
-                  >
-                    {cmpPhotoB?.previewUrl ? (
-                      <Image source={{ uri: cmpPhotoB.previewUrl }} style={{ width: '100%', height: 110, borderRadius: 6, marginBottom: 4 }} resizeMode="contain" />
-                    ) : null}
-                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#334155', textAlign: 'center' }}>
-                      📷 {lang === 'de' ? 'Produkt B (opt.)' : lang === 'fr' ? 'Produit B (opt.)' : lang === 'en' ? 'Product B (opt.)' : 'Prodotto B (opz.)'}
-                    </Text>
-                    <Text style={{ fontSize: 10, color: '#64748B', textAlign: 'center', marginTop: 2 }}>
-                      {cmpPhotoB ? (lang === 'de' ? 'Ändern' : lang === 'fr' ? 'Changer' : lang === 'en' ? 'Change' : 'Cambia foto') : (lang === 'de' ? 'Für Vergleich' : lang === 'fr' ? 'Pour comparer' : lang === 'en' ? 'To compare' : 'Opzionale per confronto')}
-                    </Text>
-                  </TouchableOpacity>
+                  <View style={{ flex: 1 }}>
+                    <TouchableOpacity
+                      onPress={() => handlePickCmpPhoto('B', true)}
+                      style={{ backgroundColor: '#F8FAFC', borderWidth: 1.5, borderStyle: 'dashed', borderColor: cmpPhotoB ? '#4338CA' : '#CBD5E1', borderRadius: 10, padding: 10, alignItems: 'center' }}
+                    >
+                      {cmpPhotoB?.previewUrl ? (
+                        <Image source={{ uri: cmpPhotoB.previewUrl }} style={{ width: '100%', height: 110, borderRadius: 6, marginBottom: 4 }} resizeMode="contain" />
+                      ) : null}
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#334155', textAlign: 'center' }}>
+                        📷 {lang === 'de' ? 'Produkt B (opt.)' : lang === 'fr' ? 'Produit B (opt.)' : lang === 'en' ? 'Product B (opt.)' : 'Scatta B (opz.)'}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#64748B', textAlign: 'center', marginTop: 2 }}>
+                        {cmpPhotoB ? (lang === 'de' ? 'Neu aufnehmen' : lang === 'fr' ? 'Reprendre photo' : lang === 'en' ? 'Retake' : 'Scatta di nuovo') : (lang === 'de' ? 'Für Vergleich' : lang === 'fr' ? 'Pour comparer' : lang === 'en' ? 'To compare' : 'Apri fotocamera')}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handlePickCmpPhoto('B', false)}
+                      style={{ marginTop: 4, alignSelf: 'center', paddingVertical: 3, paddingHorizontal: 8, borderRadius: 6, backgroundColor: '#F1F5F9' }}
+                    >
+                      <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569' }}>
+                        🖼️ {lang === 'de' ? 'Aus Galerie' : lang === 'fr' ? 'Galerie' : lang === 'en' ? 'From gallery' : 'Da galleria'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 {cmpPhotoB ? (
@@ -919,6 +1055,214 @@ export function ShopTab({
                   </View>
                 ) : null}
               </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+
+      {/* ─── MODALE ALIMENTI LIBERI NEL MENÙ SETTIMANALE ─────────────────── */}
+      {freeMealKey ? (
+        <Modal
+          visible={true}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setFreeMealKey(null)}
+        >
+          <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.72)', justifyContent: 'center', alignItems: 'center', padding: 14 }}>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, width: '100%', maxWidth: 460, maxHeight: '92%' }}>
+              <View style={s.rowBet}>
+                <Text style={[s.bold, { fontSize: 15, color: '#0F172A', flex: 1 }]}>
+                  ✏️ {currentDayDisplay} • {t.meals[freeMealKey] || freeMealKey}
+                </Text>
+                <TouchableOpacity onPress={() => setFreeMealKey(null)}>
+                  <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#64748B', padding: 4 }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              {!hideMacros && daily?.mealTargets?.[freeMealKey] ? (() => {
+                const mt = daily.mealTargets[freeMealKey];
+                const mtK = Math.round(((mt.c || 0) * 4) + ((mt.p || 0) * 4) + ((mt.f || 0) * 9));
+                const curK = currentFreeMealItems.reduce((acc, x) => acc + (x.kcal || 0), 0);
+                const ml = macroLetters(lang);
+                return (
+                  <Text style={{ fontSize: 11, color: '#475569', marginTop: 4, marginBottom: 6 }}>
+                    {lang === 'de' ? 'Ziel:' : lang === 'fr' ? 'Objectif :' : lang === 'en' ? 'Target:' : 'Target pasto:'} {mtK} kcal ({ml.c} {mt.c}g | {ml.p} {mt.p}g | {ml.f} {mt.f}g) • {lang === 'de' ? 'Aktuell:' : lang === 'fr' ? 'Actuel :' : lang === 'en' ? 'Planned:' : 'Nel pasto:'} {curK} kcal
+                  </Text>
+                );
+              })() : null}
+
+              {/* Lista alimenti attualmente aggiunti al pasto */}
+              {currentFreeMealItems.length > 0 ? (
+                <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8, marginTop: 4, marginBottom: 8 }}>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534', marginBottom: 4 }}>
+                    📋 {lang === 'de' ? 'Geplante Lebensmittel:' : lang === 'fr' ? 'Aliments prévus :' : lang === 'en' ? 'Planned foods:' : 'Alimenti inseriti in questo pasto:'}
+                  </Text>
+                  {currentFreeMealItems.map((it) => (
+                    <View key={it.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#14532D', flex: 1, marginRight: 8 }}>
+                        • {it.isCustom ? it.nome : trFood(it.nome, lang)} ({it.grams}g{it.cookedRatio && it.cookedRatio !== 1.0 ? ` ${it.isCooked ? (lang === 'de' ? 'gegart' : lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')}` : ''})
+                        {!hideMacros ? ` — ${it.kcal} kcal` : ''}
+                      </Text>
+                      <TouchableOpacity onPress={() => saveFreeMealItems(freeMealKey, currentFreeMealItems.filter((x) => x.id !== it.id))}>
+                        <Text style={{ color: '#EF4444', fontWeight: 'bold', fontSize: 13, paddingHorizontal: 4 }}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              <TextInput
+                style={[s.inp, { marginTop: 4, marginBottom: 8, outlineStyle: 'none' }]}
+                placeholder={lang === 'de' ? '🔍 Lebensmittel suchen (z.B. Reis, Hähnchen...)' : lang === 'fr' ? '🔍 Chercher aliment (ex. riz, poulet...)' : lang === 'en' ? '🔍 Search food (e.g. rice, chicken...)' : '🔍 Cerca alimento (es. yogurt, avena, pollo...)'}
+                value={freeQuery}
+                onChangeText={(txt) => {
+                  setFreeQuery(txt);
+                  if (freeSelectedFood) setFreeSelectedFood(null);
+                }}
+              />
+
+              <ScrollView style={{ maxHeight: 270 }} showsVerticalScrollIndicator={false}>
+                {!freeSelectedFood && freeQuery.trim().length < 2 && (customFoods || []).length > 0 ? (
+                  <View style={{ marginBottom: 8 }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 4 }}>
+                      ⭐ {lang === 'de' ? 'Deine gespeicherten Lebensmittel:' : lang === 'fr' ? 'Vos aliments personnels :' : lang === 'en' ? 'Your personal foods:' : 'I tuoi alimenti personali:'}
+                    </Text>
+                    {customFoods.map((item) => (
+                      <TouchableOpacity
+                        key={item.id}
+                        onPress={() => selectFreeFoodForPlan(item)}
+                        style={{ paddingVertical: 7, borderBottomWidth: 1, borderColor: '#F1F5F9' }}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0F172A' }}>⭐ {item.nome}</Text>
+                        {!hideMacros ? (
+                          <Text style={{ fontSize: 10.5, color: '#64748B' }}>
+                            100g: {item.kcal} kcal | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).f} {item.f}g
+                          </Text>
+                        ) : null}
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : null}
+
+                {!freeSelectedFood && freeSearchResults.length > 0 ? (
+                  <View>
+                    {freeSearchResults.map((item) => (
+                      <TouchableOpacity
+                        key={item.id}
+                        onPress={() => selectFreeFoodForPlan(item)}
+                        style={{ paddingVertical: 8, borderBottomWidth: 1, borderColor: '#F1F5F9' }}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0F172A' }}>
+                          {item.isCustom ? '⭐ ' : ''}{item.isCustom ? item.nome : trFood(item.nome, lang)}
+                        </Text>
+                        {!hideMacros ? (
+                          <Text style={{ fontSize: 10.5, color: '#64748B' }}>
+                            100g: {item.kcal} kcal | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).f} {item.f}g
+                          </Text>
+                        ) : null}
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : null}
+
+                {!freeSelectedFood && freeQuery.trim().length >= 2 && freeSearchResults.length === 0 ? (
+                  <Text style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', textAlign: 'center', paddingVertical: 10 }}>
+                    {lang === 'de' ? 'Kein Lebensmittel gefunden.' : lang === 'fr' ? 'Aucun aliment trouvé.' : lang === 'en' ? 'No food found.' : 'Nessun alimento trovato.'}
+                  </Text>
+                ) : null}
+
+                {freeSelectedFood ? (
+                  <View style={{ backgroundColor: '#F8FAFC', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', marginTop: 4 }}>
+                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A', marginBottom: 6 }}>
+                      {freeSelectedFood.isCustom ? freeSelectedFood.nome : trFood(freeSelectedFood.nome, lang)}
+                    </Text>
+
+                    {freeSelectedFood.cookedRatio && freeSelectedFood.cookedRatio !== 1.0 ? (
+                      <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            if (freeIsCooked) {
+                              const curG = parseFloat(String(freeGrams).replace(',', '.'));
+                              if (Number.isFinite(curG) && curG > 0 && freeSelectedFood.cookedRatio > 0) {
+                                setFreeGrams(String(Math.round(curG / freeSelectedFood.cookedRatio)));
+                              }
+                              setFreeIsCooked(false);
+                            }
+                          }}
+                          style={[s.chip, !freeIsCooked && s.chipAct, { flex: 1, alignItems: 'center' }]}
+                        >
+                          <Text style={[s.cTxt, !freeIsCooked && s.cTxtAct]}>{lang === 'de' ? 'Rohgewicht' : lang === 'fr' ? 'Poids Cru' : lang === 'en' ? 'Raw Weight' : 'Peso a Crudo'}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => {
+                            if (!freeIsCooked) {
+                              const curG = parseFloat(String(freeGrams).replace(',', '.'));
+                              if (Number.isFinite(curG) && curG > 0 && freeSelectedFood.cookedRatio > 0) {
+                                setFreeGrams(String(Math.round(curG * freeSelectedFood.cookedRatio)));
+                              }
+                              setFreeIsCooked(true);
+                            }
+                          }}
+                          style={[s.chip, freeIsCooked && s.chipAct, { flex: 1, alignItems: 'center' }]}
+                        >
+                          <Text style={[s.cTxt, freeIsCooked && s.cTxtAct]}>{lang === 'de' ? 'Gegart' : lang === 'fr' ? 'Poids Cuit' : lang === 'en' ? 'Cooked Weight' : 'Peso da Cotto'}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>
+                        {lang === 'de' ? 'Gramm einplanen:' : lang === 'fr' ? 'Grammes à prévoir :' : lang === 'en' ? 'Grams to plan:' : 'Grammi da inserire:'}
+                      </Text>
+                      <Text style={{ fontSize: 10.5, color: '#0284C7', fontWeight: 'bold' }}>
+                        💡 {lang === 'de' ? `Vorschlag: ${freeGrams}g` : lang === 'fr' ? `Suggérés : ${freeGrams}g` : lang === 'en' ? `Suggested: ${freeGrams}g` : `Suggeriti: ${freeGrams}g`}
+                      </Text>
+                    </View>
+                    <TextInput
+                      style={[s.inp, { textAlign: 'center', marginBottom: 6, outlineStyle: 'none' }]}
+                      inputMode="decimal"
+                      value={freeGrams}
+                      onChangeText={setFreeGrams}
+                    />
+                    {!hideMacros ? (() => {
+                      const gNum = parseFloat(String(freeGrams).replace(',', '.')) || 0;
+                      const effRaw = freeIsCooked && freeSelectedFood.cookedRatio > 0 ? (gNum / freeSelectedFood.cookedRatio) : gNum;
+                      const ml = macroLetters(lang);
+                      return (
+                        <Text style={{ fontSize: 11, color: '#475569', textAlign: 'center', marginBottom: 8, fontWeight: '600' }}>
+                          {Math.round(((freeSelectedFood.kcal || 0) * effRaw) / 100)} kcal • {ml.c}: {Math.round(((freeSelectedFood.c || 0) * effRaw) / 100)}g • {ml.p}: {Math.round(((freeSelectedFood.p || 0) * effRaw) / 100)}g • {ml.f}: {Math.round(((freeSelectedFood.f || 0) * effRaw) / 100)}g
+                        </Text>
+                      );
+                    })() : null}
+
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        onPress={() => setFreeSelectedFood(null)}
+                        style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: '#E2E8F0', alignItems: 'center' }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>← {lang === 'de' ? 'Zurück' : lang === 'fr' ? 'Retour' : lang === 'en' ? 'Back' : 'Indietro'}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={handleConfirmAddFreeFood}
+                        style={{ flex: 2, paddingVertical: 9, borderRadius: 8, backgroundColor: '#2563EB', alignItems: 'center' }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}>
+                          + {lang === 'de' ? 'Zur Mahlzeit hinzufügen' : lang === 'fr' ? 'Ajouter au repas' : lang === 'en' ? 'Add to meal' : 'Aggiungi al pasto'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : null}
+              </ScrollView>
+
+              <TouchableOpacity
+                onPress={() => setFreeMealKey(null)}
+                style={[s.btn, { backgroundColor: '#0F172A', marginTop: 10 }]}
+              >
+                <Text style={[s.btnTxt, { color: '#A3E635' }]}>
+                  ✓ {lang === 'de' ? 'Fertig & im Wochenplan speichern' : lang === 'fr' ? 'Terminer & Enregistrer' : lang === 'en' ? 'Done & Save in Menu' : 'Chiudi e Salva nel Menù'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </Modal>
@@ -1547,6 +1891,7 @@ function bytesToBase64(bytes) {
 export const buildFullMenuText = ({ norm, allTargetDays, pdfDay, weekPlan, results, shopDay, daily, flt, lang = 'it' }) => {
   const t = UI[lang] || UI.it;
   const ml = macroLetters(lang);
+  const hidePdfMacros = norm?.piano_dati?.mostra_macro === false;
   const isEn = lang === 'en';
   const isFr = lang === 'fr';
   const isDe = lang === 'de';
@@ -1692,6 +2037,7 @@ function buildMenuPdfData({ norm, allTargetDays, pdfDay, weekPlan, results, shop
 
   const t = UI[lang] || UI.it;
   const ml = macroLetters(lang);
+  const hidePdfMacros = norm?.piano_dati?.mostra_macro === false;
   const isEn = lang === 'en';
   const isFr = lang === 'fr';
   const isDe = lang === 'de';
@@ -1782,7 +2128,7 @@ mealsListPdf.forEach((m) => {
     const cStr = mData.carbo.primary
       .map((it) => {
         const cotto = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${trCookedShort(it.cookedLabel, lang)})` : '';
-        return `${trFood(it.nome, lang)}: ${it.gCrudo}g${cotto} [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`;
+        return `${trFood(it.nome, lang)}: ${it.gCrudo}g${cotto}${hidePdfMacros ? '' : ` [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`}`;
       })
       .join('  |  ');
     addWrappedText(`* ${isDe ? 'Kohlenhydrate (1 Wahl)' : isFr ? 'Glucides (1 au choix)' : isEn ? 'Carbs (pick 1)' : 'Carboidrati (1 a scelta)'}: ${cStr}`, 8.5, false, [0.15, 0.15, 0.15], 84);
@@ -1792,7 +2138,7 @@ mealsListPdf.forEach((m) => {
     const pStr = mData.protein.primary
       .map((it) => {
         const cotto = it.cookedRatio && it.cookedRatio !== 1.0 ? ` (~${it.gCotto}g ${trCookedShort(it.cookedLabel, lang)})` : '';
-        return `${trFood(it.nome, lang)}: ${it.gCrudo}g${cotto} [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`;
+        return `${trFood(it.nome, lang)}: ${it.gCrudo}g${cotto}${hidePdfMacros ? '' : ` [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`}`;
       })
       .join('  |  ');
     addWrappedText(`* ${isDe ? 'Eiweiß (1 Wahl)' : isFr ? 'Protéines (1 au choix)' : isEn ? 'Protein (pick 1)' : 'Proteine (1 a scelta)'}: ${pStr}`, 8.5, false, [0.15, 0.15, 0.15], 84);
@@ -1800,7 +2146,7 @@ mealsListPdf.forEach((m) => {
 
   if (mData.fat?.primary?.length > 0) {
     const fStr = mData.fat.primary
-      .map((it) => `${trFood(it.nome, lang)}: ${it.gCrudo}g [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`)
+      .map((it) => `${trFood(it.nome, lang)}: ${it.gCrudo}g${hidePdfMacros ? '' : ` [${it.c}${ml.c}/${it.p}${ml.p}/${it.f}${ml.f}]`}`)
       .join('  |  ');
     addWrappedText(`* ${isDe ? 'Fette / Dressing' : isFr ? 'Lipides / Assaisonnement' : isEn ? 'Fats / Dressing' : 'Grassi / Condimento'}: ${fStr}`, 8.5, false, [0.2, 0.2, 0.2], 84);
   }
@@ -1816,7 +2162,7 @@ mealsListPdf.forEach((m) => {
       })
       .filter(Boolean);
     if (parts.length > 0) {
-      addWrappedText(`  => ${isDe ? 'Ausgewogene Teller-Kombination' : isFr ? 'Assiette combinée équilibrée' : isEn ? 'Balanced combo plate' : 'Piatto combinato bilanciato'}: ${parts.join(' + ')} (Tot: ${ex.mealTotals.c}${ml.c}, ${ex.mealTotals.p}${ml.p}, ${ex.mealTotals.f}${ml.f})`, 7.5, true, [0.1, 0.45, 0.2], 84);
+      addWrappedText(`  => ${isDe ? 'Ausgewogene Teller-Kombination' : isFr ? 'Assiette combinée équilibrée' : isEn ? 'Balanced combo plate' : 'Piatto combinato bilanciato'}: ${parts.join(' + ')}${hidePdfMacros ? '' : ` (Tot: ${ex.mealTotals.c}${ml.c}, ${ex.mealTotals.p}${ml.p}, ${ex.mealTotals.f}${ml.f})`}`, 7.5, true, [0.1, 0.45, 0.2], 84);
     }
   }
 
@@ -2977,57 +3323,6 @@ export function ProfileTab({
     ATLETA: { lbl: lang === 'de' ? "🔥 Athlet" : lang === 'fr' ? "🔥 Athlète" : lang === 'en' ? "🔥 Athlete" : "🔥 Atleta", bg: "#FEE2E2", col: "#991B1B" },
   }[norm.metodo] || { lbl: norm.metodo, bg: "#F1F5F9", col: "#334155" };
 
-  const mealIcons = { Colazione: "🥞", Pranzo: "🥗", Merenda: "🥪", Cena: "🍽️" };
-
-  const renderSingleMealCard = (m, it) => {
-    if (!it) {
-      return (
-        <View key={m} style={{ marginBottom: 10, paddingBottom: 8, borderBottomWidth: 1, borderColor: "#F1F5F9" }}>
-          <Text style={[s.bold, { color: "#0F172A" }]}>{mealIcons[m] || "🍽️"} {(t.meals?.[m] || m).toUpperCase()}</Text>
-          <Text style={[s.txt, { fontStyle: "italic", color: "#94A3B8" }]}>{lang === 'de' ? 'Im Mahlzeitenplan auswählen.' : lang === 'fr' ? 'À sélectionner dans le plan de repas.' : lang === 'en' ? 'To be selected in the meal plan.' : 'Da selezionare nel piano pasti.'}</Text>
-        </View>
-      );
-    }
-
-    const trRec = trRecipeText(it, lang);
-    const dosi = [];
-    if (it.gP > 0) dosi.push(`${it.gP}g ${trFood(M.fmtName(it.nomeP, flt), lang)}`);
-    if (it.gC > 0) dosi.push(`${it.gC}g ${trFood(M.fmtName(it.nomeC, flt), lang)}`);
-    if (it.gF > 0) dosi.push(`${it.gF}g ${trFood(M.fmtName(it.nomeF, flt), lang)}`);
-    if (it.gV > 10) dosi.push(`${it.gV}g ${trFood(M.fmtName(it.nomeV, flt), lang)}`);
-
-    return (
-      <View
-        key={m}
-        style={{
-          backgroundColor: "#FAFAFA",
-          borderWidth: 1,
-          borderColor: "#E2E8F0",
-          borderRadius: 8,
-          padding: 10,
-          marginBottom: 10,
-        }}
-      >
-        <View style={s.rowBet}>
-          <Text style={[s.bold, { color: "#0F172A", fontSize: 14 }]}>
-            {mealIcons[m] || "🍽️"} {(t.meals?.[m] || m).toUpperCase()}: {trRec.title}
-          </Text>
-        </View>
-
-        <Text style={[s.txt, { marginTop: 4, color: "#0F172A" }]}>
-          <Text style={s.bTxt}>{lang === 'de' ? 'Mengen (roh gewogen): ' : lang === 'fr' ? 'Quantités à peser (crues) : ' : lang === 'en' ? 'Quantities to weigh (raw): ' : 'Dosi da pesare (a crudo): '}</Text>
-          {dosi.length > 0 ? dosi.join(", ") : (lang === 'de' ? 'Nach Vorgabe' : lang === 'fr' ? 'Selon indications' : lang === 'en' ? 'As indicated' : 'Come da indicazioni')}.
-        </Text>
-
-        {trRec.steps ? (
-          <Text style={[s.txt, { fontSize: 12, color: "#64748B", marginTop: 4 }]}>
-            💡 {trRec.steps}
-          </Text>
-        ) : null}
-      </View>
-    );
-  };
-
   return (
     <View style={{ marginBottom: 40 }}>
       {/* ─── SCHEDA HEADER PROFILO CON DATI E CAMBIO LINGUA ─── */}
@@ -3172,51 +3467,66 @@ export function ProfileTab({
         ) : null}
       </View>
 
-      {/* ─── SUB-NAV: Scheda & PDF | Filtri & Dieta | Preferiti ─── */}
+      {/* ─── SUB-NAV: Scheda & PDF | Composizione | Peso | Filtri | Preferiti ─── */}
       <View
         style={{
-          flexDirection: "row",
           backgroundColor: "#F1F5F9",
-          borderRadius: 10,
-          padding: 4,
+          borderRadius: 12,
+          padding: 10,
           marginBottom: 16,
-          gap: 4,
+          borderWidth: 1,
+          borderColor: "#E2E8F0",
         }}
       >
-        {[
-          ["menu", lang === "de" ? "📋 Plan & PDF" : lang === "fr" ? "📋 Fiche & PDF" : lang === "en" ? "📋 Sheet & PDF" : "📋 Scheda & PDF"],
-          ["antropo", lang === "de" ? "📊 Körperanalyse" : lang === "fr" ? "📊 Composition Corporelle" : lang === "en" ? "📊 Body Composition" : "📊 Composizione Corporea"],
-          ["peso", t.tabWeightSub || (lang === "de" ? "⚖️ Gewichtsverlauf" : lang === "fr" ? "⚖️ Suivi du Poids" : "⚖️ Diario Peso")],
-          ["filtri", lang === "de" ? "⚙️ Filter & Kost" : lang === "fr" ? "⚙️ Filtres & Régime" : lang === "en" ? "⚙️ Filters & Diet" : "⚙️ Filtri & Dieta"],
-          ["preferiti", lang === "de" ? `❤️ Favoriten (${(favs || []).length})` : lang === "fr" ? `❤️ Favoris (${(favs || []).length})` : lang === "en" ? `❤️ Favorites (${(favs || []).length})` : `❤️ Preferiti (${(favs || []).length})`],
-        ].map(([subKey, subLbl]) => {
-          const isAct = profileSubTab === subKey;
-          return (
-            <TouchableOpacity
-              key={subKey}
-              onPress={() => setProfileSubTab(subKey)}
-              style={{
-                flex: 1,
-                paddingVertical: 8,
-                borderRadius: 8,
-                backgroundColor: isAct ? "#FFFFFF" : "transparent",
-                alignItems: "center",
-                borderWidth: isAct ? 1 : 0,
-                borderColor: isAct ? "#CBD5E1" : "transparent",
-              }}
-            >
-              <Text
+        <Text style={{ fontSize: 11, fontWeight: "bold", color: "#475569", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.4 }}>
+          📂 {lang === "de" ? "Profilbereiche (zum Öffnen antippen):" : lang === "fr" ? "Sections du profil (appuyez pour ouvrir) :" : lang === "en" ? "Profile sections (tap to open):" : "Sezioni del tuo profilo (tocca per aprire):"}
+        </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 8,
+          }}
+        >
+          {[
+            ["menu", lang === "de" ? "📋 Plan & PDF" : lang === "fr" ? "📋 Fiche & PDF" : lang === "en" ? "📋 Sheet & PDF" : "📋 Scheda & PDF"],
+            ["antropo", lang === "de" ? "📊 Körperanalyse" : lang === "fr" ? "📊 Composition Corporelle" : lang === "en" ? "📊 Body Composition" : "📊 Composizione Corporea"],
+            ["peso", t.tabWeightSub || (lang === "de" ? "⚖️ Gewichtsverlauf" : lang === "fr" ? "⚖️ Suivi du Poids" : "⚖️ Diario Peso")],
+            ["filtri", lang === "de" ? "⚙️ Filter & Kost" : lang === "fr" ? "⚙️ Filtres & Régime" : lang === "en" ? "⚙️ Filters & Diet" : "⚙️ Filtri & Dieta"],
+            ["preferiti", lang === "de" ? `❤️ Favoriten (${(favs || []).length})` : lang === "fr" ? `❤️ Favoris (${(favs || []).length})` : lang === "en" ? `❤️ Favorites (${(favs || []).length})` : `❤️ Preferiti (${(favs || []).length})`],
+          ].map(([subKey, subLbl]) => {
+            const isAct = profileSubTab === subKey;
+            return (
+              <TouchableOpacity
+                key={subKey}
+                onPress={() => setProfileSubTab(subKey)}
                 style={{
-                  fontSize: 11,
-                  fontWeight: isAct ? "bold" : "600",
-                  color: isAct ? "#0F172A" : "#64748B",
+                  minWidth: "46%",
+                  flexGrow: 1,
+                  paddingVertical: 10,
+                  paddingHorizontal: 10,
+                  borderRadius: 10,
+                  backgroundColor: isAct ? "#0F172A" : "#FFFFFF",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderWidth: 1.5,
+                  borderColor: isAct ? "#0F172A" : "#CBD5E1",
                 }}
               >
-                {subLbl}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "bold",
+                    color: isAct ? "#FFFFFF" : "#1E293B",
+                    textAlign: "center",
+                  }}
+                >
+                  {subLbl}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
       {/* ─── CONTENUTO SUB-TAB: DIARIO PESO ─── */}
@@ -3474,59 +3784,15 @@ export function ProfileTab({
           ) : null}
         </View>
 
-        {/* ─── IL MENÙ DEI PASTI REATTIVO (TUTTI I GIORNI O GIORNATA SINGOLA) ─── */}
-        {pdfDay === "ALL" ? (
-          allTargetDays.map((target) => (
-            <View key={target.id} style={{ marginBottom: 18, borderBottomWidth: 1.5, borderColor: "#CBD5E1", paddingBottom: 12 }}>
-              <Text style={[s.bold, { fontSize: 15, color: "#0F172A", marginBottom: 8 }]}>
-                📅 {target.label}
-              </Text>
-              {M.MEALS.map((m) => {
-                const it = weekPlan?.[target.dayKey]?.[m] || null;
-                return renderSingleMealCard(m, it);
-              })}
-              {target.isAthlete && target.athleteDay && Number(target.athleteDay.kj) > 0 ? (
-                <View style={{ marginTop: 6, padding: 8, backgroundColor: "#F0FDF4", borderRadius: 6, borderWidth: 1, borderColor: "#BBF7D0" }}>
-                  <Text style={[s.bold, { color: "#166534", fontSize: 12 }]}>{lang === 'de' ? '⚡ Tages-Peri-Workout:' : lang === 'fr' ? '⚡ Péri-Workout de la Journée :' : lang === 'en' ? '⚡ Daily Peri-Workout:' : '⚡ Peri-Workout della Giornata:'}</Text>
-                  <Text style={[s.txt, { fontSize: 12, color: "#15803D" }]}>
-                    {lang === 'de' ? '• Intra-Flasche:' : lang === 'fr' ? '• Gourde Intra :' : lang === 'en' ? '• Intra Bottle:' : '• Borraccia Intra:'} {Math.round((Number(target.athleteDay.intra?.ore) || 0) * (Number(target.athleteDay.intra?.gh_carbo) || 0))}g {macroLetters(lang).c} ({target.athleteDay.intra?.nome || "Maltodestrine/Gel"})
-                  </Text>
-                  <Text style={[s.txt, { fontSize: 12, color: "#15803D" }]}>
-                    {lang === 'de' ? '• Post-Shake:' : lang === 'fr' ? '• Shaker Post :' : lang === 'en' ? '• Post Shaker:' : '• Shaker Post:'} {target.athleteDay.recovery?.nome || "Recovery Shake"} {lang === 'de' ? 'innerhalb von 30 Min.' : lang === 'fr' ? 'dans les 30 min.' : lang === 'en' ? 'within 30 min.' : 'entro 30 min.'}
-                  </Text>
-                </View>
-              ) : null}
-              {target.isAthlete && target.athleteDay?.nota_giorno && target.athleteDay.mostra_nota_giorno !== false ? (
-                <View style={{ marginTop: 6, padding: 8, backgroundColor: "#EFF6FF", borderRadius: 6, borderWidth: 1, borderColor: "#BFDBFE" }}>
-                  <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 {lang === 'de' ? 'Hinweis vom Berater für' : lang === 'fr' ? 'Note du Docteur pour' : lang === 'en' ? 'Doctor’s Note for' : 'Nota del Dottore per'} {target.label}:</Text>
-                  <Text style={[s.txt, { fontSize: 12, color: "#1E40AF", marginTop: 2 }]}>
-                    {target.athleteDay.nota_giorno}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ))
-        ) : (
-          <View>
-            <Text style={[s.bold, { fontSize: 16, color: "#0F172A", marginBottom: 10, borderBottomWidth: 1, borderColor: "#CBD5E1", paddingBottom: 4 }]}>
-              {lang === 'de' ? '🍽️ MAHLZEITENPLAN' : lang === 'fr' ? '🍽️ MENU DES REPAS' : lang === 'en' ? '🍽️ MEAL MENU' : '🍽️ MENÙ DEI PASTI'} {pdfDay !== "OGGI" ? `(${trDayLabel(t.days[pdfDay] || pdfDay, lang)})` : ""}
+        {/* ─── NOTA DEL GIORNO DEL DOTTORE (SE PRESENTE) ─── */}
+        {daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
+          <View style={{ marginBottom: 10, padding: 8, backgroundColor: "#EFF6FF", borderRadius: 6, borderWidth: 1, borderColor: "#BFDBFE" }}>
+            <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 {lang === 'de' ? 'Hinweis vom Berater für heute:' : lang === 'fr' ? 'Note du Docteur pour aujourd’hui :' : lang === 'en' ? 'Doctor’s Note for today:' : 'Nota del Dottore per oggi:'}</Text>
+            <Text style={[s.txt, { fontSize: 12, color: "#1E40AF", marginTop: 2 }]}>
+              {daily.curAthleteDay.nota_giorno}
             </Text>
-            {M.MEALS.map((m) => {
-              const it = pdfDay === "OGGI"
-                ? (weekPlan?.[shopDay]?.[m] || null)
-                : (weekPlan?.[pdfDay]?.[m] || null);
-              return renderSingleMealCard(m, it);
-            })}
-            {daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
-              <View style={{ marginTop: 8, padding: 8, backgroundColor: "#EFF6FF", borderRadius: 6, borderWidth: 1, borderColor: "#BFDBFE" }}>
-                <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 {lang === 'de' ? 'Hinweis vom Berater für diesen Tag:' : lang === 'fr' ? 'Note du Docteur pour cette journée :' : lang === 'en' ? 'Doctor’s Note for this day:' : 'Nota del Dottore per questa giornata:'}</Text>
-                <Text style={[s.txt, { fontSize: 12, color: "#1E40AF", marginTop: 2 }]}>
-                  {daily.curAthleteDay.nota_giorno}
-                </Text>
-              </View>
-            ) : null}
           </View>
-        )}
+        ) : null}
 
         {/* ─── STRATEGIA PERI-WORKOUT (SE ALLENAMENTO) ───────────────────── */}
         {daily?.hasWorkout && (daily.intraC > 0 || daily.postNome) ? (
@@ -3634,6 +3900,35 @@ export function ProfileTab({
         </View>
       ) : null}
 
+      {/* ─── CONTATTO DIRETTO WHATSAPP CON IL DOTTORE ─── */}
+      <View style={{ marginTop: 14 }}>
+        <TouchableOpacity
+          onPress={() => {
+            const pIdLabel = nomePaziente ? `${nomePaziente} (${norm.codice})` : norm.codice;
+            const waText = lang === 'it'
+              ? `Ciao Dott. Baldassarre, ti scrivo dal mio profilo B-sportlab (${pIdLabel}) perché ho bisogno di un confronto sul mio piano.`
+              : `Hello Dr. Baldassarre, I am reaching out from my B-sportlab profile (${pIdLabel}) regarding my nutrition plan.`;
+            Linking.openURL(`https://wa.me/${DOCTOR_WHATSAPP_NUMBER}?text=${encodeURIComponent(waText)}`);
+          }}
+          style={{
+            backgroundColor: "#16A34A",
+            borderWidth: 1,
+            borderColor: "#15803D",
+            borderRadius: 10,
+            paddingVertical: 13,
+            paddingHorizontal: 14,
+            alignItems: "center",
+            flexDirection: "row",
+            justifyContent: "center",
+            gap: 8,
+          }}
+        >
+          <Text style={{ fontSize: 13.5, fontWeight: "bold", color: "#FFFFFF", textAlign: "center" }}>
+            💬 {lang === "de" ? "Dr. Baldassarre per WhatsApp kontaktieren" : lang === "fr" ? "Contacter le Dr Baldassarre sur WhatsApp" : lang === "en" ? "Message Dr. Baldassarre on WhatsApp" : "Contatta il Dott. Baldassarre su WhatsApp"}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {/* ─── COPYRIGHT & RISERVATEZZA ─── */}
       <View style={{ marginTop: 20, marginBottom: 8, alignItems: "center" }}>
         <Text style={{ fontSize: 11, color: "#94A3B8", textAlign: "center" }}>
@@ -3677,12 +3972,14 @@ export function ComponiPiattoView({
   onRemoveDiaryEntry = null,
   consumedRecipes = {},
   onRemoveConsumedRecipe = null,
+  skippedMeals = [],
+  onToggleSkipMeal = null,
   lang = 'it',
 }) {
   const t = UI[lang] || UI.it;
   const plateMeals = useMemo(() => {
-    return M.buildComponiPiattoMeals(daily, flt, bad);
-  }, [daily, flt, bad]);
+    return M.buildComponiPiattoMeals(daily, flt, bad, skippedMeals);
+  }, [daily, flt, bad, skippedMeals]);
 
   const mealOrder = useMemo(() => {
     const baseOrder = M.getComponiMealsOrder ? M.getComponiMealsOrder(daily) : M.MEALS;
@@ -3859,7 +4156,9 @@ export function ComponiPiattoView({
   }
   if (!fatDone) missingSteps.push(lang === 'de' ? 'Gesunde Fette' : lang === 'fr' ? 'Bons lipides' : lang === 'en' ? 'Healthy fats' : 'Grassi buoni');
 
-  const isMealComplete = missingSteps.length === 0 && (mealCheckedIds.length > 0 || mealDiaryEntries.length > 0 || Boolean(mealConsumedRecipe) || (solved && solved.checkedCount > 0));
+  const isSkipped = Boolean(mealData?.isSkipped || (Array.isArray(skippedMeals) && skippedMeals.includes(m)));
+  const canSkipMeal = Boolean(!isFixedMode && onToggleSkipMeal && m !== 'Pre-nanna' && mealCheckedIds.length === 0 && mealDiaryEntries.length === 0 && !mealConsumedRecipe);
+  const isMealComplete = !isSkipped && missingSteps.length === 0 && (mealCheckedIds.length > 0 || mealDiaryEntries.length > 0 || Boolean(mealConsumedRecipe) || (solved && solved.checkedCount > 0));
 
   return (
     <View style={{ marginBottom: 20 }}>
@@ -3871,7 +4170,8 @@ export function ComponiPiattoView({
       >
         {mealOrder.map((mealKey) => {
           const isAct = mealKey === m;
-          const mealHasItems = Object.keys(consumedItems || {}).some((k) => k.startsWith(`${mealKey}_`) && consumedItems[k]) || (diaryEntries[mealKey] || []).length > 0;
+          const isKeySkipped = Array.isArray(skippedMeals) && skippedMeals.includes(mealKey);
+          const mealHasItems = !isKeySkipped && (Object.keys(consumedItems || {}).some((k) => k.startsWith(`${mealKey}_`) && consumedItems[k]) || (diaryEntries[mealKey] || []).length > 0);
           return (
             <TouchableOpacity
               key={mealKey}
@@ -3881,15 +4181,15 @@ export function ComponiPiattoView({
                 paddingHorizontal: 12,
                 borderRadius: 10,
                 borderWidth: 1.5,
-                borderColor: isAct ? '#0F172A' : (mealHasItems ? '#16A34A' : '#CBD5E1'),
-                backgroundColor: isAct ? '#0F172A' : (mealHasItems ? '#F0FDF4' : '#FFFFFF'),
+                borderColor: isAct ? '#0F172A' : (isKeySkipped ? '#F59E0B' : (mealHasItems ? '#16A34A' : '#CBD5E1')),
+                backgroundColor: isAct ? '#0F172A' : (isKeySkipped ? '#FEF3C7' : (mealHasItems ? '#F0FDF4' : '#FFFFFF')),
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 5,
               }}
             >
-              <Text style={{ fontSize: 13 }}>{mealIcons[mealKey] || '🍽️'}</Text>
-              <Text style={{ fontSize: 12, fontWeight: 'bold', color: isAct ? '#FFFFFF' : (mealHasItems ? '#166534' : '#334155') }}>
+              <Text style={{ fontSize: 13 }}>{isKeySkipped ? '⏭️' : (mealIcons[mealKey] || '🍽️')}</Text>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: isAct ? '#FFFFFF' : (isKeySkipped ? '#92400E' : (mealHasItems ? '#166534' : '#334155')) }}>
                 {t.meals[mealKey] || mealKey}{mealHasItems ? ' ✓' : ''}
               </Text>
             </TouchableOpacity>
@@ -3902,15 +4202,15 @@ export function ComponiPiattoView({
           s.card,
           {
             borderWidth: isPeri ? 2 : 1,
-            borderColor: isPeri ? '#F59E0B' : '#E2E8F0',
+            borderColor: isPeri ? '#F59E0B' : (isSkipped ? '#FCD34D' : '#E2E8F0'),
             marginBottom: 16,
           },
         ]}
       >
         {/* Intestazione Pasto */}
-        <View style={s.rowBet}>
+        <View style={[s.rowBet, { flexWrap: 'wrap', gap: 6 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ fontSize: 18 }}>{mealIcons[m] || '🍽️'}</Text>
+            <Text style={{ fontSize: 18 }}>{isSkipped ? '⏭️' : (mealIcons[m] || '🍽️')}</Text>
             <Text style={[s.sec, { fontSize: 16, marginBottom: 0 }]}>{(t.meals[m] || m).toUpperCase()}</Text>
           </View>
           {!isFixedMode && isMealComplete ? (
@@ -3919,6 +4219,15 @@ export function ComponiPiattoView({
                 ✅ {lang === 'de' ? 'Vollständig' : lang === 'fr' ? 'Complet' : lang === 'en' ? 'Complete' : 'Completo'}
               </Text>
             </View>
+          ) : canSkipMeal && !isSkipped ? (
+            <TouchableOpacity
+              onPress={() => onToggleSkipMeal(m)}
+              style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#F59E0B', paddingVertical: 4, paddingHorizontal: 9, borderRadius: 8 }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309' }}>
+                ⏭️ {lang === 'de' ? 'Mahlzeit auslassen' : lang === 'fr' ? 'Sauter ce repas' : lang === 'en' ? 'Skip this meal' : 'Salto questo pasto'}
+              </Text>
+            </TouchableOpacity>
           ) : null}
         </View>
 
@@ -3992,6 +4301,33 @@ export function ComponiPiattoView({
           </View>
         ))}
 
+        {isSkipped ? (
+          <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 10, padding: 12, marginTop: 10 }}>
+            <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#92400E', marginBottom: 4 }}>
+              ⏭️ {lang === 'de' ? 'Mahlzeit ausgelassen – Energie umverteilt' : lang === 'fr' ? 'Repas sauté – apports redistribués' : lang === 'en' ? 'Meal skipped – calories redistributed' : 'Pasto saltato — calorie ridistribuite negli altri pasti'}
+            </Text>
+            <Text style={{ fontSize: 12, color: '#78350F', lineHeight: 17, marginBottom: 10 }}>
+              {lang === 'de'
+                ? 'Die Makros dieser Mahlzeit wurden automatisch auf deine übrigen aktiven Mahlzeiten des Tages verteilt, damit du nichts verlierst.'
+                : lang === 'fr'
+                ? 'Les apports de ce repas ont été automatiquement répartis sur vos autres repas actifs de la journée.'
+                : lang === 'en'
+                ? 'This meal’s calories and macros were automatically spread across your remaining active meals today so you don’t fall short.'
+                : 'Le calorie e i macro di questo pasto sono stati ridistribuiti automaticamente sugli altri pasti attivi di oggi, così non perdi energia.'}
+            </Text>
+            {onToggleSkipMeal ? (
+              <TouchableOpacity
+                onPress={() => onToggleSkipMeal(m)}
+                style={{ backgroundColor: '#0F172A', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, alignSelf: 'flex-start' }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}>
+                  ↺ {lang === 'de' ? 'Mahlzeit wiederherstellen' : lang === 'fr' ? 'Rétablir ce repas' : lang === 'en' ? 'Restore this meal' : 'Ripristina questo pasto'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : (
+          <>
         {/* Stato Sintetico Guidato */}
         {!isFixedMode && m !== 'Pre-nanna' ? (
           <View
@@ -4301,6 +4637,8 @@ export function ComponiPiattoView({
             ))}
           </View>
         ) : null}
+          </>
+        )}
       </View>
     </View>
   );
@@ -4330,6 +4668,10 @@ export function DiarioLiberoView({
   shopDay = 'Lun',
   consumedRecipes = {},
   onRemoveConsumedRecipe = null,
+  onRemovePlateItem = null,
+  onLoadPlannedRecipe = null,
+  todayDayKey = 'Lun',
+  hideMacros = false,
   flt = [],
   bad = [],
   allowAiDiario = false,
@@ -4420,7 +4762,7 @@ export function DiarioLiberoView({
     setLabelScanMsg('');
     let pic = null;
     try {
-      pic = await pickAndCompressPhotoWeb(lang);
+      pic = await pickAndCompressPhotoWeb(lang, 1200, 0.82, true);
     } catch (err) {
       setCustomError(err?.message || 'Errore foto');
       return;
@@ -4463,12 +4805,12 @@ export function DiarioLiberoView({
     }
   };
 
-  const handlePickPhotoWeb = async () => {
+  const handlePickPhotoWeb = async (preferCamera = true) => {
     setAiError('');
     setAiResult(null);
     setRestaurantAdvice(null);
     try {
-      const compressed = await pickAndCompressPhotoWeb(lang);
+      const compressed = await pickAndCompressPhotoWeb(lang, 1200, 0.82, preferCamera);
       if (compressed) setAiPhotoData(compressed);
     } catch (err) {
       setAiError(err?.message || 'Errore compressione immagine');
@@ -4859,19 +5201,7 @@ export function DiarioLiberoView({
   const remF = Math.max(0, targetF - consumedTotals.f);
 
   const searchResults = useMemo(() => {
-    if (!query || query.trim().length < 2) return [];
-    const norm = (str) => String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const tokens = norm(query).split(/\s+/).filter(Boolean);
-    const matchingCustom = (customFoods || []).filter((cf) => {
-      const hay = norm(cf.nome);
-      return tokens.every((tk) => hay.includes(tk));
-    });
-    const dbHits = searchAlimenti(query, {
-      glutenFree: flt.includes('gf'),
-      dairyFree: flt.includes('lf'),
-      vegetarian: flt.includes('veg'),
-    });
-    return [...matchingCustom, ...dbHits];
+    return filterPatientFoods(query, flt, customFoods);
   }, [query, flt, customFoods]);
 
   const selectFoodForMeal = (item) => {
@@ -4882,30 +5212,10 @@ export function DiarioLiberoView({
     const mTarget = daily?.mealTargets?.[activeMealSearch] || { c: 50, p: 30, f: 15 };
     const mEntries = diaryEntries[activeMealSearch] || [];
     const plateEntries = Object.values(consumedPlateItems || {}).filter((x) => x.meal === activeMealSearch);
-    let curC = 0, curP = 0, curF = 0;
-    mEntries.forEach((e) => { curC += e.c || 0; curP += e.p || 0; curF += e.f || 0; });
-    plateEntries.forEach((e) => { curC += e.c || 0; curP += e.p || 0; curF += e.f || 0; });
-
-    let suggested = 100;
-    if (item.cat === 'C' && item.c > 0) {
-      const remC = Math.max(0, (mTarget.c || 0) - curC);
-      suggested = remC > 3 ? Math.round(remC / (item.c / 100)) : 30;
-      suggested = Math.max(15, Math.min(350, suggested));
-    } else if (item.cat === 'P' && item.p > 0) {
-      const remP = Math.max(0, (mTarget.p || 0) - curP);
-      suggested = remP > 2 ? Math.round(remP / (item.p / 100)) : 50;
-      suggested = Math.max(20, Math.min(300, suggested));
-    } else if (item.cat === 'F' && item.f > 0) {
-      const remF = Math.max(0, (mTarget.f || 0) - curF);
-      suggested = remF > 1 ? Math.round(remF / (item.f / 100)) : (String(item.id || '').includes('olio') ? 5 : 10);
-      const maxFatG = String(item.id || '').includes('olio') || String(item.id || '').includes('burro_ghee') ? 40 : 120;
-      suggested = Math.max(3, Math.min(maxFatG, suggested));
-    } else if (item.cat === 'V') {
-      suggested = 200;
-    } else if (item.cat === 'FR') {
-      suggested = 150;
-    }
-    setGramsInput(String(suggested));
+    const curMacros = { c: 0, p: 0, f: 0 };
+    mEntries.forEach((e) => { curMacros.c += e.c || 0; curMacros.p += e.p || 0; curMacros.f += e.f || 0; });
+    plateEntries.forEach((e) => { curMacros.c += e.c || 0; curMacros.p += e.p || 0; curMacros.f += e.f || 0; });
+    setGramsInput(String(suggestFoodGramsForTarget(item, mTarget, curMacros)));
   };
 
   const parsedCustomNum = (val) => {
@@ -4991,55 +5301,74 @@ export function DiarioLiberoView({
     <View style={{ marginBottom: 20 }}>
       {/* ─── INDICATORE VISUALE TARGET & REMAINING MACRO ─────────────────────── */}
       <View style={[s.card, { backgroundColor: '#0F172A', borderColor: '#1E293B', padding: 14, marginBottom: 16 }]}>
-        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
-          🎯 {t.targetMacroLbl || 'Target Macro del Giorno'}
-        </Text>
+        {!hideMacros ? (
+          <>
+            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
+              🎯 {t.targetMacroLbl || 'Target Macro del Giorno'}
+            </Text>
 
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 }}>
+              <View>
+                <Text style={{ fontSize: 26, fontWeight: '900', color: '#A3E635' }}>
+                  {remKcal} <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#CBD5E1' }}>kcal {t.remainingLbl || 'rimanenti'}</Text>
+                </Text>
+                <Text style={{ fontSize: 11, color: '#64748B' }}>
+                  {lang === 'de' ? 'Aufgenommen:' : lang === 'fr' ? 'Consommées :' : lang === 'en' ? 'Consumed:' : 'Consumate:'} {consumedTotals.kcal} / {targetKcal} kcal
+                </Text>
+                {effectiveTargetAdjust !== 0 ? (
+                  <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: effectiveTargetAdjust > 0 ? '#38BDF8' : '#FBBF24', marginTop: 3 }}>
+                    ⏱️ {lang === 'de'
+                      ? `Tagesziel angepasst (Trainingsdauer): ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g K`
+                      : lang === 'fr'
+                      ? `Objectif ajusté (durée séance) : ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g G`
+                      : lang === 'en'
+                      ? `Target adjusted (workout duration): ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g C`
+                      : `Target adattato (durata allenamento): ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g C (${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust * 4} kcal)`}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+
+            {/* 3 Colonne Macro */}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {/* Proteine */}
+              <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
+                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#60A5FA', textTransform: 'uppercase' }}>{lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine'}</Text>
+                <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remP}g</Text>
+                <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'de' ? 'von' : lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetP}g</Text>
+              </View>
+
+              {/* Carboidrati */}
+              <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
+                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#FBBF24', textTransform: 'uppercase' }}>{lang === 'de' ? 'Kohlenh.' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo'}</Text>
+                <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remC}g</Text>
+                <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'de' ? 'von' : lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetC}g</Text>
+              </View>
+
+              {/* Grassi */}
+              <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
+                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#4ADE80', textTransform: 'uppercase' }}>{lang === 'de' ? 'Fette' : lang === 'fr' ? 'Lipides' : lang === 'en' ? 'Fat' : 'Grassi'}</Text>
+                <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remF}g</Text>
+                <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'de' ? 'von' : lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetF}g</Text>
+              </View>
+            </View>
+          </>
+        ) : (
           <View>
-            <Text style={{ fontSize: 26, fontWeight: '900', color: '#A3E635' }}>
-              {remKcal} <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#CBD5E1' }}>kcal {t.remainingLbl || 'rimanenti'}</Text>
+            <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#A3E635', marginBottom: 4 }}>
+              🙈 {lang === 'de' ? 'Geführtes Tagebuch • Makros & Kalorien ausgeblendet' : lang === 'fr' ? 'Journal Guidé • Macros & Kcal masquées' : lang === 'en' ? 'Guided Diary • Macros & Kcal hidden' : 'Diario Guidato • Macro e Kcal nascosti (solo dosi a crudo)'}
             </Text>
-            <Text style={{ fontSize: 11, color: '#64748B' }}>
-              {lang === 'de' ? 'Aufgenommen:' : lang === 'fr' ? 'Consommées :' : lang === 'en' ? 'Consumed:' : 'Consumate:'} {consumedTotals.kcal} / {targetKcal} kcal
+            <Text style={{ fontSize: 11.5, color: '#CBD5E1', lineHeight: 16 }}>
+              {lang === 'de'
+                ? 'Trage deine Mahlzeiten ein: wir prüfen die Ausgewogenheit ohne Zahlenstress.'
+                : lang === 'fr'
+                ? 'Notez vos repas : l’équilibre est vérifié sans stress calorique.'
+                : lang === 'en'
+                ? 'Log your meals with peace of mind: balance is guided without calorie numbers.'
+                : 'Registra i tuoi pasti in serenità: ti guidiamo sulle porzioni e sull’equilibrio senza mostrarti calorie o macro.'}
             </Text>
-            {effectiveTargetAdjust !== 0 ? (
-              <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: effectiveTargetAdjust > 0 ? '#38BDF8' : '#FBBF24', marginTop: 3 }}>
-                ⏱️ {lang === 'de'
-                  ? `Tagesziel angepasst (Trainingsdauer): ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g K`
-                  : lang === 'fr'
-                  ? `Objectif ajusté (durée séance) : ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g G`
-                  : lang === 'en'
-                  ? `Target adjusted (workout duration): ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g C`
-                  : `Target adattato (durata allenamento): ${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust}g C (${effectiveTargetAdjust > 0 ? '+' : ''}${effectiveTargetAdjust * 4} kcal)`}
-              </Text>
-            ) : null}
           </View>
-        </View>
-
-        {/* 3 Colonne Macro */}
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {/* Proteine */}
-          <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
-            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#60A5FA', textTransform: 'uppercase' }}>{lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine'}</Text>
-            <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remP}g</Text>
-            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'de' ? 'von' : lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetP}g</Text>
-          </View>
-
-          {/* Carboidrati */}
-          <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
-            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#FBBF24', textTransform: 'uppercase' }}>{lang === 'de' ? 'Kohlenh.' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo'}</Text>
-            <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remC}g</Text>
-            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'de' ? 'von' : lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetC}g</Text>
-          </View>
-
-          {/* Grassi */}
-          <View style={{ flex: 1, backgroundColor: '#1E293B', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#334155' }}>
-            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#4ADE80', textTransform: 'uppercase' }}>{lang === 'de' ? 'Fette' : lang === 'fr' ? 'Lipides' : lang === 'en' ? 'Fat' : 'Grassi'}</Text>
-            <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }}>{remF}g</Text>
-            <Text style={{ fontSize: 9.5, color: '#94A3B8' }}>{lang === 'de' ? 'von' : lang === 'fr' ? 'sur' : lang === 'en' ? 'of' : 'su'} {targetF}g</Text>
-          </View>
-        </View>
+        )}
 
         {allowAiDiario ? (
           <TouchableOpacity
@@ -5383,22 +5712,44 @@ export function DiarioLiberoView({
         const isOverF = m !== 'Cena' && mealTarget.f > 0 && mF > Math.round(mealTarget.f * 1.15);
         const isOverKcal = m !== 'Cena' && mealTargetKcal > 0 && mKcal > Math.round(mealTargetKcal * 1.20);
         const isOverAny = isOverC || isOverP || isOverF || isOverKcal;
+        const hasAnyFoodInMeal = entries.length > 0 || plateConsumedForMeal.length > 0 || isRecipeActive;
+        const isLowProt = m !== 'Pre-nanna' && mealTarget.p >= 12 && hasAnyFoodInMeal && mP < Math.round(mealTarget.p * 0.5);
         const overParts = [];
         if (isOverC) overParts.push(`+${Math.round(mC - mealTarget.c)}g ${lang === 'de' ? 'Kohlenh.' : lang === 'fr' ? 'glucides' : lang === 'en' ? 'carbs' : 'carbo'}`);
         if (isOverP) overParts.push(`+${Math.round(mP - mealTarget.p)}g ${lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'prot.' : lang === 'en' ? 'protein' : 'prot'}`);
         if (isOverF) overParts.push(`+${Math.round(mF - mealTarget.f)}g ${lang === 'de' ? 'Fett' : lang === 'fr' ? 'lipides' : lang === 'en' ? 'fat' : 'grassi'}`);
         if (overParts.length === 0 && isOverKcal) overParts.push(`+${Math.round(mKcal - mealTargetKcal)} kcal`);
+        const lowProtMsg = isLowProt
+          ? (hideMacros
+              ? (lang === 'de'
+                  ? '🥩 Hinweis: Zu wenig Eiweiß in dieser Mahlzeit – ergänze eine Proteinquelle für bessere Sättigung.'
+                  : lang === 'fr'
+                  ? '🥩 Conseil : protéines faibles sur ce repas – ajoutez une source protéique.'
+                  : lang === 'en'
+                  ? '🥩 Note: low protein in this meal – add a protein source for satiety & balance.'
+                  : '🥩 Proteine basse in questo pasto: aggiungi una fonte proteica per sazietà ed equilibrio.')
+              : (lang === 'de'
+                  ? `🥩 Zu wenig Eiweiß in dieser Mahlzeit: ${Math.round(mP)}g von empfohlenen ${mealTarget.p}g (ergänze eine Proteinquelle für Muskelaufbau & Sättigung).`
+                  : lang === 'fr'
+                  ? `🥩 Protéines faibles sur ce repas : ${Math.round(mP)}g sur ${mealTarget.p}g conseillés (ajoutez une source protéique pour la satiété et l'équilibre).`
+                  : lang === 'en'
+                  ? `🥩 Low protein in this meal: ${Math.round(mP)}g out of ${mealTarget.p}g recommended (add a protein source for satiety & balance).`
+                  : `🥩 Proteine basse in questo pasto: hai assunto solo ${Math.round(mP)}g su ${mealTarget.p}g consigliati (aggiungi una fonte proteica per sazietà ed equilibrio).`))
+          : '';
         const isCappedByDailyRem = (mKcal + remKcal) < mealTargetKcal;
         const effectiveMealCapKcal = isCappedByDailyRem ? Math.max(mKcal, mKcal + remKcal) : mealTargetKcal;
+        const plannedToday = weekPlan?.[todayDayKey]?.[m] || null;
 
         return (
           <View key={m} style={[s.card, { marginBottom: 14, borderWidth: isPeri ? 2 : 1, borderColor: isPeri ? '#F59E0B' : '#E2E8F0' }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
               <View style={{ flex: 1, minWidth: 140 }}>
                 <Text style={[s.bold, { fontSize: 14.5 }]}>{(t.meals[m] || m).toUpperCase()}</Text>
-                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
-                  {lang === 'de' ? 'Mahlzeit-Budget:' : lang === 'fr' ? 'Budget repas :' : lang === 'en' ? 'Meal budget:' : 'Budget pasto:'} {mealTargetKcal} kcal • {macroLetters(lang).c} {mealTarget.c}g | {macroLetters(lang).p} {mealTarget.p}g | {macroLetters(lang).f} {mealTarget.f}g
-                </Text>
+                {!hideMacros ? (
+                  <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
+                    {lang === 'de' ? 'Mahlzeit-Budget:' : lang === 'fr' ? 'Budget repas :' : lang === 'en' ? 'Meal budget:' : 'Budget pasto:'} {mealTargetKcal} kcal • {macroLetters(lang).c} {mealTarget.c}g | {macroLetters(lang).p} {mealTarget.p}g | {macroLetters(lang).f} {mealTarget.f}g
+                  </Text>
+                ) : null}
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                 {allowAiDiario ? (
@@ -5446,15 +5797,17 @@ export function DiarioLiberoView({
             ) : null}
 
             {/* Riepilogo consumato nel pasto */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8FAFC', paddingVertical: 5, paddingHorizontal: 8, borderRadius: 6, marginTop: 6 }}>
-              <Text style={{ fontSize: 11, fontWeight: 'bold', color: isOverAny ? '#DC2626' : '#334155' }}>
-                {lang === 'de' ? 'Aufgenommen:' : lang === 'fr' ? 'Consommés :' : lang === 'en' ? 'Consumed:' : 'Consumati:'} {mKcal} / {effectiveMealCapKcal} kcal
-              </Text>
-              <Text style={{ fontSize: 11, fontWeight: '600', color: isOverAny ? '#DC2626' : '#475569' }}>
-                {macroLetters(lang).c}: {mC}/{mealTarget.c}g | {macroLetters(lang).p}: {mP}/{mealTarget.p}g | {macroLetters(lang).f}: {mF}/{mealTarget.f}g
-              </Text>
-            </View>
-            {isCappedByDailyRem ? (
+            {!hideMacros ? (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8FAFC', paddingVertical: 5, paddingHorizontal: 8, borderRadius: 6, marginTop: 6 }}>
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: isOverAny ? '#DC2626' : '#334155' }}>
+                  {lang === 'de' ? 'Aufgenommen:' : lang === 'fr' ? 'Consommés :' : lang === 'en' ? 'Consumed:' : 'Consumati:'} {mKcal} / {effectiveMealCapKcal} kcal
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: isOverAny ? '#DC2626' : '#475569' }}>
+                  {macroLetters(lang).c}: {mC}/{mealTarget.c}g | {macroLetters(lang).p}: {mP}/{mealTarget.p}g | {macroLetters(lang).f}: {mF}/{mealTarget.f}g
+                </Text>
+              </View>
+            ) : null}
+            {!hideMacros && isCappedByDailyRem ? (
               <Text style={{ fontSize: 10.5, color: '#0369A1', fontWeight: '600', marginTop: 4 }}>
                 {lang === 'de'
                   ? `ℹ️ An das heutige Restbudget angepasst (${remKcal} kcal übrig) — ursprüngliches Budget: ${mealTargetKcal} kcal.`
@@ -5478,6 +5831,17 @@ export function DiarioLiberoView({
                     ? `⚠️ This meal exceeds recommended budget (${overParts.join(', ')}). Be careful not to take too many macros from dinner!`
                     : `⚠️ Questo pasto supera il budget consigliato (${overParts.join(', ')}). Attenzione a non togliere troppi macro alla cena!`}
                 </Text>
+                {lowProtMsg ? (
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#991B1B', marginTop: 4 }}>
+                    {lowProtMsg}
+                  </Text>
+                ) : null}
+              </View>
+            ) : lowProtMsg ? (
+              <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FCD34D', borderRadius: 6, padding: 6, marginTop: 6 }}>
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>
+                  {lowProtMsg}
+                </Text>
               </View>
             ) : null}
 
@@ -5494,9 +5858,11 @@ export function DiarioLiberoView({
                         {recipeForMeal.ingredientsLabel}
                       </Text>
                     ) : null}
-                    <Text style={{ fontSize: 10.5, color: '#166534', marginTop: 2 }}>
-                      {Math.round(recipeForMeal.kcal || 0)} kcal • {macroLetters(lang).p} {Math.round(recipeForMeal.totP !== undefined ? recipeForMeal.totP : (recipeForMeal.p !== undefined ? recipeForMeal.p : recipeForMeal.gP) || 0)}g | {macroLetters(lang).c} {Math.round(recipeForMeal.totC !== undefined ? recipeForMeal.totC : (recipeForMeal.c !== undefined ? recipeForMeal.c : recipeForMeal.gC) || 0)}g | {macroLetters(lang).f} {Math.round(recipeForMeal.totF !== undefined ? recipeForMeal.totF : (recipeForMeal.f !== undefined ? recipeForMeal.f : recipeForMeal.gF) || 0)}g
-                    </Text>
+                    {!hideMacros ? (
+                      <Text style={{ fontSize: 10.5, color: '#166534', marginTop: 2 }}>
+                        {Math.round(recipeForMeal.kcal || 0)} kcal • {macroLetters(lang).p} {Math.round(recipeForMeal.totP !== undefined ? recipeForMeal.totP : (recipeForMeal.p !== undefined ? recipeForMeal.p : recipeForMeal.gP) || 0)}g | {macroLetters(lang).c} {Math.round(recipeForMeal.totC !== undefined ? recipeForMeal.totC : (recipeForMeal.c !== undefined ? recipeForMeal.c : recipeForMeal.gC) || 0)}g | {macroLetters(lang).f} {Math.round(recipeForMeal.totF !== undefined ? recipeForMeal.totF : (recipeForMeal.f !== undefined ? recipeForMeal.f : recipeForMeal.gF) || 0)}g
+                      </Text>
+                    ) : null}
                   </View>
                   {onRemoveConsumedRecipe ? (
                     <TouchableOpacity onPress={() => onRemoveConsumedRecipe(m)}>
@@ -5526,10 +5892,17 @@ export function DiarioLiberoView({
                   <Text style={{ fontSize: 12, fontWeight: '600', color: '#166534' }}>
                     🍽️ {trFood(item.nome, lang)} ({item.gCrudo}g {lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'})
                   </Text>
+                  {!hideMacros ? (
+                    <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#15803D', marginTop: 1 }}>
+                      {item.kcal} kcal | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).f} {item.f}g
+                    </Text>
+                  ) : null}
                 </View>
-                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
-                  {item.kcal} kcal | {macroLetters(lang).p} {item.p}g | {macroLetters(lang).c} {item.c}g | {macroLetters(lang).f} {item.f}g
-                </Text>
+                {onRemovePlateItem ? (
+                  <TouchableOpacity onPress={() => onRemovePlateItem(m, item.id)}>
+                    <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: 'bold', padding: 4 }}>✕</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ))}
 
@@ -5545,23 +5918,53 @@ export function DiarioLiberoView({
                     ? `No food logged for ${(t.meals[m] || m).toLowerCase()}.`
                     : `Nessun alimento registrato per ${m.toLowerCase()}.`}
                 </Text>
-                {(prevDiaryEntries?.[m] || []).length > 0 ? (
-                  <TouchableOpacity
-                    onPress={() => {
-                      (prevDiaryEntries[m] || []).forEach((prevItem, pIdx) => {
-                        onAddEntry && onAddEntry(m, {
-                          ...prevItem,
-                          id: `${Date.now()}_${pIdx}_${Math.random().toString(36).substring(2, 6)}`,
+                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                  {plannedToday ? (
+                    <TouchableOpacity
+                      onPress={() => {
+                        if (plannedToday.isCustomFree && Array.isArray(plannedToday.items)) {
+                          plannedToday.items.forEach((pIt, idx) => {
+                            onAddEntry && onAddEntry(m, {
+                              id: `${Date.now()}_wp_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+                              foodId: pIt.foodId,
+                              nome: pIt.nome,
+                              grams: pIt.grams,
+                              isCooked: Boolean(pIt.isCooked),
+                              kcal: pIt.kcal || 0,
+                              p: pIt.p || 0,
+                              c: pIt.c || 0,
+                              f: pIt.f || 0,
+                            });
+                          });
+                        } else if (onLoadPlannedRecipe) {
+                          onLoadPlannedRecipe(m, plannedToday);
+                        }
+                      }}
+                      style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                        📅 {lang === 'de' ? 'Aus Wochenplan laden' : lang === 'fr' ? 'Charger du menu' : lang === 'en' ? 'Load from Menu' : 'Carica da Menù di oggi'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {(prevDiaryEntries?.[m] || []).length > 0 ? (
+                    <TouchableOpacity
+                      onPress={() => {
+                        (prevDiaryEntries[m] || []).forEach((prevItem, pIdx) => {
+                          onAddEntry && onAddEntry(m, {
+                            ...prevItem,
+                            id: `${Date.now()}_${pIdx}_${Math.random().toString(36).substring(2, 6)}`,
+                          });
                         });
-                      });
-                    }}
-                    style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1D4ED8' }}>
-                      📋 {lang === 'de' ? 'Vortag wiederholen' : lang === 'fr' ? 'Répéter jour préc.' : lang === 'en' ? 'Repeat prev. day' : 'Ripeti giorno prec.'} ({prevDiaryEntries[m].length})
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
+                      }}
+                      style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1D4ED8' }}>
+                        📋 {lang === 'de' ? 'Vortag wiederholen' : lang === 'fr' ? 'Répéter jour préc.' : lang === 'en' ? 'Repeat prev. day' : 'Ripeti giorno prec.'} ({prevDiaryEntries[m].length})
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               </View>
             ) : null}
 
@@ -5585,9 +5988,11 @@ export function DiarioLiberoView({
                   <Text style={{ fontSize: 12, fontWeight: '600', color: '#0F172A' }}>
                     {trFood(entry.nome, lang)} ({entry.grams}g {entry.isCooked ? (lang === 'de' ? 'gegart' : lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')})
                   </Text>
-                  <Text style={{ fontSize: 10.5, color: '#64748B' }}>
-                    {entry.kcal} kcal | {macroLetters(lang).p} {entry.p}g | {macroLetters(lang).c} {entry.c}g | {macroLetters(lang).f} {entry.f}g
-                  </Text>
+                  {!hideMacros ? (
+                    <Text style={{ fontSize: 10.5, color: '#64748B' }}>
+                      {entry.kcal} kcal | {macroLetters(lang).p} {entry.p}g | {macroLetters(lang).c} {entry.c}g | {macroLetters(lang).f} {entry.f}g
+                    </Text>
+                  ) : null}
                 </View>
                 <TouchableOpacity onPress={() => onRemoveEntry && onRemoveEntry(m, entry.id)}>
                   <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: 'bold', padding: 4 }}>✕</Text>
@@ -6004,32 +6409,63 @@ export function DiarioLiberoView({
                           </View>
                         </View>
 
-                        <TouchableOpacity
-                          onPress={handlePickPhotoWeb}
-                          style={{
-                            backgroundColor: aiPhotoData ? '#EFF6FF' : '#F8FAFC',
-                            borderWidth: 1.5,
-                            borderStyle: 'dashed',
-                            borderColor: aiPhotoData ? '#0284C7' : '#94A3B8',
-                            borderRadius: 10,
-                            padding: 12,
-                            alignItems: 'center',
-                            marginBottom: 10,
-                          }}
-                        >
-                          {aiPhotoData?.previewUrl ? (
+                        {aiPhotoData?.previewUrl ? (
+                          <TouchableOpacity
+                            onPress={() => handlePickPhotoWeb(true)}
+                            style={{
+                              backgroundColor: '#EFF6FF',
+                              borderWidth: 1.5,
+                              borderStyle: 'dashed',
+                              borderColor: '#0284C7',
+                              borderRadius: 10,
+                              padding: 12,
+                              alignItems: 'center',
+                              marginBottom: 10,
+                            }}
+                          >
                             <View style={{ alignItems: 'center', width: '100%' }}>
                               <Image source={{ uri: aiPhotoData.previewUrl }} style={{ width: '100%', height: 120, borderRadius: 8, marginBottom: 6 }} resizeMode="contain" />
                               <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#0369A1' }}>
-                                🔄 {lang === 'de' ? 'Anderes Menü-Foto' : lang === 'fr' ? 'Changer la photo du menu' : lang === 'en' ? 'Change menu photo' : 'Cambia foto menù'}
+                                🔄 {lang === 'de' ? 'Anderes Menü-Foto aufnehmen' : lang === 'fr' ? 'Reprendre photo du menu' : lang === 'en' ? 'Retake menu photo' : 'Scatta altra foto menù'}
                               </Text>
                             </View>
-                          ) : (
-                            <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E293B' }}>
-                              📷 {lang === 'de' ? 'Speisekarte fotografieren (optional)' : lang === 'fr' ? 'Photo du menu (optionnel)' : lang === 'en' ? 'Photo of menu (optional)' : 'Foto del menù (opzionale)'}
-                            </Text>
-                          )}
-                        </TouchableOpacity>
+                          </TouchableOpacity>
+                        ) : (
+                          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                            <TouchableOpacity
+                              onPress={() => handlePickPhotoWeb(true)}
+                              style={{
+                                flex: 1.4,
+                                backgroundColor: '#EFF6FF',
+                                borderWidth: 1.5,
+                                borderColor: '#0284C7',
+                                borderRadius: 10,
+                                padding: 12,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0369A1' }}>
+                                📷 {lang === 'de' ? 'Speisekarte abfotografieren' : lang === 'fr' ? 'Photo du menu (caméra)' : lang === 'en' ? 'Take menu photo' : 'Scatta foto menù (opz.)'}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => handlePickPhotoWeb(false)}
+                              style={{
+                                flex: 1,
+                                backgroundColor: '#F8FAFC',
+                                borderWidth: 1.5,
+                                borderColor: '#94A3B8',
+                                borderRadius: 10,
+                                padding: 12,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                                🖼️ {lang === 'de' ? 'Galerie' : lang === 'fr' ? 'Galerie' : lang === 'en' ? 'Gallery' : 'Galleria'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
 
                         <TouchableOpacity
                           disabled={aiLoading}
@@ -6088,20 +6524,20 @@ export function DiarioLiberoView({
                           </Text>
                         </View>
 
-                        <TouchableOpacity
-                          onPress={handlePickPhotoWeb}
-                          style={{
-                            backgroundColor: aiPhotoData ? '#EFF6FF' : '#F8FAFC',
-                            borderWidth: 1.5,
-                            borderStyle: 'dashed',
-                            borderColor: aiPhotoData ? '#2563EB' : '#94A3B8',
-                            borderRadius: 10,
-                            padding: 14,
-                            alignItems: 'center',
-                            marginBottom: 10,
-                          }}
-                        >
-                          {aiPhotoData?.previewUrl ? (
+                        {aiPhotoData?.previewUrl ? (
+                          <TouchableOpacity
+                            onPress={() => handlePickPhotoWeb(true)}
+                            style={{
+                              backgroundColor: '#EFF6FF',
+                              borderWidth: 1.5,
+                              borderStyle: 'dashed',
+                              borderColor: '#2563EB',
+                              borderRadius: 10,
+                              padding: 14,
+                              alignItems: 'center',
+                              marginBottom: 10,
+                            }}
+                          >
                             <View style={{ alignItems: 'center', width: '100%' }}>
                               <Image
                                 source={{ uri: aiPhotoData.previewUrl }}
@@ -6109,15 +6545,48 @@ export function DiarioLiberoView({
                                 resizeMode="contain"
                               />
                               <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1D4ED8' }}>
-                                🔄 {lang === 'de' ? 'Anderes Foto wählen' : lang === 'fr' ? 'Changer de photo' : lang === 'en' ? 'Choose another photo' : 'Cambia foto'}
+                                🔄 {lang === 'de' ? 'Anderes Foto aufnehmen' : lang === 'fr' ? 'Prendre une autre photo' : lang === 'en' ? 'Retake photo' : 'Scatta un’altra foto'}
                               </Text>
                             </View>
-                          ) : (
-                            <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#1E293B' }}>
-                              📷 {lang === 'de' ? 'Foto aufnehmen oder auswählen' : lang === 'fr' ? 'Prendre ou choisir une photo' : lang === 'en' ? 'Take or upload dish photo' : 'Scatta o carica foto del piatto'}
-                            </Text>
-                          )}
-                        </TouchableOpacity>
+                          </TouchableOpacity>
+                        ) : (
+                          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                            <TouchableOpacity
+                              onPress={() => handlePickPhotoWeb(true)}
+                              style={{
+                                flex: 1.4,
+                                backgroundColor: '#EFF6FF',
+                                borderWidth: 1.5,
+                                borderColor: '#2563EB',
+                                borderRadius: 10,
+                                paddingVertical: 14,
+                                paddingHorizontal: 10,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#1D4ED8' }}>
+                                📷 {lang === 'de' ? 'Kamera öffnen' : lang === 'fr' ? 'Ouvrir caméra' : lang === 'en' ? 'Take photo' : 'Scatta Foto'}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => handlePickPhotoWeb(false)}
+                              style={{
+                                flex: 1,
+                                backgroundColor: '#F8FAFC',
+                                borderWidth: 1.5,
+                                borderColor: '#94A3B8',
+                                borderRadius: 10,
+                                paddingVertical: 14,
+                                paddingHorizontal: 10,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#334155' }}>
+                                🖼️ {lang === 'de' ? 'Galerie' : lang === 'fr' ? 'Galerie' : lang === 'en' ? 'Gallery' : 'Galleria'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
 
                         <Text style={{ fontSize: 11, fontWeight: '600', color: '#475569', marginBottom: 4 }}>
                           {lang === 'de' ? 'Optionale Angabe (z.B. „2 EL Öl, 100g roher Reis“):' : lang === 'fr' ? 'Précision optionnelle (ex. "1 c. à s. d’huile, 90g riz cru") :' : lang === 'en' ? 'Optional note (e.g. "1 tbsp olive oil, 100g pasta dry"):' : 'Nota opzionale (es. "1 cucchiaio olio, 100g pasta cruda"):'}
