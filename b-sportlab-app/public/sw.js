@@ -7,6 +7,19 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Necessario per l'installabilità PWA standalone su Android Chrome
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  try {
+    const reqUrl = new URL(event.request.url);
+    if (reqUrl.origin !== self.location.origin) return;
+    if (reqUrl.pathname.startsWith('/api/')) return;
+  } catch (_) {
+    return;
+  }
+  event.respondWith(fetch(event.request));
+});
+
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'B-sportlab • Alert Allenamento',
