@@ -875,10 +875,22 @@ export default function AdminForm({
     updPianoRoot('workouts_fitness', list.filter((w) => w.id !== id));
   };
 
-  const handleUpdWorkout = (id, field, val) => {
-    const list = cur.piano_dati?.workouts_fitness || [];
-    const updated = list.map((w) => (w.id === id ? { ...w, [field]: val } : w));
-    updPianoRoot('workouts_fitness', updated);
+  const handleUpdWorkout = (id, fieldOrPatch, val) => {
+    const patch = typeof fieldOrPatch === 'object' && fieldOrPatch !== null
+      ? fieldOrPatch
+      : { [fieldOrPatch]: val };
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = prevPiano.workouts_fitness || [];
+      const updated = list.map((w) => (w.id === id ? { ...w, ...patch } : w));
+      return {
+        ...prev,
+        piano_dati: {
+          ...prevPiano,
+          workouts_fitness: updated,
+        },
+      };
+    });
   };
 
   // ─── GESTIONE ATLETA MICROCICLO & DUPLICAZIONE MIRATA ───────────────────
@@ -2433,10 +2445,12 @@ export default function AdminForm({
                         </Text>
                         <TouchableOpacity
                           onPress={() => {
-                            // Reimposta stima di default bilanciata (+15g P, +8g F, +55g C)
-                            handleUpdWorkout(w.id, 'p', String(Math.round(baseP + 15)));
-                            handleUpdWorkout(w.id, 'f', String(Math.round(baseF + 8)));
-                            handleUpdWorkout(w.id, 'c', String(Math.round(baseC + 55)));
+                            // Reimposta stima di default bilanciata (+15g P, +8g F, +55g C) in un unico aggiornamento
+                            handleUpdWorkout(w.id, {
+                              p: String(Math.round(baseP + 15)),
+                              f: String(Math.round(baseF + 8)),
+                              c: String(Math.round(baseC + 55)),
+                            });
                           }}
                           style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#86EFAC' }}
                         >
