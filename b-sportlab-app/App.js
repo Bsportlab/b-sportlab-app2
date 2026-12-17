@@ -1540,6 +1540,7 @@ const allTargetDays = useMemo(() => {
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
   const hideMacros = normPaz?.piano_dati?.mostra_macro === false;
+  const todayMenuDayKey = (normPaz?.metodo === 'ATLETA' && activeAthleteDay?.data) ? activeAthleteDay.data : initialDay;
 
   const profileBadge = useMemo(() => {
     if (!normPaz) return { lbl: '', bg: '#F1F5F9', col: '#334155' };
@@ -2393,6 +2394,13 @@ const allTargetDays = useMemo(() => {
     onRemoveConsumedRecipe={handleRemoveConsumedRecipe}
     skippedMeals={skippedPlateMeals}
     onToggleSkipMeal={handleToggleSkipPlateMeal}
+    todayDayKey={todayMenuDayKey}
+    onSaveDayToMenu={isFixedMode && normPaz?.modalita_uso === 'PIATTO' ? (dayMealsPayload) => {
+      setWeekPlan((prev) => ({
+        ...prev,
+        [todayMenuDayKey]: dayMealsPayload,
+      }));
+    } : null}
     lang={lang}
   />
 ) : null}
@@ -2627,7 +2635,7 @@ const allTargetDays = useMemo(() => {
     onRemoveCustomFood={handleRemoveCustomFood}
     weekPlan={weekPlan}
     shopDay={shopDay}
-    todayDayKey={initialDay}
+    todayDayKey={todayMenuDayKey}
     hideMacros={hideMacros}
     consumedRecipes={consumedRecipes}
     onRemoveConsumedRecipe={handleRemoveConsumedRecipe}
@@ -2638,6 +2646,12 @@ const allTargetDays = useMemo(() => {
       } else if (rec) {
         handleToggleConsumedRecipe(rec, mKey);
       }
+    }}
+    onSaveDayToMenu={(dayMealsPayload) => {
+      setWeekPlan((prev) => ({
+        ...prev,
+        [todayMenuDayKey]: dayMealsPayload,
+      }));
     }}
     onRemovePlateItem={(mKey, itemId) => handleToggleConsumedPlate(mKey, itemId, {})}
     flt={flt}
