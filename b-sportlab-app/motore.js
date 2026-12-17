@@ -340,6 +340,62 @@ export const generateAthleteDates = (startDateStr, numDays = 5) => {
   return result;
 };
 
+const WEEKDAY_NAMES_IT = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+
+function resolveWeekdayIndexFromLabel(label, fallbackDateStr) {
+  const s = String(label || '').trim().toLowerCase();
+  if (s) {
+    if (s.startsWith('lun') || s.startsWith('mon')) return 0;
+    if (s.startsWith('mar') || s.startsWith('tue') || s.startsWith('die')) return 1;
+    if (s.startsWith('mer') || s.startsWith('wed') || s.startsWith('mit')) return 2;
+    if (s.startsWith('gio') || s.startsWith('thu') || s.startsWith('jeu') || s.startsWith('don')) return 3;
+    if (s.startsWith('ven') || s.startsWith('fri') || s.startsWith('fre')) return 4;
+    if (s.startsWith('sab') || s.startsWith('sat') || s.startsWith('sam')) return 5;
+    if (s.startsWith('dom') || s.startsWith('sun') || s.startsWith('dim') || s.startsWith('son')) return 6;
+  }
+  if (fallbackDateStr) {
+    const d = parseDMY(fallbackDateStr);
+    if (!Number.isNaN(d.getTime())) {
+      return d.getDay() === 0 ? 6 : d.getDay() - 1;
+    }
+  }
+  return null;
+}
+
+// Allinea automaticamente le date e i nomi dei giorni della settimana corrente (Lun-Dom)
+// per gli atleti in autogestione, garantendo che data e giorno combacino sempre.
+export const getSelfManagedAthleteWeek = (rawDays = [], refDate = new Date()) => {
+  if (!Array.isArray(rawDays) || rawDays.length === 0) return [];
+  const now = refDate instanceof Date ? refDate : new Date();
+  const refWeekdayIdx = now.getDay() === 0 ? 6 : now.getDay() - 1;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - refWeekdayIdx);
+
+  const usedSlots = new Set();
+  const mapped = rawDays.map((g, idx) => {
+    let slotIdx = resolveWeekdayIndexFromLabel(g?.nome, g?.data);
+    if (slotIdx === null || usedSlots.has(slotIdx)) {
+      slotIdx = idx % 7;
+      while (usedSlots.has(slotIdx) && usedSlots.size < 7) {
+        slotIdx = (slotIdx + 1) % 7;
+      }
+    }
+    usedSlots.add(slotIdx);
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + slotIdx);
+    const realWeekday = d.getDay() === 0 ? 6 : d.getDay() - 1;
+    return {
+      ...g,
+      id: g?.id || `ath_week_${slotIdx + 1}`,
+      data: formatDateDMY(d),
+      nome: WEEKDAY_NAMES_IT[realWeekday],
+      _weekSlot: realWeekday,
+      _origIdx: idx,
+    };
+  });
+
+  mapped.sort((a, b) => a._weekSlot - b._weekSlot);
+  return mapped;
+};
+
 export const normalizePaziente = (p) => {
   if (!p) return null;
   const piano = p.piano_dati || {};
@@ -986,7 +1042,10 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
 
   // ─── 3. PROFILO ATLETA / PERFORMANCE ──────────────────────────────────
   if (metodo === 'ATLETA') {
-    const giorni = piano.giorni_atleta || [];
+    const rawGiorni = piano.giorni_atleta || [];
+    const giorni = (normPaz.allow_self_kj_atleta && rawGiorni.length > 0)
+      ? getSelfManagedAthleteWeek(rawGiorni)
+      : rawGiorni;
     if (athleteDayIndex !== null && giorni[athleteDayIndex]) {
       curAthleteDay = giorni[athleteDayIndex];
     } else if (dayName) {
