@@ -2833,36 +2833,61 @@ export default function AdminForm({
               </View>
 
               {(() => {
+                const isSelfAth = Boolean(cur.piano_dati?.allow_self_kj_atleta);
+                const liveSelfWeek = isSelfAth && M.getSelfManagedAthleteWeek
+                  ? M.getSelfManagedAthleteWeek(cur.piano_dati?.giorni_atleta || [])
+                  : [];
                 const selfKjWeek = cur.diario_alimentare?.__self_kj_week;
                 const selfDaysWithVal = (selfKjWeek?.days || []).filter((d) => d.kj !== null && d.kj !== undefined && d.kj !== '');
-                if (selfDaysWithVal.length === 0) return null;
+                if (selfDaysWithVal.length === 0 && !isSelfAth) return null;
                 return (
                   <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 8, padding: 10, marginBottom: 8 }}>
-                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#065F46', marginBottom: 4 }}>
-                      🏃 kJ inseriti dall’atleta in autogestione:
-                    </Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                      {selfDaysWithVal.map((sd, sIdx) => (
-                        <View key={sd.id || sIdx} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#A7F3D0', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
-                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#047857' }}>
-                            {sd.nome || sd.data}: {sd.kj} kJ
-                          </Text>
+                    {isSelfAth ? (
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#047857', marginBottom: selfDaysWithVal.length > 0 ? 6 : 0 }}>
+                        🔄 Autogestione attiva: date allineate alla settimana corrente ({liveSelfWeek[0]?.data || ''} → {liveSelfWeek[liveSelfWeek.length - 1]?.data || ''})
+                      </Text>
+                    ) : null}
+                    {selfDaysWithVal.length > 0 ? (
+                      <>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#065F46', marginBottom: 4 }}>
+                          🏃 kJ inseriti dall’atleta in autogestione:
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          {selfDaysWithVal.map((sd, sIdx) => {
+                            const matchedLive = liveSelfWeek.find((lw) => (sd.id && lw.id === sd.id) || (sd.nome && lw.nome === sd.nome));
+                            const lblNome = matchedLive?.nome || sd.nome || '';
+                            const lblData = matchedLive?.data || sd.data || '';
+                            return (
+                              <View key={sd.id || sIdx} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#A7F3D0', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+                                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#047857' }}>
+                                  {lblNome}{lblData ? ` (${lblData})` : ''}: {sd.kj} kJ
+                                </Text>
+                              </View>
+                            );
+                          })}
                         </View>
-                      ))}
-                    </View>
+                      </>
+                    ) : null}
                   </View>
                 );
               })()}
 
-              {(cur.piano_dati?.giorni_atleta || []).map((g, idx) => {
-                const selfKjWeek = cur.diario_alimentare?.__self_kj_week;
-                const hasSelfWeekSnap = Boolean(selfKjWeek && (selfKjWeek.map || (Array.isArray(selfKjWeek.days) && selfKjWeek.days.length > 0)));
-                const gIso = g.data && String(g.data).includes('/') ? String(g.data).split('/').reverse().join('-') : null;
-                const rawSelfFromMap = selfKjWeek?.map?.[g.id] ?? selfKjWeek?.map?.[g.data] ?? selfKjWeek?.days?.find((d) => (g.id && d.id === g.id) || (g.data && d.data === g.data))?.kj;
-                const rawSelfFromDiary = (!hasSelfWeekSnap && gIso) ? cur.diario_alimentare?.[gIso]?.customKj : null;
-                const athleteSelfKj = (rawSelfFromMap !== undefined && rawSelfFromMap !== null && rawSelfFromMap !== '')
-                  ? rawSelfFromMap
-                  : ((rawSelfFromDiary !== undefined && rawSelfFromDiary !== null && rawSelfFromDiary !== '') ? rawSelfFromDiary : null);
+              {(() => {
+                const rawAthDays = cur.piano_dati?.giorni_atleta || [];
+                const isSelfAth = Boolean(cur.piano_dati?.allow_self_kj_atleta);
+                const orderedDays = isSelfAth && M.getSelfManagedAthleteWeek
+                  ? M.getSelfManagedAthleteWeek(rawAthDays)
+                  : rawAthDays.map((g, i) => ({ ...g, _origIdx: i }));
+                return orderedDays.map((g, displayIdx) => {
+                  const idx = g._origIdx !== undefined ? g._origIdx : displayIdx;
+                  const selfKjWeek = cur.diario_alimentare?.__self_kj_week;
+                  const hasSelfWeekSnap = Boolean(selfKjWeek && (selfKjWeek.map || (Array.isArray(selfKjWeek.days) && selfKjWeek.days.length > 0)));
+                  const gIso = g.data && String(g.data).includes('/') ? String(g.data).split('/').reverse().join('-') : null;
+                  const rawSelfFromMap = selfKjWeek?.map?.[g.id] ?? selfKjWeek?.map?.[g.data] ?? selfKjWeek?.days?.find((d) => (g.id && d.id === g.id) || (g.data && d.data === g.data))?.kj;
+                  const rawSelfFromDiary = (!hasSelfWeekSnap && gIso) ? cur.diario_alimentare?.[gIso]?.customKj : null;
+                  const athleteSelfKj = (rawSelfFromMap !== undefined && rawSelfFromMap !== null && rawSelfFromMap !== '')
+                    ? rawSelfFromMap
+                    : ((rawSelfFromDiary !== undefined && rawSelfFromDiary !== null && rawSelfFromDiary !== '') ? rawSelfFromDiary : null);
                 const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
                 const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
                 const kj1 = safeNum(g.kj) || 0;
@@ -4016,7 +4041,8 @@ export default function AdminForm({
                     )}
                   </View>
                 );
-              })}
+              });
+              })()}
             </View>
           </View>
         ) : null}
