@@ -4134,6 +4134,8 @@ export function ComponiPiattoView({
   onRemoveConsumedRecipe = null,
   skippedMeals = [],
   onToggleSkipMeal = null,
+  onSaveDayToMenu = null,
+  todayDayKey = 'Lun',
   lang = 'it',
 }) {
   const t = UI[lang] || UI.it;
@@ -4153,6 +4155,7 @@ export function ComponiPiattoView({
   const [activeMeal, setActiveMeal] = useState(mealOrder[0] || 'Colazione');
   const [expandedCats, setExpandedCats] = useState({});
   const [macroSearch, setMacroSearch] = useState({});
+  const [savedPlateMenuMsg, setSavedPlateMenuMsg] = useState('');
 
   const effectiveMeal = mealOrder.includes(activeMeal) ? activeMeal : (mealOrder[0] || 'Colazione');
 
@@ -4800,6 +4803,134 @@ export function ComponiPiattoView({
           </>
         )}
       </View>
+
+      {isFixedMode && onSaveDayToMenu ? (
+        <View style={{ marginBottom: 8 }}>
+          <TouchableOpacity
+            onPress={() => {
+              const payload = {};
+              const hasAnyChecked = Object.values(consumedItems || {}).some(Boolean) ||
+                M.MEALS.some((mk) => (diaryEntries[mk] || []).length > 0 || Boolean(consumedRecipes?.[mk]));
+              M.MEALS.forEach((mk) => {
+                const mPlate = Object.values(consumedItems || {}).filter((x) => x && x.meal === mk);
+                const mEntries = diaryEntries[mk] || [];
+                const mRec = consumedRecipes?.[mk];
+                if (mRec && mPlate.length === 0 && mEntries.length === 0) {
+                  payload[mk] = mRec;
+                  return;
+                }
+                const items = [];
+                if (mRec) {
+                  items.push({
+                    id: `rec_${Date.now()}_${mk}`,
+                    foodId: mRec.id,
+                    nome: mRec.title || trRecipeText(mRec, lang).title || 'Ricetta',
+                    isCustom: true,
+                    grams: 1,
+                    gramsRaw: 1,
+                    isCooked: false,
+                    cookedRatio: 1.0,
+                    kcal: Math.round(mRec.kcal || 0),
+                    p: Math.round(mRec.totP ?? mRec.p ?? mRec.gP ?? 0),
+                    c: Math.round(mRec.totC ?? mRec.c ?? mRec.gC ?? 0),
+                    f: Math.round(mRec.totF ?? mRec.f ?? mRec.gF ?? 0),
+                  });
+                }
+                mPlate.forEach((pl, i) => {
+                  items.push({
+                    id: `pl_${Date.now()}_${i}`,
+                    foodId: pl.id,
+                    nome: pl.nome,
+                    isCustom: false,
+                    grams: Math.round(pl.gCrudo || 0),
+                    gramsRaw: Math.round(pl.gCrudo || 0),
+                    isCooked: false,
+                    cookedRatio: 1.0,
+                    kcal: Math.round(pl.kcal || 0),
+                    p: Math.round(pl.p || 0),
+                    c: Math.round(pl.c || 0),
+                    f: Math.round(pl.f || 0),
+                  });
+                });
+                mEntries.forEach((en, i) => {
+                  items.push({
+                    id: `en_${Date.now()}_${i}`,
+                    foodId: en.foodId,
+                    nome: en.nome,
+                    isCustom: Boolean(String(en.foodId || '').startsWith('custom') || String(en.foodId || '').startsWith('ai_')),
+                    grams: Math.round(en.grams || 0),
+                    gramsRaw: Math.round(en.grams || 0),
+                    isCooked: Boolean(en.isCooked),
+                    cookedRatio: 1.0,
+                    kcal: Math.round(en.kcal || 0),
+                    p: Math.round(en.p || 0),
+                    c: Math.round(en.c || 0),
+                    f: Math.round(en.f || 0),
+                  });
+                });
+                if (!hasAnyChecked && plateMeals?.[mk] && !plateMeals[mk].isSkipped) {
+                  const md = plateMeals[mk];
+                  const prims = [md.carbo?.primary?.[0], md.protein?.primary?.[0], md.fat?.primary?.[0]].filter(Boolean);
+                  const solvedP = M.solveComponiPiattoMeal ? M.solveComponiPiattoMeal(md, prims.map((x) => x.id)) : null;
+                  prims.forEach((it, idx) => {
+                    const g = solvedP?.gramsById?.[it.id] !== undefined ? solvedP.gramsById[it.id] : (it.gCrudo || 0);
+                    const mac = solvedP?.macrosById?.[it.id] || it;
+                    if (g > 0) {
+                      items.push({
+                        id: `fp_${Date.now()}_${idx}`,
+                        foodId: it.id,
+                        nome: it.nome,
+                        isCustom: false,
+                        grams: Math.round(g),
+                        gramsRaw: Math.round(g),
+                        isCooked: false,
+                        cookedRatio: 1.0,
+                        kcal: Math.round(mac.kcal || 0),
+                        p: Math.round(mac.p || 0),
+                        c: Math.round(mac.c || 0),
+                        f: Math.round(mac.f || 0),
+                      });
+                    }
+                  });
+                }
+                payload[mk] = items.length > 0 ? {
+                  id: `custom_${todayDayKey}_${mk}`,
+                  m: mk,
+                  isCustomFree: true,
+                  n: items.map((x) => `${x.nome} ${x.grams}g`).join(' + '),
+                  items,
+                  kcal: items.reduce((a, b) => a + (b.kcal || 0), 0),
+                  totC: items.reduce((a, b) => a + (b.c || 0), 0),
+                  totP: items.reduce((a, b) => a + (b.p || 0), 0),
+                  totF: items.reduce((a, b) => a + (b.f || 0), 0),
+                } : null;
+              });
+              onSaveDayToMenu(payload);
+              const dayLbl = trDayLabel(t.days?.[todayDayKey] || todayDayKey, lang);
+              setSavedPlateMenuMsg(
+                lang === 'de'
+                  ? `✅ Tag im heutigen Wochenplan (${dayLbl}) gespeichert!`
+                  : lang === 'fr'
+                  ? `✅ Journée enregistrée dans le menu d'aujourd'hui (${dayLbl}) !`
+                  : lang === 'en'
+                  ? `✅ Day saved to today's Weekly Menu (${dayLbl})!`
+                  : `✅ Giornata salvata nel Menù di oggi (${dayLbl})!`
+              );
+              setTimeout(() => setSavedPlateMenuMsg(''), 3500);
+            }}
+            style={[s.btn, { backgroundColor: '#0F172A', marginTop: 0 }]}
+          >
+            <Text style={[s.btnTxt, { color: '#A3E635', fontSize: 13 }]}>
+              💾 {lang === 'de' ? 'Heutigen Tag im Wochenplan speichern' : lang === 'fr' ? 'Enregistrer la journée dans le menu du jour' : lang === 'en' ? 'Save full day to today’s Weekly Menu' : 'Salva la giornata nel Menù di oggi'}
+            </Text>
+          </TouchableOpacity>
+          {savedPlateMenuMsg ? (
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', textAlign: 'center', marginTop: 6 }}>
+              {savedPlateMenuMsg}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -4830,6 +4961,7 @@ export function DiarioLiberoView({
   onRemoveConsumedRecipe = null,
   onRemovePlateItem = null,
   onLoadPlannedRecipe = null,
+  onSaveDayToMenu = null,
   todayDayKey = 'Lun',
   hideMacros = false,
   flt = [],
@@ -4849,6 +4981,7 @@ export function DiarioLiberoView({
   const [localPostConsumed, setLocalPostConsumed] = useState(false);
   const [showCreateCustomFood, setShowCreateCustomFood] = useState(false);
   const [customName, setCustomName] = useState('');
+  const [savedDayMenuMsg, setSavedDayMenuMsg] = useState('');
   const [customC, setCustomC] = useState('');
   const [customP, setCustomP] = useState('');
   const [customF, setCustomF] = useState('');
@@ -6242,6 +6375,120 @@ export function DiarioLiberoView({
           </View>
         );
       })}
+
+      {/* ─── SALVA L'INTERA GIORNATA NEL MENÙ DI OGGI (SOVRASCRIVE) ─────────────── */}
+      {onSaveDayToMenu ? (() => {
+        const hasAnyToday = M.MEALS.some((mk) =>
+          (diaryEntries[mk] || []).length > 0 ||
+          Object.values(consumedPlateItems || {}).some((x) => x.meal === mk) ||
+          Boolean(todayRecipes[mk])
+        );
+        if (!hasAnyToday) return null;
+        return (
+          <View style={{ marginBottom: 14 }}>
+            <TouchableOpacity
+              onPress={() => {
+                const payload = {};
+                M.MEALS.forEach((mk) => {
+                  const mEntries = diaryEntries[mk] || [];
+                  const mPlate = Object.values(consumedPlateItems || {}).filter((x) => x.meal === mk);
+                  const mRec = todayRecipes[mk];
+                  if (mRec && mEntries.length === 0 && mPlate.length === 0) {
+                    payload[mk] = mRec;
+                    return;
+                  }
+                  const combinedItems = [];
+                  if (mRec) {
+                    combinedItems.push({
+                      id: `rec_${Date.now()}_${mk}`,
+                      foodId: mRec.id,
+                      nome: mRec.title || trRecipeText(mRec, lang).title || 'Ricetta',
+                      isCustom: true,
+                      grams: 1,
+                      gramsRaw: 1,
+                      isCooked: false,
+                      cookedRatio: 1.0,
+                      kcal: Math.round(mRec.kcal || 0),
+                      p: Math.round(mRec.totP ?? mRec.p ?? mRec.gP ?? 0),
+                      c: Math.round(mRec.totC ?? mRec.c ?? mRec.gC ?? 0),
+                      f: Math.round(mRec.totF ?? mRec.f ?? mRec.gF ?? 0),
+                    });
+                  }
+                  mPlate.forEach((pl, i) => {
+                    combinedItems.push({
+                      id: `pl_${Date.now()}_${i}`,
+                      foodId: pl.id,
+                      nome: pl.nome,
+                      isCustom: false,
+                      grams: Math.round(pl.gCrudo || 0),
+                      gramsRaw: Math.round(pl.gCrudo || 0),
+                      isCooked: false,
+                      cookedRatio: 1.0,
+                      kcal: Math.round(pl.kcal || 0),
+                      p: Math.round(pl.p || 0),
+                      c: Math.round(pl.c || 0),
+                      f: Math.round(pl.f || 0),
+                    });
+                  });
+                  mEntries.forEach((en, i) => {
+                    combinedItems.push({
+                      id: `en_${Date.now()}_${i}`,
+                      foodId: en.foodId,
+                      nome: en.nome,
+                      isCustom: Boolean(String(en.foodId || '').startsWith('custom') || String(en.foodId || '').startsWith('ai_')),
+                      grams: Math.round(en.grams || 0),
+                      gramsRaw: Math.round(en.grams || 0),
+                      isCooked: Boolean(en.isCooked),
+                      cookedRatio: 1.0,
+                      kcal: Math.round(en.kcal || 0),
+                      p: Math.round(en.p || 0),
+                      c: Math.round(en.c || 0),
+                      f: Math.round(en.f || 0),
+                    });
+                  });
+                  if (combinedItems.length > 0) {
+                    payload[mk] = {
+                      id: `custom_${todayDayKey}_${mk}`,
+                      m: mk,
+                      isCustomFree: true,
+                      n: combinedItems.map((x) => `${x.nome} ${x.grams}g`).join(' + '),
+                      items: combinedItems,
+                      kcal: combinedItems.reduce((a, b) => a + (b.kcal || 0), 0),
+                      totC: combinedItems.reduce((a, b) => a + (b.c || 0), 0),
+                      totP: combinedItems.reduce((a, b) => a + (b.p || 0), 0),
+                      totF: combinedItems.reduce((a, b) => a + (b.f || 0), 0),
+                    };
+                  } else {
+                    payload[mk] = null;
+                  }
+                });
+                onSaveDayToMenu(payload);
+                const dayLbl = trDayLabel(t.days?.[todayDayKey] || todayDayKey, lang);
+                setSavedDayMenuMsg(
+                  lang === 'de'
+                    ? `✅ Tag im heutigen Wochenplan (${dayLbl}) gespeichert!`
+                    : lang === 'fr'
+                    ? `✅ Journée enregistrée dans le menu d'aujourd'hui (${dayLbl}) !`
+                    : lang === 'en'
+                    ? `✅ Day saved to today's Weekly Menu (${dayLbl})!`
+                    : `✅ Giornata salvata nel Menù di oggi (${dayLbl})!`
+                );
+                setTimeout(() => setSavedDayMenuMsg(''), 3500);
+              }}
+              style={[s.btn, { backgroundColor: '#0F172A', marginTop: 2 }]}
+            >
+              <Text style={[s.btnTxt, { color: '#A3E635', fontSize: 13 }]}>
+                💾 {lang === 'de' ? 'Heutigen Tag im Wochenplan speichern' : lang === 'fr' ? 'Enregistrer la journée dans le menu du jour' : lang === 'en' ? 'Save full day to today’s Weekly Menu' : 'Salva la giornata nel Menù di oggi'}
+              </Text>
+            </TouchableOpacity>
+            {savedDayMenuMsg ? (
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', textAlign: 'center', marginTop: 6 }}>
+                {savedDayMenuMsg}
+              </Text>
+            ) : null}
+          </View>
+        );
+      })() : null}
 
       {/* ─── MODALE DI RICERCA ALIMENTI CREA ─────────────────────────────────── */}
       {activeMealSearch ? (
