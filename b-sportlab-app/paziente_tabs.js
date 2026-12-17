@@ -393,6 +393,69 @@ export function FavsTab({
 
 const DOCTOR_WHATSAPP_NUMBER = '393519246513';
 
+async function startWebVoiceRecording({ mediaRecorderRef, mediaStreamRef, chunksRef, lang = 'it', onAudioReady, onError }) {
+  if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder === 'undefined') {
+    onError && onError(
+      lang === 'de'
+        ? 'Mikrofon wird in diesem Browser nicht unterstützt.'
+        : lang === 'fr'
+        ? 'Micro non supporté ici.'
+        : lang === 'en'
+        ? 'Microphone not supported here.'
+        : 'Microfono non supportato su questo browser.'
+    );
+    return false;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaStreamRef.current = stream;
+    const candidateTypes = ['audio/webm', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg', 'audio/ogg;codecs=opus'];
+    const chosenType = candidateTypes.find((mt) => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(mt)) || '';
+    const recorder = chosenType ? new window.MediaRecorder(stream, { mimeType: chosenType }) : new window.MediaRecorder(stream);
+    chunksRef.current = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+    };
+    recorder.onstop = () => {
+      const rawMime = recorder.mimeType || chosenType || 'audio/webm';
+      const mimeType = String(rawMime).split(';')[0].trim().toLowerCase() || 'audio/webm';
+      const blob = new Blob(chunksRef.current, { type: rawMime });
+      try { stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+      mediaStreamRef.current = null;
+      mediaRecorderRef.current = null;
+      if (!blob || blob.size < 400) {
+        onError && onError(
+          lang === 'de' ? 'Aufnahme zu kurz. Bitte erneut versuchen.' : lang === 'fr' ? 'Enregistrement trop court. Réessayez.' : lang === 'en' ? 'Recording too short. Please try again.' : 'Registrazione troppo breve. Riprova.'
+        );
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataStr = String(reader.result || '');
+        const commaIdx = dataStr.indexOf(',');
+        const base64 = commaIdx !== -1 ? dataStr.slice(commaIdx + 1) : dataStr.replace(/^data:.*?;base64,/, '');
+        onAudioReady && onAudioReady({ base64, mimeType });
+      };
+      reader.onerror = () => onError && onError('Errore lettura audio.');
+      reader.readAsDataURL(blob);
+    };
+    mediaRecorderRef.current = recorder;
+    recorder.start(250);
+    return true;
+  } catch (err) {
+    onError && onError(
+      lang === 'de'
+        ? 'Mikrofonzugriff verweigert.'
+        : lang === 'fr'
+        ? 'Accès au micro refusé.'
+        : lang === 'en'
+        ? 'Microphone permission denied.'
+        : 'Permesso microfono negato. Abilitalo dalle impostazioni del browser.'
+    );
+    return false;
+  }
+}
+
 function filterPatientFoods(query, flt = [], customFoods = []) {
   if (!query || query.trim().length < 2) return [];
   const norm = (str) => String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -461,6 +524,78 @@ export function ShopTab({
   const [freeSelectedFood, setFreeSelectedFood] = useState(null);
   const [freeGrams, setFreeGrams] = useState('100');
   const [freeIsCooked, setFreeIsCooked] = useState(false);
+  const [freeVoiceRec, setFreeVoiceRec] = useState(false);
+  const [freeVoiceLoading, setFreeVoiceLoading] = useState(false);
+  const [freeVoiceErr, setFreeVoiceErr] = useState('');
+  const freeMediaStreamRef = useRef(null);
+  const freeMediaRecorderRef = useRef(null);
+  const freeAudioChunksRef = useRef([]);
+
+  const handleToggleFreeVoice = async () => {
+    if (freeVoiceRec) {
+      try {
+        if (freeMediaRecorderRef.current && freeMediaRecorderRef.current.state !== 'inactive') {
+          freeMediaRecorderRef.current.stop();
+        }
+      } catch (_) {}
+      setFreeVoiceRec(false);
+      return;
+    }
+    if (!allowAiDiario || !patientCode) return;
+    setFreeVoiceErr('');
+    const targetMealOnStart = freeMealKey;
+    const started = await startWebVoiceRecording({
+      mediaRecorderRef: freeMediaRecorderRef,
+      mediaStreamRef: freeMediaStreamRef,
+      chunksRef: freeAudioChunksRef,
+      lang,
+      onError: (msg) => {
+        setFreeVoiceRec(false);
+        setFreeVoiceLoading(false);
+        setFreeVoiceErr(msg);
+      },
+      onAudioReady: async ({ base64, mimeType }) => {
+        setFreeVoiceRec(false);
+        setFreeVoiceLoading(true);
+        try {
+          const res = await analizzaPastoAI({
+            codice: patientCode,
+            mode: 'audio',
+            audioBase64: base64,
+            mimeType,
+            meal: targetMealOnStart,
+            lang,
+          });
+          const rawItems = Array.isArray(res?.items) ? res.items : [];
+          if (rawItems.length === 0) {
+            throw new Error(lang === 'de' ? 'Keine Lebensmittel erkannt.' : lang === 'fr' ? 'Aucun aliment détecté.' : lang === 'en' ? 'No foods recognized.' : 'Nessun alimento riconosciuto, riprova.');
+          }
+          const mapped = rawItems.map((it, idx) => ({
+            id: `wf_ai_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+            foodId: `ai_${idx}`,
+            nome: String(it.nome || '').trim(),
+            isCustom: true,
+            grams: Math.max(1, Math.round(Number(it.grams) || 100)),
+            gramsRaw: Math.max(1, Math.round(Number(it.grams) || 100)),
+            isCooked: Boolean(it.isCooked),
+            cookedRatio: 1.0,
+            kcal: Math.max(0, Math.round(Number(it.kcal) || 0)),
+            p: Math.max(0, Math.round(Number(it.p) || 0)),
+            c: Math.max(0, Math.round(Number(it.c) || 0)),
+            f: Math.max(0, Math.round(Number(it.f) || 0)),
+          })).filter((x) => x.nome);
+          const curExisting = weekPlan?.[shopDay]?.[targetMealOnStart];
+          const prevItems = curExisting?.isCustomFree && Array.isArray(curExisting.items) ? curExisting.items : [];
+          saveFreeMealItems(targetMealOnStart, [...prevItems, ...mapped]);
+        } catch (err) {
+          setFreeVoiceErr(err?.message || 'Errore AI');
+        } finally {
+          setFreeVoiceLoading(false);
+        }
+      },
+    });
+    if (started) setFreeVoiceRec(true);
+  };
 
   const freeSearchResults = useMemo(() => {
     return filterPatientFoods(freeQuery, flt, customFoods);
@@ -1111,15 +1246,40 @@ export function ShopTab({
                 </View>
               ) : null}
 
-              <TextInput
-                style={[s.inp, { marginTop: 4, marginBottom: 8, outlineStyle: 'none' }]}
-                placeholder={lang === 'de' ? '🔍 Lebensmittel suchen (z.B. Reis, Hähnchen...)' : lang === 'fr' ? '🔍 Chercher aliment (ex. riz, poulet...)' : lang === 'en' ? '🔍 Search food (e.g. rice, chicken...)' : '🔍 Cerca alimento (es. yogurt, avena, pollo...)'}
-                value={freeQuery}
-                onChangeText={(txt) => {
-                  setFreeQuery(txt);
-                  if (freeSelectedFood) setFreeSelectedFood(null);
-                }}
-              />
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, marginBottom: 8, alignItems: 'center' }}>
+                <TextInput
+                  style={[s.inp, { flex: 1, marginBottom: 0, outlineStyle: 'none' }]}
+                  placeholder={lang === 'de' ? '🔍 Lebensmittel suchen...' : lang === 'fr' ? '🔍 Chercher aliment...' : lang === 'en' ? '🔍 Search food...' : '🔍 Cerca alimento (es. yogurt, avena...)'}
+                  value={freeQuery}
+                  onChangeText={(txt) => {
+                    setFreeQuery(txt);
+                    if (freeSelectedFood) setFreeSelectedFood(null);
+                  }}
+                />
+                {allowAiDiario ? (
+                  <TouchableOpacity
+                    disabled={freeVoiceLoading}
+                    onPress={handleToggleFreeVoice}
+                    style={{
+                      backgroundColor: freeVoiceRec ? '#DC2626' : '#047857',
+                      paddingVertical: 10,
+                      paddingHorizontal: 10,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF' }}>
+                      {freeVoiceLoading
+                        ? '⏳'
+                        : freeVoiceRec
+                        ? (lang === 'de' ? '⏹️ Stop' : lang === 'fr' ? '⏹️ Stop' : lang === 'en' ? '⏹️ Stop' : '⏹️ Ferma')
+                        : (lang === 'de' ? '🎙️ Sprache' : lang === 'fr' ? '🎙️ Dicter' : lang === 'en' ? '🎙️ Voice' : '🎙️ Detta')}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              {freeVoiceErr ? (
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626', marginBottom: 6 }}>⚠️ {freeVoiceErr}</Text>
+              ) : null}
 
               <ScrollView style={{ maxHeight: 270 }} showsVerticalScrollIndicator={false}>
                 {!freeSelectedFood && freeQuery.trim().length < 2 && (customFoods || []).length > 0 ? (
@@ -3362,38 +3522,6 @@ export function ProfileTab({
           </View>
         </View>
 
-        {/* Selettore Lingua nel Profilo */}
-        {setLang ? (
-          <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: "#F1F5F9" }}>
-            <Text style={[s.lbl, { fontSize: 11, marginBottom: 6, color: "#64748B" }]}>
-              🌐 {lang === "de" ? "App-Sprache" : lang === "en" ? "App Language" : lang === "fr" ? "Langue de l'app" : "Lingua Applicazione"}:
-            </Text>
-            <View style={{ flexDirection: "row", gap: 6 }}>
-              {LANGS.map(([k, lbl]) => {
-                const active = lang === k;
-                return (
-                  <TouchableOpacity
-                    key={k}
-                    onPress={() => setLang(k)}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                      borderWidth: 1,
-                      borderColor: active ? "#0F172A" : "#E2E8F0",
-                      backgroundColor: active ? "#0F172A" : "#F8FAFC",
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: "bold", color: active ? "#FFFFFF" : "#475569" }}>
-                      {lbl}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        ) : null}
-
         {/* Collegamento Strava (solo se abilitato dal Dottore su profilo Amatori/Fitness) */}
         {norm.allow_strava_amatore && onConnectStrava ? (
           <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: '#F1F5F9' }}>
@@ -3935,6 +4063,38 @@ export function ProfileTab({
           {lang === 'de' ? '© 2026 B-sportlab von Federico Baldassarre. Alle Rechte vorbehalten.\nSoftware und Inhalte urheberrechtlich geschützt.' : lang === 'fr' ? '© 2026 B-sportlab par Federico Baldassarre. Tous droits réservés.\nLogiciel et contenus protégés par le droit d’auteur.' : lang === 'en' ? '© 2026 B-sportlab by Federico Baldassarre. All rights reserved.\nSoftware and contents protected by copyright.' : '© 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati.\nSoftware e contenuti protetti da copyright.'}
         </Text>
       </View>
+
+      {/* ─── SELETTORE LINGUA COMPATTO IN FONDO AL PROFILO ─── */}
+      {setLang ? (
+        <View style={{ marginTop: 16, padding: 10, backgroundColor: "#F8FAFC", borderRadius: 10, borderWidth: 1, borderColor: "#E2E8F0", alignItems: "center" }}>
+          <Text style={{ fontSize: 11, fontWeight: "bold", color: "#64748B", marginBottom: 6 }}>
+            🌐 {lang === "de" ? "Sprache" : lang === "en" ? "Language" : lang === "fr" ? "Langue" : "Lingua"}:
+          </Text>
+          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+            {LANGS.map(([k, lbl]) => {
+              const active = lang === k;
+              return (
+                <TouchableOpacity
+                  key={k}
+                  onPress={() => setLang(k)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: active ? "#0F172A" : "#CBD5E1",
+                    backgroundColor: active ? "#0F172A" : "#FFFFFF",
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: "bold", color: active ? "#FFFFFF" : "#475569" }}>
+                    {lbl}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
 
       {/* ─── PULSANTE LOGOUT ─── */}
       {onLogout ? (
@@ -5356,17 +5516,41 @@ export function DiarioLiberoView({
         ) : (
           <View>
             <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#A3E635', marginBottom: 4 }}>
-              🙈 {lang === 'de' ? 'Geführtes Tagebuch • Makros & Kalorien ausgeblendet' : lang === 'fr' ? 'Journal Guidé • Macros & Kcal masquées' : lang === 'en' ? 'Guided Diary • Macros & Kcal hidden' : 'Diario Guidato • Macro e Kcal nascosti (solo dosi a crudo)'}
+              🎯 {lang === 'de' ? 'Tagesziel im Blick (ohne Zahlenstress)' : lang === 'fr' ? 'Objectif du jour (sans chiffres)' : lang === 'en' ? 'Daily Target Guide (number-free)' : 'Stato del tuo Target oggi (senza numeri)'}
             </Text>
-            <Text style={{ fontSize: 11.5, color: '#CBD5E1', lineHeight: 16 }}>
+            <Text style={{ fontSize: 11, color: '#CBD5E1', marginBottom: 10 }}>
               {lang === 'de'
-                ? 'Trage deine Mahlzeiten ein: wir prüfen die Ausgewogenheit ohne Zahlenstress.'
+                ? 'Sieh auf einen Blick, was heute noch fehlt oder schon zu viel ist:'
                 : lang === 'fr'
-                ? 'Notez vos repas : l’équilibre est vérifié sans stress calorique.'
+                ? 'Voyez d’un coup d’œil ce qui manque encore ou est en excès :'
                 : lang === 'en'
-                ? 'Log your meals with peace of mind: balance is guided without calorie numbers.'
-                : 'Registra i tuoi pasti in serenità: ti guidiamo sulle porzioni e sull’equilibrio senza mostrarti calorie o macro.'}
+                ? 'See at a glance what you still need or what is already too high today:'
+                : 'Ecco a colpo d’occhio quali nutrienti mancano ancora o hai superato oggi:'}
             </Text>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {[
+                { key: 'P', label: lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine', ratio: targetP > 0 ? (consumedTotals.p / targetP) : 1 },
+                { key: 'C', label: lang === 'de' ? 'Kohlenh.' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo', ratio: targetC > 0 ? (consumedTotals.c / targetC) : 1 },
+                { key: 'F', label: lang === 'de' ? 'Fette' : lang === 'fr' ? 'Lipides' : lang === 'en' ? 'Fats' : 'Grassi', ratio: targetF > 0 ? (consumedTotals.f / targetF) : 1 },
+              ].map((st) => {
+                const isHigh = st.ratio > 1.12;
+                const isOk = !isHigh && st.ratio >= 0.85;
+                const badgeBg = isHigh ? '#7F1D1D' : isOk ? '#14532D' : '#1E293B';
+                const badgeBorder = isHigh ? '#EF4444' : isOk ? '#22C55E' : '#F59E0B';
+                const badgeCol = isHigh ? '#FCA5A5' : isOk ? '#86EFAC' : '#FCD34D';
+                const statusTxt = isHigh
+                  ? (lang === 'de' ? '🔴 Zu viel' : lang === 'fr' ? '🔴 En excès' : lang === 'en' ? '🔴 Too high' : '🔴 Troppi')
+                  : isOk
+                  ? (lang === 'de' ? '🟢 Im Ziel' : lang === 'fr' ? '🟢 Atteint' : lang === 'en' ? '🟢 On target' : '🟢 In target')
+                  : (lang === 'de' ? '🟡 Fehlt' : lang === 'fr' ? '🟡 Manque' : lang === 'en' ? '🟡 Need more' : '🟡 Mancano');
+                return (
+                  <View key={st.key} style={{ flex: 1, backgroundColor: badgeBg, padding: 8, borderRadius: 8, borderWidth: 1, borderColor: badgeBorder, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#E2E8F0', textTransform: 'uppercase' }}>{st.label}</Text>
+                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: badgeCol, marginTop: 3, textAlign: 'center' }}>{statusTxt}</Text>
+                  </View>
+                );
+              })}
+            </View>
           </View>
         )}
 
@@ -5714,27 +5898,37 @@ export function DiarioLiberoView({
         const isOverAny = isOverC || isOverP || isOverF || isOverKcal;
         const hasAnyFoodInMeal = entries.length > 0 || plateConsumedForMeal.length > 0 || isRecipeActive;
         const isLowProt = m !== 'Pre-nanna' && mealTarget.p >= 12 && hasAnyFoodInMeal && mP < Math.round(mealTarget.p * 0.5);
+        const isLowCarbo = m !== 'Pre-nanna' && mealTarget.c >= 20 && hasAnyFoodInMeal && mC < Math.round(mealTarget.c * 0.45);
+        const isLowFat = m !== 'Pre-nanna' && mealTarget.f >= 8 && hasAnyFoodInMeal && mF < Math.round(mealTarget.f * 0.40);
         const overParts = [];
-        if (isOverC) overParts.push(`+${Math.round(mC - mealTarget.c)}g ${lang === 'de' ? 'Kohlenh.' : lang === 'fr' ? 'glucides' : lang === 'en' ? 'carbs' : 'carbo'}`);
-        if (isOverP) overParts.push(`+${Math.round(mP - mealTarget.p)}g ${lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'prot.' : lang === 'en' ? 'protein' : 'prot'}`);
-        if (isOverF) overParts.push(`+${Math.round(mF - mealTarget.f)}g ${lang === 'de' ? 'Fett' : lang === 'fr' ? 'lipides' : lang === 'en' ? 'fat' : 'grassi'}`);
-        if (overParts.length === 0 && isOverKcal) overParts.push(`+${Math.round(mKcal - mealTargetKcal)} kcal`);
-        const lowProtMsg = isLowProt
-          ? (hideMacros
+        if (isOverC) overParts.push(hideMacros ? (lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carboidrati') : `+${Math.round(mC - mealTarget.c)}g ${lang === 'de' ? 'Kohlenh.' : lang === 'fr' ? 'glucides' : lang === 'en' ? 'carbs' : 'carbo'}`);
+        if (isOverP) overParts.push(hideMacros ? (lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine') : `+${Math.round(mP - mealTarget.p)}g ${lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'prot.' : lang === 'en' ? 'protein' : 'prot'}`);
+        if (isOverF) overParts.push(hideMacros ? (lang === 'de' ? 'Fette' : lang === 'fr' ? 'Lipides' : lang === 'en' ? 'Fats' : 'Grassi') : `+${Math.round(mF - mealTarget.f)}g ${lang === 'de' ? 'Fett' : lang === 'fr' ? 'lipides' : lang === 'en' ? 'fat' : 'grassi'}`);
+        if (overParts.length === 0 && isOverKcal) overParts.push(hideMacros ? (lang === 'de' ? 'Gesamtmenge' : lang === 'fr' ? 'Quantité totale' : lang === 'en' ? 'Total portion' : 'Porzione totale') : `+${Math.round(mKcal - mealTargetKcal)} kcal`);
+
+        const missingMealMacros = [];
+        if (isLowProt) missingMealMacros.push(lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine');
+        if (isLowCarbo) missingMealMacros.push(lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carboidrati');
+        if (isLowFat) missingMealMacros.push(lang === 'de' ? 'Gesunde Fette' : lang === 'fr' ? 'Bons lipides' : lang === 'en' ? 'Healthy fats' : 'Grassi buoni');
+
+        const lowProtMsg = hideMacros
+          ? (missingMealMacros.length > 0
               ? (lang === 'de'
-                  ? '🥩 Hinweis: Zu wenig Eiweiß in dieser Mahlzeit – ergänze eine Proteinquelle für bessere Sättigung.'
+                  ? `🟡 Fehlt noch in dieser Mahlzeit: ${missingMealMacros.join(', ')}`
                   : lang === 'fr'
-                  ? '🥩 Conseil : protéines faibles sur ce repas – ajoutez une source protéique.'
+                  ? `🟡 Manque encore dans ce repas : ${missingMealMacros.join(', ')}`
                   : lang === 'en'
-                  ? '🥩 Note: low protein in this meal – add a protein source for satiety & balance.'
-                  : '🥩 Proteine basse in questo pasto: aggiungi una fonte proteica per sazietà ed equilibrio.')
-              : (lang === 'de'
-                  ? `🥩 Zu wenig Eiweiß in dieser Mahlzeit: ${Math.round(mP)}g von empfohlenen ${mealTarget.p}g (ergänze eine Proteinquelle für Muskelaufbau & Sättigung).`
-                  : lang === 'fr'
-                  ? `🥩 Protéines faibles sur ce repas : ${Math.round(mP)}g sur ${mealTarget.p}g conseillés (ajoutez une source protéique pour la satiété et l'équilibre).`
-                  : lang === 'en'
-                  ? `🥩 Low protein in this meal: ${Math.round(mP)}g out of ${mealTarget.p}g recommended (add a protein source for satiety & balance).`
-                  : `🥩 Proteine basse in questo pasto: hai assunto solo ${Math.round(mP)}g su ${mealTarget.p}g consigliati (aggiungi una fonte proteica per sazietà ed equilibrio).`))
+                  ? `🟡 Still missing in this meal: ${missingMealMacros.join(', ')}`
+                  : `🟡 Manca ancora in questo pasto: ${missingMealMacros.join(', ')}`)
+              : '')
+          : isLowProt
+          ? (lang === 'de'
+              ? `🥩 Zu wenig Eiweiß in dieser Mahlzeit: ${Math.round(mP)}g von empfohlenen ${mealTarget.p}g (ergänze eine Proteinquelle für Muskelaufbau & Sättigung).`
+              : lang === 'fr'
+              ? `🥩 Protéines faibles sur ce repas : ${Math.round(mP)}g sur ${mealTarget.p}g conseillés (ajoutez une source protéique pour la satiété et l'équilibre).`
+              : lang === 'en'
+              ? `🥩 Low protein in this meal: ${Math.round(mP)}g out of ${mealTarget.p}g recommended (add a protein source for satiety & balance).`
+              : `🥩 Proteine basse in questo pasto: hai assunto solo ${Math.round(mP)}g su ${mealTarget.p}g consigliati (aggiungi una fonte proteica per sazietà ed equilibrio).`)
           : '';
         const isCappedByDailyRem = (mKcal + remKcal) < mealTargetKcal;
         const effectiveMealCapKcal = isCappedByDailyRem ? Math.max(mKcal, mKcal + remKcal) : mealTargetKcal;
