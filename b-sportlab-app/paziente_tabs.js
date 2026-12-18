@@ -2811,6 +2811,11 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   s += 'q\n0.82 0.88 0.82 RG\n0.8 w\n40.00 352.00 195.00 174.00 re\ns\nQ\n';
 
   const fmtVal = (v) => (v !== undefined && v !== null && v !== '' ? String(v) : '-');
+  const sum6RawPdf = [pliche.tricipite, pliche.sottoscapola, pliche.torace, pliche.addominale, pliche.iliaca, pliche.coscia]
+    .reduce((acc, x) => acc + (parseFloat(String(x ?? '').replace(',', '.')) || 0), 0);
+  const sommaPlichePdf = sum6RawPdf > 0
+    ? Number(sum6RawPdf.toFixed(1))
+    : (res.sommaPliche ?? res.pliche?.sommaPliche);
   const measRows = [
     [isDe ? 'HAUTFALTEN (mm)' : isFr ? 'PLIS CUTANES (mm)' : isEn ? 'SKINFOLDS (mm)' : 'PLICHE (mm)', '', true],
     ['  ' + (isDe ? 'Trizeps' : isFr ? 'Triceps' : isEn ? 'Triceps' : 'Tricipite'), fmtVal(pliche.tricipite), false],
@@ -2819,7 +2824,7 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
     ['  ' + (isDe ? 'Bauch' : isFr ? 'Abdominal' : isEn ? 'Abdominal' : 'Addominale'), fmtVal(pliche.addominale), false],
     ['  ' + (isDe ? 'Suprailiakal' : isFr ? 'Supra-iliaque' : isEn ? 'Suprailiac' : 'Iliaca'), fmtVal(pliche.iliaca), false],
     ['  ' + (isDe ? 'Oberschenkel' : isFr ? 'Cuisse' : isEn ? 'Thigh' : 'Coscia'), fmtVal(pliche.coscia), false],
-    ['  ' + (isDe ? 'Summe 6 Falten' : isFr ? 'Somme Plis' : isEn ? 'Sum Skinfolds' : 'Somma Pliche'), `${fmtVal(res.sommaPliche)} mm`, true],
+    ['  ' + (isDe ? 'Summe 6 Falten' : isFr ? 'Somme Plis' : isEn ? 'Sum Skinfolds' : 'Somma Pliche'), `${fmtVal(sommaPlichePdf)} mm`, true],
     [isDe ? 'UMFAENGE (cm)' : isFr ? 'CIRCONFERENCES (cm)' : isEn ? 'CIRCUMFERENCES (cm)' : 'CIRCONFERENZE (cm)', '', true],
     ['  ' + (isDe ? 'Arm / Taille' : isFr ? 'Bras / Taille' : isEn ? 'Arm / Waist' : 'Braccio / Vita'), `${fmtVal(circ.braccio)} / ${fmtVal(circ.vita)}`, false],
     ['  ' + (isDe ? 'Huefte' : isFr ? 'Hanches' : isEn ? 'Hips' : 'Fianchi'), fmtVal(circ.fianchi), false],
@@ -3228,6 +3233,8 @@ export function AntropoReportDetails({ visit, res, lang = 'it', showMeasurements
     [isDe ? 'Oberschenkel' : isFr ? 'Cuisse' : isEn ? 'Thigh' : 'Coscia', parseFloat(String(pliche.coscia || 0).replace(',', '.')) || 0],
   ];
   const sfRef = isFem ? 14 : 10;
+  const sum6Ui = skinfoldBars.reduce((acc, [, mm]) => acc + (Number(mm) || 0), 0);
+  const sommaPlicheUi = sum6Ui > 0 ? Number(sum6Ui.toFixed(1)) : (res.sommaPliche ?? res.pliche?.sommaPliche);
   const sfMaxMm = Math.max(25, ...skinfoldBars.map((b) => Math.ceil(b[1] / 5) * 5));
 
   const fis = res.fisiologia || {};
@@ -3326,7 +3333,7 @@ export function AntropoReportDetails({ visit, res, lang = 'it', showMeasurements
               📏 {isDe ? 'Unterhautfettverteilung (6 Hautfalten)' : isFr ? 'Répartition Graisse Sous-cutanée (6 Plis)' : isEn ? 'Subcutaneous Fat Distribution (6 Skinfolds)' : 'Distribuzione Grasso Sottocutaneo (6 Pliche)'}
             </Text>
             <Text style={{ fontSize: 11, fontWeight: '700', color: '#0F172A' }}>
-              {isDe ? 'Summe' : isFr ? 'Somme' : isEn ? 'Sum' : 'Somma'}: {res.sommaPliche ?? '-'} mm
+              {isDe ? 'Summe' : isFr ? 'Somme' : isEn ? 'Sum' : 'Somma'}: {sommaPlicheUi ?? '-'} mm
             </Text>
           </View>
           {skinfoldBars.map(([lbl, mm]) => {
