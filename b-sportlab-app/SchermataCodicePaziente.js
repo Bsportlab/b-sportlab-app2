@@ -17,13 +17,13 @@ const WHATSAPP_PHONE = '393519246513';
 const COPY = {
   it: {
     defaultWaMessage:
-      'Ciao, vorrei richiedere o recuperare il mio codice paziente per B-sportlab.',
+      'Ciao Federico Baldassarre, vorrei richiedere o recuperare il mio codice personale per B-sportlab.',
     subtitle:
-      'Inserisci il codice assegnato dal tuo nutrizionista per accedere al piano.',
-    codeLabel: 'CODICE PAZIENTE',
-    emptyCodeError: 'Inserisci il tuo codice paziente per continuare.',
-    enterBtn: 'ENTRA NEL PIANO',
-    contactTitle: 'Contatta il tuo nutrizionista',
+      'Inserisci il codice assegnato da Federico Baldassarre per accedere al programma.',
+    codeLabel: 'CODICE PERSONALE',
+    emptyCodeError: 'Inserisci il tuo codice personale per continuare.',
+    enterBtn: 'ENTRA NEL PROGRAMMA',
+    contactTitle: 'Contatta Federico Baldassarre',
     contactHint:
       'Modifica pure il messaggio qui sotto prima di inviarlo su WhatsApp:',
     waPlaceholder: 'Scrivi qui il tuo messaggio per WhatsApp...',
@@ -33,22 +33,22 @@ const COPY = {
     waErrorTitle: 'Errore apertura WhatsApp',
     waErrorMsg:
       'Controlla la connessione o scrivi al numero +39 351 924 6513.',
-    doctorToggle: '👨‍⚕️ Accesso Dottore',
+    doctorToggle: '🔐 Accesso Coach',
     doctorEmailPh: 'Email',
     doctorPassPh: 'Password',
-    doctorLoginBtn: 'ACCEDI COME DOTTORE',
+    doctorLoginBtn: 'ACCEDI COME COACH',
     doctorLoading: 'ACCESSO IN CORSO...',
     doctorFieldsError: 'Inserisci email e password.',
   },
   en: {
     defaultWaMessage:
-      'Hi, I would like to request or recover my patient code for B-sportlab.',
+      'Hi Federico Baldassarre, I would like to request or recover my personal code for B-sportlab.',
     subtitle:
-      'Enter the code assigned by your nutritionist to access your plan.',
-    codeLabel: 'PATIENT CODE',
-    emptyCodeError: 'Enter your patient code to continue.',
-    enterBtn: 'ENTER PLAN',
-    contactTitle: 'Contact your nutritionist',
+      'Enter the code assigned by Federico Baldassarre to access your program.',
+    codeLabel: 'PERSONAL CODE',
+    emptyCodeError: 'Enter your personal code to continue.',
+    enterBtn: 'ENTER PROGRAM',
+    contactTitle: 'Contact Federico Baldassarre',
     contactHint:
       'Feel free to edit the message below before sending it on WhatsApp:',
     waPlaceholder: 'Write your WhatsApp message here...',
@@ -58,22 +58,22 @@ const COPY = {
     waErrorTitle: 'Error opening WhatsApp',
     waErrorMsg:
       'Check your connection or message +39 351 924 6513.',
-    doctorToggle: '👨‍⚕️ Doctor Access',
+    doctorToggle: '🔐 Coach Access',
     doctorEmailPh: 'Email',
     doctorPassPh: 'Password',
-    doctorLoginBtn: 'LOG IN AS DOCTOR',
+    doctorLoginBtn: 'LOG IN AS COACH',
     doctorLoading: 'LOGGING IN...',
     doctorFieldsError: 'Enter email and password.',
   },
   fr: {
     defaultWaMessage:
-      'Hi, I would like to request or recover my patient code for B-sportlab.',
+      'Bonjour Federico Baldassarre, je souhaite demander ou récupérer mon code personnel pour B-sportlab.',
     subtitle:
-      'Saisissez le code attribué par votre nutritionniste pour accéder au programme.',
-    codeLabel: 'CODE PATIENT',
-    emptyCodeError: 'Saisissez votre code patient pour continuer.',
+      'Saisissez le code attribué par Federico Baldassarre pour accéder au programme.',
+    codeLabel: 'CODE PERSONNEL',
+    emptyCodeError: 'Saisissez votre code personnel pour continuer.',
     enterBtn: 'ACCÉDER AU PROGRAMME',
-    contactTitle: 'Contacter votre nutritionniste',
+    contactTitle: 'Contacter Federico Baldassarre',
     contactHint:
       'Vous pouvez modifier le message ci-dessous avant de l\u2019envoyer sur WhatsApp :',
     waPlaceholder: 'Écrivez ici votre message WhatsApp...',
@@ -83,7 +83,7 @@ const COPY = {
     waErrorTitle: 'Erreur lors de l\u2019ouverture de WhatsApp',
     waErrorMsg:
       'Vérifiez votre connexion ou écrivez au +39 351 924 6513.',
-    doctorToggle: '👨‍⚕️ Accès Médecin',
+    doctorToggle: '🔐 Accès Coach',
     doctorEmailPh: 'E-mail',
     doctorPassPh: 'Mot de passe',
     doctorLoginBtn: 'SE CONNECTER',
@@ -92,13 +92,13 @@ const COPY = {
   },
   de: {
     defaultWaMessage:
-      'Hi, I would like to request or recover my patient code for B-sportlab.',
+      'Hallo Federico Baldassarre, ich möchte meinen persönlichen Code für B-sportlab anfordern oder wiederherstellen.',
     subtitle:
-      'Gib den Code ein, den du von deinem Ernährungsberater erhalten hast.',
-    codeLabel: 'PATIENTENCODE',
-    emptyCodeError: 'Bitte gib deinen Patientencode ein.',
-    enterBtn: 'ZUM ERNÄHRUNGSPLAN',
-    contactTitle: 'Deinen Ernährungsberater kontaktieren',
+      'Gib den Code ein, den du von Federico Baldassarre erhalten hast.',
+    codeLabel: 'PERSÖNLICHER CODE',
+    emptyCodeError: 'Bitte gib deinen persönlichen Code ein.',
+    enterBtn: 'ZUM PROGRAMM',
+    contactTitle: 'Federico Baldassarre kontaktieren',
     contactHint:
       'Du kannst die Nachricht unten vor dem Senden auf WhatsApp gerne anpassen:',
     waPlaceholder: 'Schreibe hier deine WhatsApp-Nachricht...',
@@ -108,10 +108,10 @@ const COPY = {
     waErrorTitle: 'Fehler beim Öffnen von WhatsApp',
     waErrorMsg:
       'Prüfe deine Internetverbindung oder schreibe an +39 351 924 6513.',
-    doctorToggle: '👨‍⚕️ Arzt-Login',
+    doctorToggle: '🔐 Coach-Login',
     doctorEmailPh: 'E-Mail',
     doctorPassPh: 'Passwort',
-    doctorLoginBtn: 'ALS ARZT ANMELDEN',
+    doctorLoginBtn: 'ALS COACH ANMELDEN',
     doctorLoading: 'ANMELDUNG LÄUFT...',
     doctorFieldsError: 'Bitte E-Mail und Passwort eingeben.',
   },
@@ -132,7 +132,7 @@ export default function SchermataCodicePaziente({
   const txt = COPY[safeLang];
   const isDefaultItWa =
     !initialWaMessage ||
-    /vorrei richiedere o recuperare il mio codice paziente/i.test(initialWaMessage);
+    /vorrei richiedere o recuperare il mio codice (paziente|personale)/i.test(initialWaMessage);
   const resolvedDefaultWa = isDefaultItWa ? txt.defaultWaMessage : initialWaMessage;
 
   // ─── Stato paziente ────────────────────────────────
@@ -364,12 +364,21 @@ export default function SchermataCodicePaziente({
         </Text>
         <Text style={{ fontSize: 10, color: '#3F3F46', textAlign: 'center', marginTop: 2 }}>
           {safeLang === 'de'
-            ? 'Alle Rechte vorbehalten • Sport-Ernährungsbiologe'
+            ? 'Alle Rechte vorbehalten • Fitness & Performance'
             : safeLang === 'fr'
-            ? 'Tous droits réservés • Biologiste Nutritionniste du Sport'
+            ? 'Tous droits réservés • Fitness & Performance'
             : safeLang === 'en'
-            ? 'All rights reserved • Sports Nutrition Biologist'
-            : 'Tutti i diritti riservati • Biologo Nutrizionista Sportivo'}
+            ? 'All rights reserved • Fitness & Performance'
+            : 'Tutti i diritti riservati • Fitness & Performance'}
+        </Text>
+        <Text style={{ fontSize: 9.5, color: '#52525B', textAlign: 'center', marginTop: 6, paddingHorizontal: 12, lineHeight: 13 }}>
+          {safeLang === 'de'
+            ? 'Die App (einschließlich KI-Schätzungen, anthropometrischer Berechnungen und Makro-/Kalorienziele) dient ausschließlich Informations-, Bildungs- und Fitness-Tracking-Zwecken. Sie stellt keine Diagnose, Diätverschreibung oder medizinische Beratung dar.'
+            : safeLang === 'fr'
+            ? 'L\u2019application (y compris les estimations IA, les calculs anthropométriques et les objectifs de macros/calories) a un but exclusivement informatif, éducatif et de suivi fitness. Elle ne fournit ni diagnostic, ni prescription diététique, ni avis médical.'
+            : safeLang === 'en'
+            ? 'This app (including AI estimates, anthropometric calculations, and macro/calorie targets) is for informational, educational, and fitness-tracking purposes only. It does not provide diagnoses, dietary prescriptions, or medical advice.'
+            : 'L\u2019app (incluse stime AI, calcoli antropometrici e obiettivi di macro/calorie) ha scopo esclusivamente informativo, educativo e di monitoraggio fitness. Non fornisce diagnosi, prescrizioni dietetiche o pareri medici.'}
         </Text>
       </View>
     </View>
