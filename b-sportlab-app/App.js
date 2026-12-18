@@ -139,6 +139,15 @@ const lastCloudDailyCoreRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
+  const getFitnessIntraCarbAdvice = (curLang) =>
+    curLang === 'de'
+      ? "🥤 Intra-Workout-Tipp (≥ 90' intensiv): Nimm 30–40 g Kohlenhydrate/Stunde während des Trainings zu dir (Gel, Drink oder Riegel). Werden nicht im Tagesziel gezählt."
+      : curLang === 'fr'
+      ? "🥤 Conseil intra-séance (≥ 90' intense) : consommez 30–40 g de glucides/heure pendant l'effort (gel, boisson, barre). Non comptabilisés dans les macros du jour."
+      : curLang === 'en'
+      ? "🥤 Intra-workout tip (≥ 90' intense): take 30–40 g of carbs/hour during your session (gels, drink mix, or bars). Not counted in daily macros."
+      : "🥤 Consiglio in allenamento (≥ 90' intenso): assumi 30–40 g di carboidrati l'ora durante l'uscita (gel, borraccia o barrette). Non vengono contati nei macro giornalieri.";
+
   const t = UI[lang] || UI.it;
   const tRef = useRef(t);
   tRef.current = t;
@@ -213,7 +222,7 @@ const lastCloudDailyCoreRef = useRef(null);
         setSeason(data.stagione || 'all');
         if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
         setRole('patient');
-        setQuizDone(true);
+        setQuizDone(false);
         setPassErr('');
       }
     } catch (e) {
@@ -235,7 +244,7 @@ const lastCloudDailyCoreRef = useRef(null);
       if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
       setTab('calc');
       setRole('patient');
-      setQuizDone(true);
+      setQuizDone(false);
       setPassErr('');
     } catch (e) {
       console.warn('Errore apertura anteprima paziente:', e);
@@ -307,6 +316,7 @@ const lastCloudDailyCoreRef = useRef(null);
             .then((res) => {
               if (!active) return;
               setStravaStatus(res);
+              setQuizDone(true);
               setTab('profile');
             })
             .catch((e) => {
@@ -358,7 +368,7 @@ const lastCloudDailyCoreRef = useRef(null);
   }, [lang, savedCode, pantry, bad, weekPlan, favs, loaded, doctorPreview]);
 
   // ─── MEMORIZZAZIONE GIORNALIERA DIARIO LIBERO & COMPONI PIATTO ─────────
-  const todayIsoKey = M.formatIsoDate(new Date());
+  const [todayIsoKey, setTodayIsoKey] = useState(() => M.formatIsoDate(new Date()));
   const activeDailyLogKey = (role === 'patient' && savedCode)
     ? `@bsportlab_daily_log_${savedCode.trim().toUpperCase()}_${todayIsoKey}`
     : null;
@@ -703,22 +713,42 @@ const lastCloudDailyCoreRef = useRef(null);
 
   // Ascoltatore automatico:
   // 1. All’attivazione della pagina (sblocco schermo smartphone, ritorno da WhatsApp/altra app o cambio scheda browser)
-  // 2. Controllo periodico silenzioso ogni 45 secondi a display acceso
+  // 2. Controllo periodico silenzioso ogni 45 secondi a display acceso (incluso cambio giornata a mezzanotte)
   useEffect(() => {
     if (role !== 'patient' || !paziente?.codice) return;
 
+    const handleDayRollover = () => {
+      const now = new Date();
+      const nowIso = M.formatIsoDate(now);
+      if (nowIso !== todayIsoKey) {
+        const nextItDay = M.DAYS[now.getDay() === 0 ? 6 : now.getDay() - 1];
+        setTodayIsoKey(nowIso);
+        setDayName(nextItDay);
+        setShopDay(nextItDay);
+        stravaCheckedKeyRef.current = '';
+        stravaAutoAppliedRef.current = '';
+        if (!doctorPreview) {
+          setSelfFitnessWorkout(null);
+          setQuizDone(false);
+        }
+      }
+    };
+
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        handleDayRollover();
         checkSilentUpdate(false);
       }
     };
 
     const handleFocus = () => {
+      handleDayRollover();
       checkSilentUpdate(false);
     };
 
     const interval = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        handleDayRollover();
         checkSilentUpdate(false);
       }
     }, 45000);
@@ -739,7 +769,7 @@ const lastCloudDailyCoreRef = useRef(null);
         window.removeEventListener('focus', handleFocus);
       }
     };
-  }, [role, paziente?.codice, checkSilentUpdate]);
+  }, [role, paziente?.codice, checkSilentUpdate, todayIsoKey, doctorPreview]);
 
   useEffect(() => {
     if (role === 'patient' && paziente?.codice) {
@@ -1170,6 +1200,7 @@ const allTargetDays = useMemo(() => {
       intensity,
       peso: pesoVal,
       reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
+      riposo: normPaz?.piano_dati?.riposo_fitness || normPaz?.piano_dati?.off,
     });
     setSlot1(slot);
     setDayType('ON');
@@ -1398,6 +1429,7 @@ const allTargetDays = useMemo(() => {
       intensity: fitDraft.intensity,
       peso: pesoVal,
       reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
+      riposo: normPaz?.piano_dati?.riposo_fitness || normPaz?.piano_dati?.off,
     });
     const nextFit = {
       active: true,
@@ -1407,6 +1439,10 @@ const allTargetDays = useMemo(() => {
       slot: fitDraft.slot || 'lunch',
       deltaKcal: est.deltaKcal,
       carbPct: est.carbPct,
+      protPct: est.protPct,
+      fatPct: est.fatPct,
+      isCarbBoost: est.isCarbBoost,
+      isRestSplit: est.isRestSplit,
       summary: fitDraft.summary || '',
     };
     setSelfFitnessWorkout(nextFit);
@@ -1780,44 +1816,53 @@ const allTargetDays = useMemo(() => {
                     </TouchableOpacity>
                   );
                 })}
-                {normPaz?.allow_self_fitness_workout ? (
-                  <TouchableOpacity
-                    style={[
-                      s.mBtn,
-                      selfFitnessWorkout?.active && s.mAct,
-                      {
-                        minWidth: 150,
-                        borderColor: selfFitnessWorkout?.active ? '#0284C7' : '#38BDF8',
-                        backgroundColor: selfFitnessWorkout?.active ? '#E0F2FE' : '#F0F9FF',
-                      },
-                    ]}
-                    onPress={openFitnessBuilder}
-                  >
-                    <Text style={[s.mTxt, { color: '#0369A1', fontWeight: '800' }]}>
-                      {selfFitnessWorkout?.active
-                        ? `⚡ ${selfFitnessWorkout.durationMin}' (+${selfFitnessWorkout.deltaKcal} kcal) ✏️`
-                        : (lang === 'de' ? '⚡ Heutiges Training eingeben / diktieren' : lang === 'fr' ? '⚡ Déclarer / dicter ma séance' : lang === 'en' ? '⚡ Set / dictate today’s workout' : '⚡ Imposta / detta allenamento di oggi')}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
               </View>
 
-              {!selfFitnessWorkout?.active && (dayType === 'ON' || Boolean(fitnessWorkoutId)) ? (
+              {normPaz?.allow_self_fitness_workout ? (
                 <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#EDF2F7' }}>
-                  <Text style={s.bold}>{t.q2Title}</Text>
-                  <Text style={s.lbl}>{t.w1}</Text>
+                  <TouchableOpacity
+                    onPress={openFitnessBuilder}
+                    style={{
+                      backgroundColor: selfFitnessWorkout?.active ? '#E0F2FE' : '#F0F9FF',
+                      borderWidth: 1.5,
+                      borderColor: '#0284C7',
+                      borderRadius: 10,
+                      padding: 12,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0369A1' }}>
+                        {selfFitnessWorkout?.active
+                          ? `⚡ ${selfFitnessWorkout.durationMin}' (+${selfFitnessWorkout.deltaKcal} kcal) • ${t.slots?.[selfFitnessWorkout.slot] || selfFitnessWorkout.slot}`
+                          : (lang === 'de' ? '⚡ Heutiges Training eingeben / diktieren' : lang === 'fr' ? '⚡ Déclarer / dicter ma séance du jour' : lang === 'en' ? '⚡ Set / dictate today’s workout' : '⚡ Imposta / detta allenamento di oggi')}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: '#0284C7', marginTop: 2 }}>
+                        {selfFitnessWorkout?.active
+                          ? (lang === 'de' ? 'Tippen zum Bearbeiten oder Zurücksetzen' : lang === 'fr' ? 'Touchez pour modifier ou réinitialiser' : lang === 'en' ? 'Tap to edit or reset' : 'Tocca per modificare durata, intensità o orario')
+                          : (lang === 'de' ? 'Sportart, Dauer, 4 Intensitätsstufen und Uhrzeit (oder per KI-Sprache)' : lang === 'fr' ? 'Activité, durée, 4 niveaux d’intensité et horaire (ou dictée IA)' : lang === 'en' ? 'Choose sport, duration, 4 intensity levels & time (or AI voice)' : 'Inserisci attività, durata, intensità (4 livelli) e fascia oraria (o detta con AI)')}
+                      </Text>
+                      {selfFitnessWorkout?.active && M.toNum(selfFitnessWorkout.durationMin) >= 90 && selfFitnessWorkout.intensity === 'intensa' ? (
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E', backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, marginTop: 6 }}>
+                          {getFitnessIntraCarbAdvice(lang)}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#0369A1' }}>
+                      {selfFitnessWorkout?.active ? '✏️' : '👉'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : !selfFitnessWorkout?.active && (dayType === 'ON' || Boolean(fitnessWorkoutId)) ? (
+                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#EDF2F7' }}>
+                  <Text style={s.bold}>{lang === 'de' ? '2. Wann trainierst du heute?' : lang === 'fr' ? '2. Quand vous entraînez-vous aujourd’hui ?' : lang === 'en' ? '2. When are you training today?' : '2. Quando ti alleni oggi?'}</Text>
                   <View style={s.chips}>
                     {M.WORKOUT_SLOTS.map(([k]) => (
                       <TouchableOpacity key={k} style={[s.chip, slot1 === k && s.chipAct]} onPress={() => setSlot1(k)}>
                         <Text style={[s.cTxt, slot1 === k && s.cTxtAct]}>{t.slots[k]}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <Text style={s.lbl}>{t.w2}</Text>
-                  <View style={s.chips}>
-                    {M.WORKOUT_SLOTS.map(([k]) => (
-                      <TouchableOpacity key={k} style={[s.chip, slot2 === k && s.chipAct]} onPress={() => setSlot2(k)}>
-                        <Text style={[s.cTxt, slot2 === k && s.cTxtAct]}>{t.slots[k]}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -2178,9 +2223,18 @@ const allTargetDays = useMemo(() => {
                   {` • ${daily?.kjOggi || 0} kJ`}
                 </Text>
               ) : normPaz?.metodo === 'FITNESS' ? (
-                <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                  {daily?.hasWorkout ? (t.activeWorkoutNotice || 'Giornata di allenamento attiva') : (t.restDayNotice || 'Giornata di riposo')}
-                </Text>
+                <View>
+                  <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
+                    {daily?.hasWorkout ? (t.activeWorkoutNotice || 'Giornata di allenamento attiva') : (t.restDayNotice || 'Giornata di riposo')}
+                  </Text>
+                  {selfFitnessWorkout?.active && M.toNum(selfFitnessWorkout.durationMin) >= 90 && selfFitnessWorkout.intensity === 'intensa' ? (
+                    <View style={{ marginTop: 6, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#92400E', lineHeight: 16 }}>
+                        {getFitnessIntraCarbAdvice(lang)}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               ) : normPaz?.metodo === 'BENESSERE' ? (
                 <Text style={{ fontSize: 12, color: '#166534', fontWeight: '600', marginTop: 3 }}>
                   {t.stepGoal || 'Obiettivo'}: {normPaz.passi_target} {t.perDay || 'passi al giorno'}
@@ -2237,7 +2291,7 @@ const allTargetDays = useMemo(() => {
                 </View>
               ) : null}
 
-              {/* Barra Rapida Inline: Cambio Giorno (Atleta/Fitness) & Cambio Modalità */}
+              {/* Barra Rapida Inline: Cambio Giorno (Atleta) & Cambio Modalità */}
               {normPaz?.metodo === 'ATLETA' && athleteDays.length > 0 ? (
                 <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -2262,66 +2316,6 @@ const allTargetDays = useMemo(() => {
                         </TouchableOpacity>
                       );
                     })}
-                  </ScrollView>
-                </View>
-              ) : normPaz?.metodo === 'FITNESS' ? (
-                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                    <TouchableOpacity
-                      onPress={() => { setSelfFitnessWorkout(null); setDayType('OFF'); setFitnessWorkoutId(null); }}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 8,
-                        borderWidth: (!selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF') ? 1.5 : 1,
-                        borderColor: (!selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF') ? LIME_DARK : '#CBD5E1',
-                        backgroundColor: (!selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF') ? '#F7FEE7' : '#F8FAFC',
-                      }}
-                    >
-                      <Text style={{ fontSize: 11, fontWeight: (!selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF') ? '800' : '600', color: (!selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF') ? LIME_TEXT : '#334155' }}>
-                        🛌 {t.dayOff}
-                      </Text>
-                    </TouchableOpacity>
-                    {(normPaz.piano_dati?.workouts_fitness || []).map((w) => {
-                      const active = !selfFitnessWorkout?.active && (fitnessWorkoutId === w.id || (dayType === 'ON' && !fitnessWorkoutId && w.id === normPaz.piano_dati.workouts_fitness[0]?.id));
-                      return (
-                        <TouchableOpacity
-                          key={w.id}
-                          onPress={() => { setSelfFitnessWorkout(null); setDayType('ON'); setFitnessWorkoutId(w.id); }}
-                          style={{
-                            paddingHorizontal: 10,
-                            paddingVertical: 5,
-                            borderRadius: 8,
-                            borderWidth: active ? 1.5 : 1,
-                            borderColor: active ? LIME_DARK : '#CBD5E1',
-                            backgroundColor: active ? '#F7FEE7' : '#F8FAFC',
-                          }}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
-                            🔥 {w.nome}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                    {normPaz?.allow_self_fitness_workout ? (
-                      <TouchableOpacity
-                        onPress={openFitnessBuilder}
-                        style={{
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                          borderWidth: selfFitnessWorkout?.active ? 1.5 : 1,
-                          borderColor: selfFitnessWorkout?.active ? '#0284C7' : '#38BDF8',
-                          backgroundColor: selfFitnessWorkout?.active ? '#E0F2FE' : '#F0F9FF',
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#0369A1' }}>
-                          {selfFitnessWorkout?.active
-                            ? `⚡ ${selfFitnessWorkout.durationMin}' (+${selfFitnessWorkout.deltaKcal} kcal) ✏️`
-                            : (lang === 'de' ? '⚡ Training heute' : lang === 'fr' ? '⚡ Ma séance' : lang === 'en' ? '⚡ Free workout' : '⚡ Allenamento oggi')}
-                        </Text>
-                      </TouchableOpacity>
-                    ) : null}
                   </ScrollView>
                 </View>
               ) : null}
@@ -3037,8 +3031,9 @@ const allTargetDays = useMemo(() => {
                       intensity: fitDraft.intensity,
                       peso: pesoVal,
                       reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
+                      riposo: normPaz?.piano_dati?.riposo_fitness || normPaz?.piano_dati?.off,
                     });
-                    const rip = normPaz?.piano_dati?.riposo_fitness || { p: 140, f: 60, c: 160 };
+                    const rip = normPaz?.piano_dati?.riposo_fitness || { p: 135, f: 60, c: 180 };
                     const ripKcal = (M.toNum(rip.p) * 4) + (M.toNum(rip.f) * 9) + (M.toNum(rip.c) * 4);
                     const totPreviewKcal = ripKcal + est.deltaKcal;
                     const ml = macroLetters(lang);
@@ -3050,8 +3045,16 @@ const allTargetDays = useMemo(() => {
                         <Text style={{ fontSize: 13.5, fontWeight: 'bold', color: '#FFFFFF' }}>
                           +{est.deltaKcal} kcal → {lang === 'de' ? 'Tagesziel' : lang === 'fr' ? 'Objectif jour' : lang === 'en' ? 'Daily target' : 'Totale giornata'}: ~{totPreviewKcal} kcal
                         </Text>
-                        <Text style={{ fontSize: 11, color: est.isCarbBoost ? '#FBBF24' : '#A3E635', fontWeight: 'bold', marginTop: 4 }}>
-                          {est.isCarbBoost
+                        <Text style={{ fontSize: 11, color: est.isCarbBoost ? '#FBBF24' : est.isRestSplit ? '#4ADE80' : '#A3E635', fontWeight: 'bold', marginTop: 4 }}>
+                          {est.isRestSplit
+                            ? (lang === 'de'
+                                ? `🟢 Gleiche Makroverteilung wie Ruhetag (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — Erholung`
+                                : lang === 'fr'
+                                ? `🟢 Mêmes proportions que le jour de repos (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — Récupération`
+                                : lang === 'en'
+                                ? `🟢 Same proportions as rest day (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — Recovery`
+                                : `🟢 Stesse proporzioni del giorno di riposo (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — Recupero`)
+                            : est.isCarbBoost
                             ? (lang === 'de'
                                 ? `⚡ Kohlenhydrat-Fokus (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) für langes/intensives Training`
                                 : lang === 'fr'
@@ -3076,6 +3079,13 @@ const allTargetDays = useMemo(() => {
                             ? `Carbs automatically focused around "${t.slots?.[fitDraft.slot] || fitDraft.slot}".`
                             : `I carboidrati vengono distribuiti automaticamente attorno a "${t.slots?.[fitDraft.slot] || fitDraft.slot}".`}
                         </Text>
+                        {mins >= 90 && fitDraft.intensity === 'intensa' ? (
+                          <View style={{ marginTop: 8, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 7, padding: 8 }}>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400E', lineHeight: 15 }}>
+                              {getFitnessIntraCarbAdvice(lang)}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
                     );
                   })()}
