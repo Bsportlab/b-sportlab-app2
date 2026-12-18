@@ -590,7 +590,10 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
             )}
 
             <View style={s.rowBet}>
-              <Text style={s.sec}>Pazienti ({list.length})</Text>
+              <Text style={s.sec}>
+                Pazienti ({new Set(list.map((p) => p.patient_id || p.codice)).size})
+                {list.length > new Set(list.map((p) => p.patient_id || p.codice)).size ? ` • ${list.length} piani` : ''}
+              </Text>
               <TouchableOpacity
                 style={[s.btn, { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12 }]}
                 onPress={() => setShowNewModal(!showNewModal)}
