@@ -40,7 +40,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         body: (
           <View style={{ gap: 10 }}>
             <Text style={{ fontSize: 13.5, color: '#334155', lineHeight: 19 }}>
-              Diese App wurde von <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Dr. Federico Baldassarre</Text> entwickelt, um dir ein präzises, wissenschaftliches und flexibles Tool für Gesundheit, Körperrekomposition und Leistung zu bieten.
+              Diese App wurde von <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Federico Baldassarre</Text> entwickelt, um dir ein präzises, wissenschaftliches und flexibles Tool für Wohlbefinden, Körperrekomposition und Leistung zu bieten.
             </Text>
             <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12.5, color: '#166534', fontWeight: '600' }}>
@@ -59,7 +59,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         body: (
           <View style={{ gap: 10 }}>
             <Text style={{ fontSize: 13.5, color: '#334155', lineHeight: 19 }}>
-              Cette application a été conçue par le <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Dr Federico Baldassarre</Text> pour vous offrir un outil complet, scientifique et flexible afin d'atteindre vos objectifs de santé, de recomposition corporelle et de performance.
+              Cette application a été conçue par <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Federico Baldassarre</Text> pour vous offrir un outil complet, scientifique et flexible afin d'atteindre vos objectifs de bien-être, de recomposition corporelle et de performance.
             </Text>
             <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12.5, color: '#166534', fontWeight: '600' }}>
@@ -78,7 +78,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         body: (
           <View style={{ gap: 10 }}>
             <Text style={{ fontSize: 13.5, color: '#334155', lineHeight: 19 }}>
-              This app was created by <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Dr. Federico Baldassarre</Text> to give you a complete, scientific, and flexible tool to achieve your health, body recomposition, and performance goals.
+              This app was created by <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Federico Baldassarre</Text> to give you a complete, scientific, and flexible tool to achieve your well-being, body recomposition, and performance goals.
             </Text>
             <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12.5, color: '#166534', fontWeight: '600' }}>
@@ -97,7 +97,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
         body: (
           <View style={{ gap: 10 }}>
             <Text style={{ fontSize: 13.5, color: '#334155', lineHeight: 19 }}>
-              Questa applicazione è stata creata dal <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Dott. Federico Baldassarre</Text> per darti uno strumento completo, scientifico e flessibile per raggiungere i tuoi obiettivi di salute, ricomposizione corporea e performance.
+              Questa applicazione è stata creata da <Text style={{ fontWeight: 'bold', color: '#0F172A' }}>Federico Baldassarre</Text> per darti uno strumento completo, scientifico e flessibile per raggiungere i tuoi obiettivi di benessere, ricomposizione corporea e performance.
             </Text>
             <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10 }}>
               <Text style={{ fontSize: 12.5, color: '#166534', fontWeight: '600' }}>
@@ -420,7 +420,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
 
             <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
               <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
-                💡 Goldene Regel von Dr. Baldassarre:
+                💡 Goldene Regel von Federico Baldassarre:
               </Text>
               <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
                 Perfektion auf das letzte Gramm ist nicht nötig! Achte am Tagesende auf gute Gesamtnäherung – mit Priorität auf Eiweiß und Gemüse.
@@ -465,7 +465,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
 
             <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
               <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
-                💡 Règle d'or du Dr Baldassarre :
+                💡 Règle d'or de Federico Baldassarre :
               </Text>
               <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
                 La perfection obsessionnelle au gramme près n'est pas nécessaire ! Visez à vous rapprocher de vos cibles en priorisant protéines et légumes.
@@ -510,7 +510,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
 
             <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
               <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
-                💡 Dr. Baldassarre's Rule:
+                💡 Federico Baldassarre's Rule:
               </Text>
               <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
                 Maniacal gram-perfection is not needed! Aim to get close to daily targets, prioritizing protein intake and vegetables.
@@ -548,14 +548,14 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
             <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>📷 Foto piatto & 🎙️ Detta pasto AI (funzione opzionale)</Text>
               <Text style={{ fontSize: 11, color: '#1E3A8A', marginTop: 2, lineHeight: 15 }}>
-                Se abilitata dal nutrizionista sul tuo profilo, puoi fotografare il piatto o dettare a voce/testo cosa hai mangiato in IT/EN/FR/DE.{'\n'}
+                Se abilitata sul tuo profilo, puoi fotografare il piatto o dettare a voce/testo cosa hai mangiato in IT/EN/FR/DE.{'\n'}
                 ⚠️ Attenzione: la foto offre una stima (±20–35%) e non vede condimenti nascosti (olio, burro, salse) — verifica e regola sempre i grammi prima di aggiungere!
               </Text>
             </View>
 
             <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8 }}>
               <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
-                💡 Regola del Dott. Baldassarre:
+                💡 Regola di Federico Baldassarre:
               </Text>
               <Text style={{ fontSize: 11, color: '#14532D', marginTop: 2, lineHeight: 15 }}>
                 Non serve la perfezione maniacale al grammo! Punta ad avvicinarti ai target a fine giornata, dando sempre priorità a proteine e verdure.
@@ -778,7 +778,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
               </View>
 
               <Text style={{ fontSize: 12, color: '#64748B' }}>
-                📄 Puoi scaricare o stampare in ogni momento il tuo referto clinico completo in PDF vettoriale ad alta definizione.
+                📄 Puoi scaricare o stampare in ogni momento il tuo report completo in PDF vettoriale ad alta definizione.
               </Text>
             </View>
           ),
@@ -948,7 +948,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
       list.push({
         id: 'tips',
         icon: '💡',
-        title: 'Guida & Consigli del Nutrizionista',
+        title: 'Guida & Consigli di Federico Baldassarre',
         subtitle: 'Le regole d’oro per salute, recupero e longevità.',
         body: (
           <View style={{ gap: 10 }}>
@@ -1051,7 +1051,7 @@ export function TourGuidatoModal({ visible, onClose, paziente, onNeverShowAgain,
                 • Cambiare lingua tra <Text style={{ fontWeight: 'bold' }}>IT / EN / FR / DE</Text> senza perdere i pasti salvati{'\n'}
                 • Registrare periodicamente il peso nel <Text style={{ fontWeight: 'bold' }}>Diario Peso</Text>{'\n'}
                 • Gestire intolleranze nei <Text style={{ fontWeight: 'bold' }}>Filtri</Text> e ricette <Text style={{ fontWeight: 'bold' }}>Preferite</Text>{'\n'}
-                • Scaricare scheda e referto completi in <Text style={{ fontWeight: 'bold' }}>PDF stampabile</Text>
+                • Scaricare scheda e report completi in <Text style={{ fontWeight: 'bold' }}>PDF stampabile</Text>
               </Text>
             </View>
           </View>
