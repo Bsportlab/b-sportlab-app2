@@ -42,7 +42,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 
 const WHATSAPP_PHONE = '393519246513';
 const DEFAULT_WA_MESSAGE =
-  'Ciao Federico Baldassarre, vorrei richiedere o recuperare il mio codice paziente per B-sportlab.';
+  'Ciao Federico Baldassarre, vorrei richiedere o recuperare il mio codice personale per B-sportlab.';
 
 const LIME_ACCENT = '#A3E635';
 const LIME_DARK = '#4D7C0F';
@@ -693,7 +693,7 @@ const lastCloudDailyCoreRef = useRef(null);
           setSeason(fresh.stagione || 'all');
         }
 
-        const msg = tRef.current.planUpdatedToast || '✨ Piano nutrizionale aggiornato dal Dottore!';
+        const msg = tRef.current.planUpdatedToast || '✨ Programma aggiornato da Federico Baldassarre!';
         setSilentUpdateMsg(msg);
         setTimeout(() => setSilentUpdateMsg(''), 3500);
       } else if (isManual) {
@@ -1662,7 +1662,7 @@ const allTargetDays = useMemo(() => {
         onPress={exitDoctorPreview}
         style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, flexShrink: 0 }}
       >
-        <Text style={{ color: '#0369A1', fontSize: 11.5, fontWeight: '800' }}>← Torna al Dottore</Text>
+        <Text style={{ color: '#0369A1', fontSize: 11.5, fontWeight: '800' }}>← Torna al Pannello Coach</Text>
       </TouchableOpacity>
     </View>
   ) : null;
@@ -1763,7 +1763,7 @@ const allTargetDays = useMemo(() => {
             <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 12 }]}>
               <Text style={[s.wTit, { color: '#1E40AF' }]}>{t.microcycleEndedTitle || '📅 Microciclo Terminato'}</Text>
               <Text style={[s.wSub, { color: '#1D4ED8' }]}>
-                {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo piano del dottore, puoi continuare selezionando una qualsiasi delle giornate:'}
+                {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:'}
               </Text>
             </View>
           ) : null}
@@ -1941,22 +1941,22 @@ const allTargetDays = useMemo(() => {
                   <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Microciclo'}</Text>
                   <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
                     {lang === 'de'
-                      ? `Dein Ernährungsplan endet morgen (${trDayLabel(penultimateDay.nome, lang)}). Schreib Dr. Baldassarre auf WhatsApp für den nächsten Zyklus:`
+                      ? `Dein Programm endet morgen (${trDayLabel(penultimateDay.nome, lang)}). Schreib Federico Baldassarre auf WhatsApp für den nächsten Zyklus:`
                       : lang === 'fr'
-                      ? `Votre programme nutritionnel se termine demain (${trDayLabel(penultimateDay.nome, lang)}). Prévenez le Dr Baldassarre sur WhatsApp pour préparer le prochain cycle :`
+                      ? `Votre programme se termine demain (${trDayLabel(penultimateDay.nome, lang)}). Prévenez Federico Baldassarre sur WhatsApp pour préparer le prochain cycle :`
                       : lang === 'en'
-                      ? `Your nutrition plan ends tomorrow (${trDayLabel(penultimateDay.nome, lang)}). Message Dr. Baldassarre on WhatsApp to prepare the next cycle:`
-                      : `Domani finisce il tuo piano nutrizionale (${penultimateDay.nome}). Avvisa il Dott. Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
+                      ? `Your program ends tomorrow (${trDayLabel(penultimateDay.nome, lang)}). Message Federico Baldassarre on WhatsApp to prepare the next cycle:`
+                      : `Domani finisce il tuo programma (${penultimateDay.nome}). Avvisa Federico Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
                   </Text>
                   <TouchableOpacity
                     style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 8, marginTop: 0 }]}
                     onPress={() => {
-                      const msg = t?.penultimateWaMsg || 'Ciao Federico Baldassarre, domani finisce il mio piano nutrizionale per B-sportlab. Vorrei accordarmi per il prossimo ciclo.';
+                      const msg = t?.penultimateWaMsg || 'Ciao Federico Baldassarre, domani finisce il mio programma per B-sportlab. Vorrei accordarmi per il prossimo ciclo.';
                       Linking.openURL(`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(msg)}`);
                     }}
                   >
                     <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 13 }]}>
-                      {t?.notifyWaBtn || '📲 Avvisa il Dottore su WhatsApp'}
+                      {t?.notifyWaBtn || '📲 Avvisa Federico Baldassarre su WhatsApp'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -2193,7 +2193,7 @@ const allTargetDays = useMemo(() => {
               <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 10 }]}>
                 <Text style={[s.wTit, { color: '#1E40AF' }]}>{t.microcycleEndedTitle || '📅 Microciclo Terminato'}</Text>
                 <Text style={[s.wSub, { color: '#1D4ED8' }]}>
-                  {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo piano del dottore, puoi continuare selezionando una qualsiasi delle giornate:'}
+                  {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:'}
                 </Text>
               </View>
             ) : null}
@@ -2283,7 +2283,7 @@ const allTargetDays = useMemo(() => {
               {normPaz?.metodo === 'ATLETA' && daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
                 <View style={{ marginTop: 10, padding: 9, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }}>
                   <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', marginBottom: 2 }}>
-                    {t.doctorDayNotesFor || 'Indicazioni del Dottore per'} {trDayLabel(currentDayLabel, lang)}:
+                    {t.doctorDayNotesFor || 'Indicazioni di Federico Baldassarre per'} {trDayLabel(currentDayLabel, lang)}:
                   </Text>
                   <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
                     {daily.curAthleteDay.nota_giorno}
