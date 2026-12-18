@@ -377,7 +377,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
   const handleSave = async () => {
     const code = cur.codice ? cur.codice.trim().toUpperCase() : '';
     if (!code) {
-      setMsg('Inserisci un Codice Paziente.');
+      setMsg('Inserisci un Codice Personale.');
       return;
     }
 
@@ -393,7 +393,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     const isDuplicate = cur._isNew && targetAlreadyExists;
     if (isDuplicate) {
       confirmAction({
-        title: 'Codice Paziente Già Esistente',
+        title: 'Codice Personale Già Esistente',
         message: `Attenzione: Esiste già un paziente con codice "${code}". Se procedi, la sua scheda verrà completamente SOVRASCRITTA. Vuoi davvero continuare?`,
         confirmText: 'Sì, sovrascrivi scheda',
         cancelText: 'Annulla',
@@ -448,7 +448,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
           resizeMode="contain"
         />
         <View style={{ flex: 1 }}>
-          <Text style={s.brand}>B-sportlab • Dottore</Text>
+          <Text style={s.brand}>B-sportlab • Coach</Text>
           <Text style={s.doc}>Federico Baldassarre</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -471,7 +471,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
             onPress={() => {
               confirmAction({
                 title: 'Conferma uscita',
-                message: 'Vuoi uscire dal pannello Dottore?',
+                message: 'Vuoi uscire dal pannello Coach?',
                 confirmText: 'Esci',
                 cancelText: 'Annulla',
                 onConfirm: onLogout,
