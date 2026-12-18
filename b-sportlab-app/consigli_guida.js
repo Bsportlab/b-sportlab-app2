@@ -368,7 +368,7 @@ export const CONSIGLI_DATA = [
       },
       {
         titolo: "Priorità Assoluta alla Quota Proteica",
-        testo: "Nei giorni in cui gestisci liberamente i pasti, la priorità numero uno è raggiungere la quota proteica prescritta dal Dott. Baldassarre. Le proteine sono i mattoni della massa magra, sostengono la sazietà e mantengono alto il tasso metabolico.",
+        testo: "Nei giorni in cui gestisci liberamente i pasti, la priorità numero uno è raggiungere la quota proteica consigliata da Federico Baldassarre. Le proteine sono i mattoni della massa magra, sostengono la sazietà e mantengono alto il tasso metabolico.",
         consiglio: "Inizia a pianificare il pasto partendo dalla fonte proteica (carne magra, pesce, uova, tofu, yogurt greco, bresaola) e modula carboidrati e grassi in base a quanto consumato o all'attività fisica prevista."
       },
       {
@@ -653,7 +653,7 @@ const CONSIGLI_TR = {
         },
         {
           titolo: "Top Priority: Daily Protein Target",
-          testo: "On flexible days, hitting your prescribed protein target comes first to protect lean mass and satiety.",
+          testo: "On flexible days, hitting your target protein goal comes first to protect lean mass and satiety.",
           consiglio: "Build each meal around a lean protein source first, then adjust carbs and fats around your activity."
         },
         {
@@ -1283,9 +1283,9 @@ export function TipsTab({ lang = "it" }) {
     <View style={{ marginBottom: 30 }}>
       {/* Intestazione */}
       <View style={{ marginBottom: 14 }}>
-        <Text style={s.sec}>💡 {lang === 'de' ? 'Leitfaden & Tipps vom Ernährungsberater' : lang === 'fr' ? 'Guide & Conseils du Nutritionniste' : lang === 'en' ? 'Nutritionist Guide & Tips' : 'Guida & Consigli del Nutrizionista'}</Text>
+        <Text style={s.sec}>💡 {lang === 'de' ? 'Leitfaden & Tipps von Federico Baldassarre' : lang === 'fr' ? 'Guide & Conseils de Federico Baldassarre' : lang === 'en' ? 'Guide & Tips by Federico Baldassarre' : 'Guida & Consigli di Federico Baldassarre'}</Text>
         <Text style={{ fontSize: 13, color: "#475569", lineHeight: 18 }}>
-          {lang === 'de' ? 'Praxisnahe Empfehlungen auf wissenschaftlicher Basis für Gesundheit, Lebensmittelsicherheit und sportliche Regeneration.' : lang === 'fr' ? 'Recommandations pratiques basées sur des preuves cliniques pour optimiser la santé, la sécurité alimentaire et la récupération sportive.' : lang === 'en' ? 'Practical recommendations based on clinical evidence to optimize health, food safety, and athletic recovery.' : 'Raccomandazioni pratiche basate su evidenze cliniche per ottimizzare la salute, la sicurezza alimentare e il recupero sportivo.'}
+          {lang === 'de' ? 'Praxisnahe Empfehlungen auf wissenschaftlicher Basis für Wohlbefinden, Lebensmittelsicherheit und sportliche Regeneration.' : lang === 'fr' ? 'Recommandations pratiques basées sur des données scientifiques pour optimiser le bien-être, la sécurité alimentaire et la récupération sportive.' : lang === 'en' ? 'Practical recommendations based on scientific evidence to optimize well-being, food safety, and athletic recovery.' : 'Raccomandazioni pratiche basate su evidenze scientifiche per ottimizzare il benessere, la sicurezza alimentare e il recupero sportivo.'}
         </Text>
       </View>
 
