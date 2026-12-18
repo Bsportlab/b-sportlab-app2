@@ -2565,31 +2565,167 @@ export default function AdminForm({
                       </View>
                     </View>
 
-                    {/* Box Riepilogo Calorie e Surplus rispetto al Riposo */}
-                    <View style={[s.wBox, { backgroundColor: '#F0FDF4', borderColor: '#86EFAC', marginTop: 4, marginBottom: 4, padding: 8 }]}>
-                      <View style={s.rowBet}>
-                        <Text style={[s.bold, { color: '#166534', fontSize: 12.5 }]}>
-                          Totale: ~{totKcal} kcal ({diffKcal >= 0 ? `+${diffKcal}` : diffKcal} kcal vs Riposo)
-                        </Text>
-                        <TouchableOpacity
-                          onPress={() => {
-                            // Reimposta stima di default bilanciata (+15g P, +8g F, +55g C) in un unico aggiornamento
-                            handleUpdWorkout(w.id, {
-                              kj: '',
-                              p: String(Math.round(baseP + 15)),
-                              f: String(Math.round(baseF + 8)),
-                              c: String(Math.round(baseC + 55)),
-                            }, undefined, idx);
-                          }}
-                          style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#86EFAC' }}
-                        >
-                          <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>⚡ Reset Stima (+350 kcal)</Text>
-                        </TouchableOpacity>
-                      </View>
-                      <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 2 }}>
-                        C: {M.calcGPerKg(c, startWeight)} • P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} g/kg • Acqua: +500ml
-                      </Text>
-                    </View>
+                    {/* 🚴 Carbo in Bici / Intra-Workout (opzionale) */}
+                    {(() => {
+                      const intraOre = safeNum(w.intra?.ore) || 0;
+                      const intraGh = safeNum(w.intra?.gh_carbo) || 0;
+                      const intraC = Math.round(intraOre * intraGh);
+                      const recP = safeNum(w.recovery?.p) || 0;
+                      const recC = safeNum(w.recovery?.c) || 0;
+                      const recF = safeNum(w.recovery?.f) || 0;
+                      const recKcal = Math.round((recP * 4) + (recC * 4) + (recF * 9));
+                      const remMealsC = Math.max(0, c - intraC - recC);
+                      const remMealsP = Math.max(0, p - recP);
+                      const remMealsF = Math.max(0, f - recF);
+
+                      return (
+                        <View>
+                          <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FCD34D', borderRadius: 8, padding: 9, marginTop: 6 }}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#B45309' }}>
+                                🚴 Carbo in Bici / Intra-Workout:
+                              </Text>
+                              <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#FDE68A' }}>
+                                <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#92400E' }}>
+                                  {intraC}g C • {intraC * 4} kcal
+                                </Text>
+                              </View>
+                            </View>
+                            <TextInput
+                              style={[s.tInp, { marginBottom: 6, backgroundColor: '#FFFFFF' }]}
+                              placeholder="Prodotto Intra (es. Maltodestrine / Gel)"
+                              value={w.intra?.nome || ''}
+                              onChangeText={(v) => handleUpdWorkout(w.id, { intra: { ...(w.intra || {}), nome: v } }, undefined, idx)}
+                            />
+                            <View style={s.row}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={s.lbl}>Ore:</Text>
+                                <TextInput
+                                  style={s.inp}
+                                  keyboardType="numeric"
+                                  value={String(w.intra?.ore ?? '0')}
+                                  onChangeText={(v) => handleUpdWorkout(w.id, { intra: { ...(w.intra || {}), ore: v.replace(/[^0-9.,]/g, '') } }, undefined, idx)}
+                                />
+                              </View>
+                              <View style={{ flex: 1, marginLeft: 8 }}>
+                                <Text style={s.lbl}>g/h Carbo:</Text>
+                                <TextInput
+                                  style={s.inp}
+                                  keyboardType="numeric"
+                                  value={String(w.intra?.gh_carbo ?? '0')}
+                                  onChangeText={(v) => handleUpdWorkout(w.id, { intra: { ...(w.intra || {}), gh_carbo: v.replace(/[^0-9.,]/g, '') } }, undefined, idx)}
+                                />
+                              </View>
+                            </View>
+                          </View>
+
+                          {/* 🥤 Post-Workout Recovery (opzionale) */}
+                          <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 9, marginTop: 6 }}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534' }}>
+                                🥤 Post-Workout Recovery:
+                              </Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                                  <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#166534' }}>
+                                    {recC}C • {recP}P • {recF}L (~{recKcal} kcal)
+                                  </Text>
+                                </View>
+                                <TouchableOpacity
+                                  onPress={() => handleUpdWorkout(w.id, { recovery: { nome: '', p: '0', c: '0', f: '0' } }, undefined, idx)}
+                                  style={{ backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 }}
+                                >
+                                  <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#DC2626' }}>🔄 Azzera</Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 4 }}>
+                              {M.POST_WORKOUT_PRESETS.map((pst, pIdx) => (
+                                <TouchableOpacity
+                                  key={pIdx}
+                                  style={{ backgroundColor: '#DCFCE7', borderColor: '#4ADE80', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}
+                                  onPress={() => handleUpdWorkout(w.id, {
+                                    recovery: { nome: pst.nome, p: String(pst.p), c: String(pst.c), f: String(pst.f) },
+                                  }, undefined, idx)}
+                                >
+                                  <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#14532D' }}>{pst.label}</Text>
+                                </TouchableOpacity>
+                              ))}
+                            </ScrollView>
+
+                            <TextInput
+                              style={[s.tInp, { marginTop: 2, backgroundColor: '#FFFFFF' }]}
+                              placeholder="Shake post-workout (es. Recovery Shake 40C/30P)"
+                              value={w.recovery?.nome || ''}
+                              onChangeText={(v) => handleUpdWorkout(w.id, { recovery: { ...(w.recovery || {}), nome: v } }, undefined, idx)}
+                            />
+                            <View style={s.row}>
+                              <View style={s.col}>
+                                <Text style={s.lbl}>Carbo C (g):</Text>
+                                <TextInput
+                                  style={s.inp}
+                                  keyboardType="numeric"
+                                  value={String(w.recovery?.c ?? '0')}
+                                  onChangeText={(v) => handleUpdWorkout(w.id, { recovery: { ...(w.recovery || {}), c: v.replace(/[^0-9.,]/g, '') } }, undefined, idx)}
+                                />
+                              </View>
+                              <View style={s.col}>
+                                <Text style={s.lbl}>Prot P (g):</Text>
+                                <TextInput
+                                  style={s.inp}
+                                  keyboardType="numeric"
+                                  value={String(w.recovery?.p ?? '0')}
+                                  onChangeText={(v) => handleUpdWorkout(w.id, { recovery: { ...(w.recovery || {}), p: v.replace(/[^0-9.,]/g, '') } }, undefined, idx)}
+                                />
+                              </View>
+                              <View style={s.col}>
+                                <Text style={s.lbl}>Grassi L (g):</Text>
+                                <TextInput
+                                  style={s.inp}
+                                  keyboardType="numeric"
+                                  value={String(w.recovery?.f ?? '0')}
+                                  onChangeText={(v) => handleUpdWorkout(w.id, { recovery: { ...(w.recovery || {}), f: v.replace(/[^0-9.,]/g, '') } }, undefined, idx)}
+                                />
+                              </View>
+                            </View>
+                          </View>
+
+                          {/* Box Riepilogo Calorie e Surplus rispetto al Riposo */}
+                          <View style={[s.wBox, { backgroundColor: '#F0FDF4', borderColor: '#86EFAC', marginTop: 6, marginBottom: 4, padding: 8 }]}>
+                            <View style={s.rowBet}>
+                              <Text style={[s.bold, { color: '#166534', fontSize: 12.5 }]}>
+                                Totale: ~{totKcal} kcal ({diffKcal >= 0 ? `+${diffKcal}` : diffKcal} kcal vs Riposo)
+                              </Text>
+                              <TouchableOpacity
+                                onPress={() => {
+                                  // Reimposta stima di default bilanciata (+15g P, +8g F, +55g C) in un unico aggiornamento
+                                  handleUpdWorkout(w.id, {
+                                    kj: '',
+                                    p: String(Math.round(baseP + 15)),
+                                    f: String(Math.round(baseF + 8)),
+                                    c: String(Math.round(baseC + 55)),
+                                    intra: { ore: '0', gh_carbo: '0', nome: '' },
+                                    recovery: { nome: '', p: '0', c: '0', f: '0' },
+                                  }, undefined, idx);
+                                }}
+                                style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#86EFAC' }}
+                              >
+                                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>⚡ Reset Stima (+350 kcal)</Text>
+                              </TouchableOpacity>
+                            </View>
+                            <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 2 }}>
+                              C: {M.calcGPerKg(c, startWeight)} • P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} g/kg • Acqua: +500ml
+                            </Text>
+                            {(intraC > 0 || recP > 0 || recC > 0 || recF > 0) ? (
+                              <Text style={{ fontSize: 10.5, color: '#0F766E', fontWeight: 'bold', marginTop: 3 }}>
+                                🍽️ Restante ai pasti (tolto Bici/Recovery): {remMealsC}g C • {remMealsP}g P • {remMealsF}g L
+                              </Text>
+                            ) : null}
+                          </View>
+                        </View>
+                      );
+                    })()}
                   </View>
                 );
               })}
