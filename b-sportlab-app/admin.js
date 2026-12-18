@@ -17,7 +17,7 @@ import {
 } from './supabase';
 import AdminForm from './admin_form';
 import { confirmAction } from './confirm';
-import { normalizePaziente, parseDMY, generaNuovoCodicePiano } from './motore';
+import { normalizePaziente, parseDMY, generaNuovoCodicePiano, getPatientAiUsageStats } from './motore';
 
 const LIME_DARK = '#4D7C0F';
 const DRAFT_KEY = '@bsportlab_admin_draft_v1';
@@ -838,6 +838,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                   ? `${p.anagrafica.nome || ''} ${p.anagrafica.cognome || ''}`.trim().toUpperCase()
                   : '';
                 const numVisite = (p.visite_antropometriche || []).length;
+                const aiStats = getPatientAiUsageStats(p);
                 return (
                   <TouchableOpacity
                     key={p.codice}
@@ -906,6 +907,13 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                         <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
                           <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#1E40AF' }}>
                             📊 {numVisite} {numVisite === 1 ? 'visita' : 'visite'}
+                          </Text>
+                        </View>
+                      ) : null}
+                      {aiStats.aiEnabled || aiStats.total > 0 ? (
+                        <View style={{ backgroundColor: '#EDE9FE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#5B21B6' }}>
+                            🤖 AI: {aiStats.today}/{aiStats.dailyLimit} oggi • {aiStats.total} tot.
                           </Text>
                         </View>
                       ) : null}
