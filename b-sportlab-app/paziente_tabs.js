@@ -1727,7 +1727,7 @@ export function PeriWorkoutCard({
             </Text>
           </View>
           <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
-            {daily.intraNome || 'Maltodestrine / Gel'} {lang === 'de' ? 'in Wasser in der Trinkflasche aufgelöst' : lang === 'fr' ? 'dissous dans la gourde avec de l’eau' : lang === 'en' ? 'dissolved in water bottle' : 'sciolti in borraccia con acqua'} ({daily.curAthleteDay?.intra?.ore || 2}h @ {daily.curAthleteDay?.intra?.gh_carbo || 60}g/h).
+            {daily.intraNome || 'Maltodestrine / Gel'} {lang === 'de' ? 'in Wasser in der Trinkflasche aufgelöst' : lang === 'fr' ? 'dissous dans la gourde avec de l’eau' : lang === 'en' ? 'dissolved in water bottle' : 'sciolti in borraccia con acqua'} ({daily.curAthleteDay?.intra?.ore ?? daily.intraOre ?? 2}h @ {daily.curAthleteDay?.intra?.gh_carbo ?? daily.intraGh ?? 60}g/h).
           </Text>
           {allowCustomIntra && onChangeCustomIntra ? (
             <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderColor: '#DCFCE7', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
