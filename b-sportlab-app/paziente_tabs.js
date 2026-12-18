@@ -2207,7 +2207,7 @@ function buildMenuPdfData({ norm, allTargetDays, pdfDay, weekPlan, results, shop
     ? 'Fitness'
     : (isDe ? 'Athlet' : isFr ? 'Athlète' : isEn ? 'Athlete' : 'Atleta');
   addWrappedText(
-    `${isDe ? 'Patient' : isFr ? 'Patient' : isEn ? 'Patient' : 'Paziente'}: ${norm.codice}  |  ${isDe ? 'Gewicht' : isFr ? 'Poids' : isEn ? 'Weight' : 'Peso Visita'}: ${norm.peso_visita || 70} kg  |  ${isDe ? 'Profil' : isFr ? 'Profil' : isEn ? 'Profile' : 'Profilo'}: ${metodoLabel}  |  ${isDe ? 'Datum' : isFr ? 'Date' : isEn ? 'Date' : 'Data'}: ${M.formatDateDMY(new Date())}`,
+    `${isDe ? 'Nutzer' : isFr ? 'Utilisateur' : isEn ? 'User' : 'Utente'}: ${norm.codice}  |  ${isDe ? 'Gewicht' : isFr ? 'Poids' : isEn ? 'Weight' : 'Peso'}: ${norm.peso_visita || 70} kg  |  ${isDe ? 'Profil' : isFr ? 'Profil' : isEn ? 'Profile' : 'Profilo'}: ${metodoLabel}  |  ${isDe ? 'Datum' : isFr ? 'Date' : isEn ? 'Date' : 'Data'}: ${M.formatDateDMY(new Date())}`,
     10,
     true,
     [0.1, 0.1, 0.1],
@@ -2627,7 +2627,7 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   const scoreInfVal = res.muscolo?.inferioreScore ?? res.muscolo?.scoreInf;
   const anag = norm?.anagrafica || {};
 
-  const nomeCompleto = [anag.nome, anag.cognome].filter(Boolean).join(' ') || norm.codice || (isDe || isFr || isEn ? 'Patient' : 'Paziente');
+  const nomeCompleto = [anag.nome, anag.cognome].filter(Boolean).join(' ') || norm.codice || (isDe ? 'Nutzer' : isFr ? 'Utilisateur' : isEn ? 'User' : 'Utente');
 
   function sanitize(str) {
     if (!str) return '';
@@ -2708,7 +2708,7 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   // Box Dati Paziente
   const ageUnit = isDe ? 'Jahre' : isFr ? 'ans' : isEn ? 'yrs' : 'anni';
   s += 'BT\n';
-  s += '0.1 0.15 0.2 rg\n/F2 9.5 Tf\n1 0 0 1 40.00 694.00 Tm\n(' + sanitize(`${isDe || isFr || isEn ? 'Patient' : 'Paziente'}: ${nomeCompleto}  (${isFr || isEn || isDe ? 'Code' : 'Codice'}: ${norm.codice})`) + ') Tj\n';
+  s += '0.1 0.15 0.2 rg\n/F2 9.5 Tf\n1 0 0 1 40.00 694.00 Tm\n(' + sanitize(`${isDe ? 'Nutzer' : isFr ? 'Utilisateur' : isEn ? 'User' : 'Utente'}: ${nomeCompleto}  (${isFr || isEn || isDe ? 'Code' : 'Codice'}: ${norm.codice})`) + ') Tj\n';
   s += '0.3 0.35 0.4 rg\n/F1 8 Tf\n1 0 0 1 40.00 680.00 Tm\n(' + sanitize(`${isDe ? 'Datum' : isFr ? 'Date' : isEn ? 'Visit Date' : 'Data Visita'}: ${visit?.data || '-'}  |  ${isDe ? 'Geschlecht' : isFr ? 'Sexe' : isEn ? 'Sex' : 'Sesso'}: ${res.sesso || inp.sesso || '-'}  |  ${isDe ? 'Alter' : isFr ? 'Age' : isEn ? 'Age' : 'Eta'}: ${res.eta ? res.eta + ' ' + ageUnit : '-'}  |  ${isDe ? 'Gewicht' : isFr ? 'Poids' : isEn ? 'Weight' : 'Peso'}: ${res.peso || inp.peso || '-'} kg  |  ${isDe ? 'Groesse' : isFr ? 'Taille' : isEn ? 'Height' : 'Altezza'}: ${res.altezza || inp.altezza || '-'} cm  |  ${isDe ? 'Ruhepuls' : isFr ? 'FCR' : isEn ? 'RHR' : 'FCR'}: ${res.fcr || inp.fcr ? (res.fcr || inp.fcr) + ' bpm' : '-'}`) + ') Tj\n';
   s += 'ET\n';
   s += 'q\n0.88 0.90 0.92 RG\n0.5 w\n40.00 671.00 m\n555.00 671.00 l\nS\nQ\n';
@@ -3834,7 +3834,7 @@ export function ProfileTab({
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 8 }}>
           <View style={{ flex: 1, minWidth: 160 }}>
             <Text style={[s.bold, { fontSize: 16, color: "#0F172A" }]}>
-              {nomePaziente ? `${nomePaziente} (${norm.codice})` : `${t.patientLbl || "Paziente"}: ${norm.codice}`}
+              {nomePaziente ? `${nomePaziente} (${norm.codice})` : `${t.patientLbl || "Utente"}: ${norm.codice}`}
             </Text>
             <Text style={[s.txt, { color: "#64748B", marginTop: 2 }]}>
               {lang === "de" ? "Startgewicht" : lang === "fr" ? "Poids Visite" : lang === "en" ? "Visit Weight" : "Peso Visita"}: {peso} kg • {lang === "de" ? "Datum" : lang === "fr" || lang === "en" ? "Date" : "Data"}: {M.formatDateDMY(new Date())}
@@ -4203,7 +4203,7 @@ export function ProfileTab({
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
           <View style={{ flex: 1, minWidth: 160 }}>
             <Text style={[s.bold, { fontSize: 16 }]}>
-              {nomePaziente ? `${nomePaziente} (${norm.codice})` : `${t.patientLbl || "Paziente"}: ${norm.codice}`}
+              {nomePaziente ? `${nomePaziente} (${norm.codice})` : `${t.patientLbl || "Utente"}: ${norm.codice}`}
             </Text>
             <Text style={s.txt}>
               {lang === "de" ? "Startgewicht" : lang === "fr" ? "Poids Visite" : lang === "en" ? "Visit Weight" : "Peso Visita"}: {peso} kg • {lang === "de" ? "Datum" : lang === "fr" || lang === "en" ? "Date" : "Data"}: {M.formatDateDMY(new Date())}
