@@ -189,7 +189,7 @@ export function calcolaAntropometria(input = {}) {
   const biotipoOsseo = indiceOsseo > 1.2 ? 'LONGILINEA' : indiceOsseo < -1.2 ? 'ROBUSTA' : 'NORMOLINEA';
 
   // ─── 2. DENSITÀ CORPOREA E MASSA GRASSA (Modello FITcompX 6 Pliche calibrato M/F) ───
-  const somma6Pliche = pliche.tricipite + pliche.scapola + pliche.torace + pliche.addominale + pliche.iliaca + pliche.coscia;
+  const somma6Pliche = Number((pliche.tricipite + pliche.scapola + pliche.torace + pliche.addominale + pliche.iliaca + pliche.coscia).toFixed(1));
 
   // Densità corporea (g/ml): Uomo quadratica 4-pliche + età; Donna logaritmica 6-pliche
   const somma4PlicheM = pliche.tricipite + pliche.scapola + pliche.torace + pliche.coscia;
