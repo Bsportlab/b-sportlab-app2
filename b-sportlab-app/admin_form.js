@@ -616,10 +616,11 @@ export default function AdminForm({
     const targetVisit = visit || ((cur.visite_antropometriche || []).length > 0 ? cur.visite_antropometriche[cur.visite_antropometriche.length - 1] : null);
     if (!targetVisit || !targetVisit.risultati?.grasso) return;
     try {
+      const pdfLang = (cur.piano_dati?.lingua || 'it') === 'it' ? 'it' : 'en';
       await openAntropoReportPdf({
         norm: cur,
         visit: targetVisit,
-        lang: cur.piano_dati?.lingua || 'it',
+        lang: pdfLang,
         mode: 'open',
       });
     } catch (err) {
