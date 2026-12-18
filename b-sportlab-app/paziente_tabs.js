@@ -1678,7 +1678,7 @@ export function PeriWorkoutCard({
 }) {
   const t = UI[lang] || UI.it;
   const [editingRec, setEditingRec] = useState(false);
-  if (!daily || daily.metodo !== 'ATLETA' || !daily.hasWorkout) return null;
+  if (!daily || (daily.metodo !== 'ATLETA' && daily.metodo !== 'FITNESS') || !daily.hasWorkout) return null;
 
   const hasIntra = Boolean(daily.intraC > 0 || daily.intraNome || allowCustomIntra);
   const hasRecovery = Boolean(daily.postC > 0 || daily.postP > 0 || daily.postNome || allowSelfRecovery);
@@ -5147,7 +5147,7 @@ export function ComponiPiattoView({
         )}
       </View>
 
-      {isFixedMode && onSaveDayToMenu ? (
+      {onSaveDayToMenu ? (
         <View style={{ marginBottom: 8 }}>
           <TouchableOpacity
             onPress={() => {
