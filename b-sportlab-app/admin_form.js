@@ -456,6 +456,9 @@ export default function AdminForm({
     };
   }, [cur.visite_antropometriche]);
 
+  const compLang = (cur.piano_dati?.lingua || 'it') === 'it' ? 'it' : 'en';
+  const compEn = compLang === 'en';
+
   const handleOpenAntropoModal = () => {
     const lastData = getLastVisitData();
     if (lastData) {
@@ -1794,6 +1797,18 @@ export default function AdminForm({
               : '🤖 AI Foto & Voce nel Diario Libero: DISATTIVATA'}
           </Text>
         </TouchableOpacity>
+        {(() => {
+          const aiStats = M.getPatientAiUsageStats(cur);
+          if (!aiStats.aiEnabled && aiStats.total === 0) return null;
+          return (
+            <View style={{ marginTop: 6, backgroundColor: '#F5F3FF', borderWidth: 1, borderColor: '#DDD6FE', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 }}>
+              <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#5B21B6' }}>
+                📊 Tocchi AI: Oggi {aiStats.today}/{aiStats.dailyLimit} • Ultimi 7 gg: {aiStats.last7Days} • Mese: {aiStats.month} • Totale: {aiStats.total}
+                {aiStats.lastIso ? ` (ultimo: ${aiStats.lastIso.split('-').reverse().join('/')})` : ''}
+              </Text>
+            </View>
+          );
+        })()}
 
         <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
           <Text style={s.lbl}>Link App da inviare al paziente:</Text>
@@ -4897,23 +4912,26 @@ export default function AdminForm({
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <Text style={{ fontSize: 18, fontWeight: "800", color: "#0F172A" }}>
-                      Evoluzione & Ricomposizione Corporea
+                      {compEn ? "Body Recomposition & Progress" : "Evoluzione & Ricomposizione Corporea"}
                     </Text>
                     <View style={{ backgroundColor: "#E0F2FE", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
                       <Text style={{ fontSize: 11, fontWeight: "bold", color: "#0369A1" }}>FITcompX</Text>
                     </View>
                     <View style={{ backgroundColor: "#DCFCE7", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-                      <Text style={{ fontSize: 11, fontWeight: "bold", color: "#166534" }}>🖥️ Modalità Studio</Text>
+                      <Text style={{ fontSize: 11, fontWeight: "bold", color: "#166534" }}>{compEn ? "🖥️ Clinic Mode" : "🖥️ Modalità Studio"}</Text>
                     </View>
                   </View>
                   <Text style={{ fontSize: 13, color: "#64748B", marginTop: 2 }}>
-                    Paziente:{" "}
+                    {compEn ? "Patient: " : "Paziente: "}
                     <Text style={{ fontWeight: "bold", color: "#0F172A" }}>
                       {cur.anagrafica?.nome ? `${cur.anagrafica.nome} ${cur.anagrafica.cognome || ""}` : cur.codice}
                     </Text>{" "}
-                    • Codice: <Text style={{ fontWeight: "bold" }}>{cur.codice}</Text> •{" "}
+                    • {compEn ? "Code" : "Codice"}: <Text style={{ fontWeight: "bold" }}>{cur.codice}</Text> •{" "}
                     <Text style={{ fontWeight: "600", color: "#0284C7" }}>
-                      {comparisonData?.count || 0} {(comparisonData?.count || 0) === 1 ? "Rilevazione registrata" : "Controlli registrati"}
+                      {comparisonData?.count || 0}{" "}
+                      {compEn
+                        ? ((comparisonData?.count || 0) === 1 ? "Assessment recorded" : "Check-ups recorded")
+                        : ((comparisonData?.count || 0) === 1 ? "Rilevazione registrata" : "Controlli registrati")}
                     </Text>
                   </Text>
                 </View>
@@ -4929,7 +4947,7 @@ export default function AdminForm({
                       borderRadius: 8,
                     }}
                   >
-                    <Text style={{ fontSize: 12.5, color: "#FFFFFF", fontWeight: "bold" }}>📄 Vedi PDF</Text>
+                    <Text style={{ fontSize: 12.5, color: "#FFFFFF", fontWeight: "bold" }}>{compEn ? "📄 View PDF" : "📄 Vedi PDF"}</Text>
                   </TouchableOpacity>
                 ) : null}
                 <TouchableOpacity
@@ -4947,7 +4965,7 @@ export default function AdminForm({
                       borderColor: "#CBD5E1",
                     }}
                   >
-                    <Text style={{ fontSize: 13, color: "#475569", fontWeight: "bold" }}>✕ Chiudi</Text>
+                    <Text style={{ fontSize: 13, color: "#475569", fontWeight: "bold" }}>{compEn ? "✕ Close" : "✕ Chiudi"}</Text>
                   </View>
                 </TouchableOpacity>
               </View>
@@ -4956,21 +4974,23 @@ export default function AdminForm({
             <ScrollView showsVerticalScrollIndicator style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
               {!comparisonData || comparisonData.count === 0 ? (
                 <View style={{ padding: 20, alignItems: "center" }}>
-                  <Text style={{ fontSize: 14, color: "#64748B" }}>Nessuna visita registrata.</Text>
+                  <Text style={{ fontSize: 14, color: "#64748B" }}>{compEn ? "No visits recorded." : "Nessuna visita registrata."}</Text>
                 </View>
               ) : comparisonData.count === 1 ? (
                 <View>
                   <View style={{ backgroundColor: "#EFF6FF", borderWidth: 1, borderColor: "#93C5FD", borderRadius: 10, padding: 14, marginBottom: 14 }}>
                     <Text style={{ fontSize: 14, fontWeight: "bold", color: "#1E40AF", marginBottom: 4 }}>
-                      ℹ️ Prima Visita (Baseline Iniziale del {comparisonData.first.data})
+                      {compEn ? `ℹ️ First Visit (Initial Baseline on ${comparisonData.first.data})` : `ℹ️ Prima Visita (Baseline Iniziale del ${comparisonData.first.data})`}
                     </Text>
                     <Text style={{ fontSize: 12, color: "#2563EB", lineHeight: 18 }}>
-                      Questa è la prima rilevazione antropometrica del paziente. Alla prossima visita di controllo compariranno anche i delta storici rispetto a oggi.
+                      {compEn
+                        ? "This is the patient's initial anthropometric assessment. On the next follow-up visit, historical progress charts and deltas will appear automatically."
+                        : "Questa è la prima rilevazione antropometrica del paziente. Alla prossima visita di controllo compariranno anche i delta storici rispetto a oggi."}
                     </Text>
                   </View>
                   <View style={[s.card, { padding: 14, marginBottom: 12 }]}>
                     <Text style={{ fontSize: 14, fontWeight: "bold", color: "#0F172A", marginBottom: 6 }}>
-                      Ripartizione a 4 Compartimenti (Totale 100%):
+                      {compEn ? "4-Compartment Breakdown (Total 100%):" : "Ripartizione a 4 Compartimenti (Totale 100%):"}
                     </Text>
                     <View style={{ height: 32, flexDirection: "row", borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: "#CBD5E1", marginBottom: 8 }}>
                       <View style={{ flex: comparisonData.fRes.muscolo?.pct || 40, backgroundColor: COLORBLIND_PALETTE.muscolo.bg, justifyContent: "center", alignItems: "center" }}>
@@ -4987,22 +5007,22 @@ export default function AdminForm({
                       </View>
                     </View>
                     <Text style={{ fontSize: 12.5, color: "#0F172A", fontWeight: "600" }}>
-                      🔥 BMR FITcompX: <Text style={{ fontWeight: "800", color: "#166534" }}>{comparisonData.fRes.metabolismo?.bmrFITcompX ?? "-"} kcal/die</Text> • Harris-Benedict: {comparisonData.fRes.metabolismo?.bmrHarrisBenedict ? Math.round(comparisonData.fRes.metabolismo.bmrHarrisBenedict) : "-"} kcal/die
+                      🔥 BMR FITcompX: <Text style={{ fontWeight: "800", color: "#166534" }}>{comparisonData.fRes.metabolismo?.bmrFITcompX ?? "-"} {compEn ? "kcal/day" : "kcal/die"}</Text> • Harris-Benedict: {comparisonData.fRes.metabolismo?.bmrHarrisBenedict ? Math.round(comparisonData.fRes.metabolismo.bmrHarrisBenedict) : "-"} {compEn ? "kcal/day" : "kcal/die"}
                     </Text>
                     <AntropoReportDetails
                       visit={comparisonData.last}
                       res={comparisonData.lRes}
-                      lang={cur.piano_dati?.lingua || 'it'}
+                      lang={compLang}
                       showMeasurements
                     />
                   </View>
-                  {formatDiagnosiClinica(comparisonData.lRes, cur.piano_dati?.lingua || 'it') ? (
+                  {formatDiagnosiClinica(comparisonData.lRes, compLang) ? (
                     <View style={{ backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#86EFAC", borderRadius: 10, padding: 12 }}>
                       <Text style={{ fontSize: 12.5, fontWeight: "bold", color: "#166534", marginBottom: 4 }}>
-                        🩺 Valutazione Clinica ({comparisonData.last.data}):
+                        {compEn ? `🩺 Clinical Assessment (${comparisonData.last.data}):` : `🩺 Valutazione Clinica (${comparisonData.last.data}):`}
                       </Text>
                       <Text style={{ fontSize: 12, color: "#14532D", lineHeight: 18 }}>
-                        {formatDiagnosiClinica(comparisonData.lRes, cur.piano_dati?.lingua || 'it')}
+                        {formatDiagnosiClinica(comparisonData.lRes, compLang)}
                       </Text>
                     </View>
                   ) : null}
@@ -5012,14 +5032,16 @@ export default function AdminForm({
                   {/* SEZIONE 1: 4 KPI CARD DI IMPATTO (DALL INIZIO DEL PERCORSO) */}
                   <View style={{ marginBottom: 16 }}>
                     <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>
-                      🏆 Variazioni Complessive dall’Inizio Percorso ({comparisonData.first.data} ➔ {comparisonData.last.data}):
+                      {compEn
+                        ? `🏆 Overall Progress Since Start (${comparisonData.first.data} ➔ ${comparisonData.last.data}):`
+                        : `🏆 Variazioni Complessive dall’Inizio Percorso (${comparisonData.first.data} ➔ ${comparisonData.last.data}):`}
                     </Text>
 
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                       {/* KPI 1: PESO */}
                       <View style={{ flex: 1, minWidth: 200, backgroundColor: "#F8FAFC", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#E2E8F0" }}>
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                          <Text style={{ fontSize: 12, fontWeight: "bold", color: "#64748B" }}>⚖️ Peso Corporeo</Text>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: "#64748B" }}>{compEn ? "⚖️ Body Weight" : "⚖️ Peso Corporeo"}</Text>
                           <Text style={{ fontSize: 11, color: "#94A3B8" }}>{comparisonData.first.risultati?.peso} ➔ {comparisonData.last.risultati?.peso} kg</Text>
                         </View>
                         <Text style={{ fontSize: 22, fontWeight: "800", color: "#0F172A", marginTop: 4 }}>
@@ -5029,7 +5051,7 @@ export default function AdminForm({
                           <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.peso.val <= 0 ? "#166534" : "#1E40AF" }}>
                             {comparisonData.deltaTot.peso.str} kg
                           </Text>
-                          <Text style={{ fontSize: 11, color: "#64748B" }}>totale</Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>{compEn ? "total" : "totale"}</Text>
                         </View>
                       </View>
 
@@ -5037,7 +5059,7 @@ export default function AdminForm({
                       <View style={{ flex: 1, minWidth: 200, backgroundColor: comparisonData.deltaTot.fatKg.val <= 0 ? "#F0FDF4" : "#FEF2F2", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: comparisonData.deltaTot.fatKg.val <= 0 ? "#86EFAC" : "#FECACA" }}>
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                           <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.fatKg.val <= 0 ? "#15803D" : "#B91C1C" }}>
-                            ⚪ Massa Grassa (Adipe)
+                            {compEn ? "⚪ Fat Mass (FM)" : "⚪ Massa Grassa (Adipe)"}
                           </Text>
                           <Text style={{ fontSize: 11, color: comparisonData.deltaTot.fatKg.val <= 0 ? "#166534" : "#991B1B" }}>
                             {comparisonData.first.risultati?.grasso?.pct}% ➔ {comparisonData.last.risultati?.grasso?.pct}%
@@ -5057,7 +5079,7 @@ export default function AdminForm({
                       <View style={{ flex: 1, minWidth: 200, backgroundColor: comparisonData.deltaTot.muscKg.val >= 0 ? "#F0FDF4" : "#F8FAFC", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: comparisonData.deltaTot.muscKg.val >= 0 ? "#86EFAC" : "#E2E8F0" }}>
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                           <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.muscKg.val >= 0 ? "#15803D" : "#475569" }}>
-                            🥩 Massa Muscolare Attiva
+                            {compEn ? "🥩 Active Muscle Mass" : "🥩 Massa Muscolare Attiva"}
                           </Text>
                           <Text style={{ fontSize: 11, color: "#64748B" }}>
                             {comparisonData.first.risultati?.muscolo?.pct}% ➔ {comparisonData.last.risultati?.muscolo?.pct}%
@@ -5070,24 +5092,29 @@ export default function AdminForm({
                           <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.muscKg.val >= 0 ? "#15803D" : "#64748B" }}>
                             {comparisonData.deltaTot.muscKg.val >= 0 ? "📈 " : ""}{comparisonData.deltaTot.muscKg.str} kg ({comparisonData.deltaTot.muscPct.str}%)
                           </Text>
-                          <Text style={{ fontSize: 11, color: "#64748B" }}>tonificazione</Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>{compEn ? "muscle" : "tonificazione"}</Text>
                         </View>
                       </View>
 
                       {/* KPI 4: PLICOMETRIA & CIRCONFERENZE */}
                       <View style={{ flex: 1, minWidth: 200, backgroundColor: "#F8FAFC", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#E2E8F0" }}>
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                          <Text style={{ fontSize: 12, fontWeight: "bold", color: "#64748B" }}>📏 Somma 6 Pliche</Text>
-                          <Text style={{ fontSize: 11, color: "#64748B" }}>Vita: {comparisonData.last.risultati?.circ?.vita || "-"} cm</Text>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: "#64748B" }}>{compEn ? "📏 Sum 6 Skinfolds" : "📏 Somma 6 Pliche"}</Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>{compEn ? "Waist" : "Vita"}: {comparisonData.last.risultati?.circ?.vita || "-"} cm</Text>
                         </View>
                         <Text style={{ fontSize: 22, fontWeight: "800", color: "#0F172A", marginTop: 4 }}>
-                          {comparisonData.last.risultati?.sommaPliche ?? comparisonData.last.risultati?.pliche?.sommaPliche ?? "-"} <Text style={{ fontSize: 13, fontWeight: "normal", color: "#64748B" }}>mm</Text>
+                          {(() => {
+                            const r = comparisonData.last.risultati || {};
+                            const pl = r.pliche || {};
+                            const s6 = (Number(pl.tricipite) || 0) + (Number(pl.scapola) || 0) + (Number(pl.torace) || 0) + (Number(pl.addominale) || 0) + (Number(pl.iliaca) || 0) + (Number(pl.coscia) || 0);
+                            return s6 > 0 ? Number(s6.toFixed(1)) : (r.sommaPliche ?? pl.sommaPliche ?? "-");
+                          })()} <Text style={{ fontSize: 13, fontWeight: "normal", color: "#64748B" }}>mm</Text>
                         </Text>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
                           <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.sommaPliche.val <= 0 ? "#166534" : "#DC2626" }}>
                             {comparisonData.deltaTot.sommaPliche.str} mm
                           </Text>
-                          <Text style={{ fontSize: 11, color: "#64748B" }}>• Vita: {comparisonData.deltaTot.vita.str} cm</Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>• {compEn ? "Waist" : "Vita"}: {comparisonData.deltaTot.vita.str} cm</Text>
                         </View>
                       </View>
                     </View>
@@ -5096,17 +5123,17 @@ export default function AdminForm({
                   {/* SEZIONE 2: CONFRONTO GRAFICO VISIVO PRIMA VS ULTIMA VISITA */}
                   <View style={[s.card, { padding: 14, marginBottom: 16 }]}>
                     <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 10, textTransform: "uppercase", letterSpacing: 0.5 }}>
-                      📊 Confronto Visivo Ricomposizione Corporea (Prima Visita vs Oggi):
+                      {compEn ? "📊 Body Recomposition Visual Comparison (First Visit vs Today):" : "📊 Confronto Visivo Ricomposizione Corporea (Prima Visita vs Oggi):"}
                     </Text>
 
                     {/* Barra Prima Visita */}
                     <View style={{ marginBottom: 10 }}>
                       <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 3 }}>
                         <Text style={{ fontSize: 12, fontWeight: "bold", color: "#475569" }}>
-                          📅 Inizio: {comparisonData.first.data} ({comparisonData.first.risultati?.peso} kg)
+                          📅 {compEn ? "Start" : "Inizio"}: {comparisonData.first.data} ({comparisonData.first.risultati?.peso} kg)
                         </Text>
                         <Text style={{ fontSize: 11, color: "#64748B" }}>
-                          Muscolo {comparisonData.first.risultati?.muscolo?.pct}% • Grasso {comparisonData.first.risultati?.grasso?.pct}%
+                          {compEn ? "Muscle" : "Muscolo"} {comparisonData.first.risultati?.muscolo?.pct}% • {compEn ? "Fat" : "Grasso"} {comparisonData.first.risultati?.grasso?.pct}%
                         </Text>
                       </View>
                       <View style={{ height: 26, flexDirection: "row", borderRadius: 6, overflow: "hidden", borderWidth: 1, borderColor: "#CBD5E1" }}>
@@ -5129,10 +5156,10 @@ export default function AdminForm({
                     <View style={{ marginBottom: 10 }}>
                       <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 3 }}>
                         <Text style={{ fontSize: 12, fontWeight: "bold", color: "#0F172A" }}>
-                          📅 Oggi: {comparisonData.last.data} ({comparisonData.last.risultati?.peso} kg)
+                          📅 {compEn ? "Latest" : "Oggi"}: {comparisonData.last.data} ({comparisonData.last.risultati?.peso} kg)
                         </Text>
                         <Text style={{ fontSize: 11, fontWeight: "bold", color: "#166534" }}>
-                          Muscolo {comparisonData.last.risultati?.muscolo?.pct}% • Grasso {comparisonData.last.risultati?.grasso?.pct}%
+                          {compEn ? "Muscle" : "Muscolo"} {comparisonData.last.risultati?.muscolo?.pct}% • {compEn ? "Fat" : "Grasso"} {comparisonData.last.risultati?.grasso?.pct}%
                         </Text>
                       </View>
                       <View style={{ height: 26, flexDirection: "row", borderRadius: 6, overflow: "hidden", borderWidth: 1, borderColor: "#86EFAC" }}>
@@ -5155,19 +5182,19 @@ export default function AdminForm({
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                         <View style={{ width: 12, height: 12, backgroundColor: COLORBLIND_PALETTE.muscolo.bg, borderRadius: 3 }} />
-                        <Text style={{ fontSize: 11, color: "#475569" }}>Muscolo (Massa Magra attiva)</Text>
+                        <Text style={{ fontSize: 11, color: "#475569" }}>{compEn ? "Muscle (Active SMM)" : "Muscolo (Massa Magra attiva)"}</Text>
                       </View>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                         <View style={{ width: 12, height: 12, backgroundColor: COLORBLIND_PALETTE.grasso.bg, borderRadius: 3 }} />
-                        <Text style={{ fontSize: 11, color: "#475569" }}>Grasso (Adipe totale)</Text>
+                        <Text style={{ fontSize: 11, color: "#475569" }}>{compEn ? "Fat Mass (Total FM)" : "Grasso (Adipe totale)"}</Text>
                       </View>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                         <View style={{ width: 12, height: 12, backgroundColor: COLORBLIND_PALETTE.ossa.bg, borderRadius: 3 }} />
-                        <Text style={{ fontSize: 11, color: "#475569" }}>Ossa (Scheletro)</Text>
+                        <Text style={{ fontSize: 11, color: "#475569" }}>{compEn ? "Bone Mass (BM)" : "Ossa (Scheletro)"}</Text>
                       </View>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                         <View style={{ width: 12, height: 12, backgroundColor: COLORBLIND_PALETTE.altro.bg, borderRadius: 3 }} />
-                        <Text style={{ fontSize: 11, color: "#475569" }}>Altro / Liquidi</Text>
+                        <Text style={{ fontSize: 11, color: "#475569" }}>{compEn ? "Other / Residual" : "Altro / Liquidi"}</Text>
                       </View>
                     </View>
                   </View>
@@ -5175,49 +5202,54 @@ export default function AdminForm({
                   {/* SEZIONE 3: TABELLA COMPARATIVA DETTAGLIATA MULTI-VISITA */}
                   <View style={[s.card, { padding: 14, marginBottom: 16 }]}>
                     <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 10, textTransform: "uppercase", letterSpacing: 0.5 }}>
-                      📋 Tabella Comparativa Completa di Tutte le Visite:
+                      {compEn ? "📋 Full Multi-Visit Comparison Table:" : "📋 Tabella Comparativa Completa di Tutte le Visite:"}
                     </Text>
 
                     <ScrollView horizontal showsHorizontalScrollIndicator>
                       <View style={{ minWidth: 620 }}>
                         {/* Riga Intestazione */}
                         <View style={{ flexDirection: "row", backgroundColor: "#0F172A", borderTopLeftRadius: 8, borderTopRightRadius: 8, paddingVertical: 8, paddingHorizontal: 6 }}>
-                          <Text style={{ width: 190, fontSize: 11, fontWeight: "bold", color: "#FFFFFF" }}>PARAMETRO CLINICO</Text>
+                          <Text style={{ width: 190, fontSize: 11, fontWeight: "bold", color: "#FFFFFF" }}>{compEn ? "CLINICAL PARAMETER" : "PARAMETRO CLINICO"}</Text>
                           {comparisonData.sorted.map((v, i) => (
                             <Text key={v.id || i} style={{ width: 100, fontSize: 11, fontWeight: "bold", color: "#38BDF8", textAlign: "center" }}>
-                              {i === 0 ? `V1 (${v.data})` : (i === comparisonData.sorted.length - 1 ? `Oggi (${v.data})` : `V${i+1} (${v.data})`)}
+                              {i === 0 ? `V1 (${v.data})` : (i === comparisonData.sorted.length - 1 ? `${compEn ? "Latest" : "Oggi"} (${v.data})` : `V${i+1} (${v.data})`)}
                             </Text>
                           ))}
                           <Text style={{ width: 90, fontSize: 11, fontWeight: "bold", color: "#4ADE80", textAlign: "center" }}>
-                            Δ TOTALE
+                            {compEn ? "Δ TOTAL" : "Δ TOTALE"}
                           </Text>
                         </View>
 
                         {/* Righe Tabella */}
                         {[
-                          ["Peso Corporeo", (r) => `${r.peso || "-"} kg`, comparisonData.deltaTot.peso.str + " kg", true],
-                          ["Massa Muscolare (kg)", (r) => `${r.muscolo?.kg || "-"} kg`, comparisonData.deltaTot.muscKg.str + " kg", true, "#F0FDF4"],
-                          ["Massa Muscolare (%)", (r) => `${r.muscolo?.pct || "-"}%`, comparisonData.deltaTot.muscPct.str + "%", true, "#F0FDF4"],
-                          ["• Distretto Superiore", (r) => `${r.muscolo?.superioreKg ?? "-"} kg (${r.muscolo?.superioreScore ?? "-"}/10)`, comparisonData.deltaTot.supKg.str + " kg", false, "#F0F9FF"],
-                          ["• Distretto Inferiore", (r) => `${r.muscolo?.inferioreKg ?? "-"} kg (${r.muscolo?.inferioreScore ?? "-"}/10)`, comparisonData.deltaTot.infKg.str + " kg", false, "#F0F9FF"],
-                          ["Massa Grassa (kg)", (r) => `${r.grasso?.kg || "-"} kg`, comparisonData.deltaTot.fatKg.str + " kg", true, "#FEF2F2"],
-                          ["Massa Grassa (%)", (r) => `${r.grasso?.pct || "-"}%`, comparisonData.deltaTot.fatPct.str + "%", true, "#FEF2F2"],
-                          ["• Grasso Sottocutaneo", (r) => `${r.grasso?.sottocutaneoKg ?? "-"} kg (${r.grasso?.sottocutaneo ?? "-"}%)`, "-", false],
-                          ["• Grasso Viscerale", (r) => `${r.grasso?.visceraleKg ?? "-"} kg (${r.grasso?.viscerale ?? "-"}%)`, "-", false],
-                          ["• Grasso Essenziale", (r) => `${r.grasso?.essenzialeKg ?? "-"} kg (${r.grasso?.essenziale ?? "-"}%)`, "-", false],
-                          ["Massa Ossea & Biotipo", (r) => `${r.ossa?.kg || "-"} kg (${r.ossa?.biotipo || "-"})`, "-", false],
-                          ["Residua / Altro (kg)", (r) => `${r.altro?.kg || "-"} kg`, "-", false],
+                          [compEn ? "Body Weight" : "Peso Corporeo", (r) => `${r.peso || "-"} kg`, comparisonData.deltaTot.peso.str + " kg", true],
+                          [compEn ? "Muscle Mass (kg)" : "Massa Muscolare (kg)", (r) => `${r.muscolo?.kg || "-"} kg`, comparisonData.deltaTot.muscKg.str + " kg", true, "#F0FDF4"],
+                          [compEn ? "Muscle Mass (%)" : "Massa Muscolare (%)", (r) => `${r.muscolo?.pct || "-"}%`, comparisonData.deltaTot.muscPct.str + "%", true, "#F0FDF4"],
+                          [compEn ? "• Upper Body" : "• Distretto Superiore", (r) => `${r.muscolo?.superioreKg ?? "-"} kg (${r.muscolo?.superioreScore ?? "-"}/10)`, comparisonData.deltaTot.supKg.str + " kg", false, "#F0F9FF"],
+                          [compEn ? "• Lower Body" : "• Distretto Inferiore", (r) => `${r.muscolo?.inferioreKg ?? "-"} kg (${r.muscolo?.inferioreScore ?? "-"}/10)`, comparisonData.deltaTot.infKg.str + " kg", false, "#F0F9FF"],
+                          [compEn ? "Fat Mass (kg)" : "Massa Grassa (kg)", (r) => `${r.grasso?.kg || "-"} kg`, comparisonData.deltaTot.fatKg.str + " kg", true, "#FEF2F2"],
+                          [compEn ? "Fat Mass (%)" : "Massa Grassa (%)", (r) => `${r.grasso?.pct || "-"}%`, comparisonData.deltaTot.fatPct.str + "%", true, "#FEF2F2"],
+                          [compEn ? "• Subcutaneous Fat" : "• Grasso Sottocutaneo", (r) => `${r.grasso?.sottocutaneoKg ?? "-"} kg (${r.grasso?.sottocutaneo ?? "-"}%)`, "-", false],
+                          [compEn ? "• Visceral Fat" : "• Grasso Viscerale", (r) => `${r.grasso?.visceraleKg ?? "-"} kg (${r.grasso?.viscerale ?? "-"}%)`, "-", false],
+                          [compEn ? "• Essential Fat" : "• Grasso Essenziale", (r) => `${r.grasso?.essenzialeKg ?? "-"} kg (${r.grasso?.essenziale ?? "-"}%)`, "-", false],
+                          [compEn ? "Bone Mass & Frame" : "Massa Ossea & Biotipo", (r) => `${r.ossa?.kg || "-"} kg (${r.ossa?.biotipo || "-"})`, "-", false],
+                          [compEn ? "Residual / Other (kg)" : "Residua / Altro (kg)", (r) => `${r.altro?.kg || "-"} kg`, "-", false],
                           ["BMR FITcompX (kcal)", (r) => `${r.metabolismo?.bmrFITcompX || "-"}`, comparisonData.deltaTot.bmr.str, false],
-                          ["SOMMA 6 PLICHE (mm)", (r) => `${r.sommaPliche ?? r.pliche?.sommaPliche ?? "-"} mm`, comparisonData.deltaTot.sommaPliche.str + " mm", true, "#EFF6FF"],
-                          ["• Tricipite (mm)", (r) => `${r.pliche?.tricipite || "-"}`, "-", false],
-                          ["• Sottoscapolare (mm)", (r) => `${r.pliche?.scapola || "-"}`, "-", false],
-                          ["• Torace / Petto (mm)", (r) => `${r.pliche?.torace || "-"}`, "-", false],
-                          ["• Addominale (mm)", (r) => `${r.pliche?.addominale || "-"}`, "-", false],
-                          ["• Soprailiaca (mm)", (r) => `${r.pliche?.iliaca || "-"}`, "-", false],
-                          ["• Coscia (mm)", (r) => `${r.pliche?.coscia || "-"}`, "-", false],
-                          ["Circonferenza Vita (cm)", (r) => `${r.circ?.vita || "-"} cm`, comparisonData.deltaTot.vita.str + " cm", true],
-                          ["Circonferenza Fianchi (cm)", (r) => `${r.circ?.fianchi || "-"} cm`, comparisonData.deltaTot.fianchi.str + " cm", false],
-                          ["Circonferenza Braccio (cm)", (r) => `${r.circ?.braccio || "-"} cm`, comparisonData.deltaTot.braccio.str + " cm", false],
+                          [compEn ? "SUM 6 SKINFOLDS (mm)" : "SOMMA 6 PLICHE (mm)", (r) => {
+                            const pl = r.pliche || {};
+                            const s6 = (Number(pl.tricipite) || 0) + (Number(pl.scapola) || 0) + (Number(pl.torace) || 0) + (Number(pl.addominale) || 0) + (Number(pl.iliaca) || 0) + (Number(pl.coscia) || 0);
+                            const v = s6 > 0 ? Number(s6.toFixed(1)) : (r.sommaPliche ?? pl.sommaPliche);
+                            return `${v ?? "-"} mm`;
+                          }, comparisonData.deltaTot.sommaPliche.str + " mm", true, "#EFF6FF"],
+                          [compEn ? "• Triceps (mm)" : "• Tricipite (mm)", (r) => `${r.pliche?.tricipite || "-"}`, "-", false],
+                          [compEn ? "• Subscapular (mm)" : "• Sottoscapolare (mm)", (r) => `${r.pliche?.scapola || "-"}`, "-", false],
+                          [compEn ? "• Chest (mm)" : "• Torace / Petto (mm)", (r) => `${r.pliche?.torace || "-"}`, "-", false],
+                          [compEn ? "• Abdominal (mm)" : "• Addominale (mm)", (r) => `${r.pliche?.addominale || "-"}`, "-", false],
+                          [compEn ? "• Suprailiac (mm)" : "• Soprailiaca (mm)", (r) => `${r.pliche?.iliaca || "-"}`, "-", false],
+                          [compEn ? "• Thigh (mm)" : "• Coscia (mm)", (r) => `${r.pliche?.coscia || "-"}`, "-", false],
+                          [compEn ? "Waist Circumf. (cm)" : "Circonferenza Vita (cm)", (r) => `${r.circ?.vita || "-"} cm`, comparisonData.deltaTot.vita.str + " cm", true],
+                          [compEn ? "Hip Circumf. (cm)" : "Circonferenza Fianchi (cm)", (r) => `${r.circ?.fianchi || "-"} cm`, comparisonData.deltaTot.fianchi.str + " cm", false],
+                          [compEn ? "Arm Circumf. (cm)" : "Circonferenza Braccio (cm)", (r) => `${r.circ?.braccio || "-"} cm`, comparisonData.deltaTot.braccio.str + " cm", false],
                         ].map(([label, getVal, dVal, isBold, bgCol], rowIdx) => (
                           <View
                             key={rowIdx}
@@ -5251,24 +5283,28 @@ export default function AdminForm({
                   {/* SEZIONE 3B: DETTAGLIO COMPLETO ULTIMA VISITA ALLINEATO AL PDF */}
                   <View style={[s.card, { padding: 14, marginBottom: 16 }]}>
                     <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
-                      📄 Dettaglio Ultima Visita (Allineato al Referto PDF — {comparisonData.last.data}):
+                      {compEn
+                        ? `📄 Latest Visit Details (Aligned with PDF Report — ${comparisonData.last.data}):`
+                        : `📄 Dettaglio Ultima Visita (Allineato al Referto PDF — ${comparisonData.last.data}):`}
                     </Text>
                     <AntropoReportDetails
                       visit={comparisonData.last}
                       res={comparisonData.lRes}
-                      lang={cur.piano_dati?.lingua || 'it'}
+                      lang={compLang}
                       showMeasurements
                     />
                   </View>
 
                   {/* SEZIONE 4: DIAGNOSI CLINICA DELL ULTIMA VISITA */}
-                  {formatDiagnosiClinica(comparisonData.last.risultati, cur.piano_dati?.lingua || 'it') ? (
+                  {formatDiagnosiClinica(comparisonData.last.risultati, compLang) ? (
                     <View style={{ backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#86EFAC", borderRadius: 10, padding: 12 }}>
                       <Text style={{ fontSize: 12, fontWeight: "bold", color: "#166534", marginBottom: 4 }}>
-                        🩺 Valutazione Clinica Ultima Visita ({comparisonData.last.data}):
+                        {compEn
+                          ? `🩺 Latest Clinical Assessment (${comparisonData.last.data}):`
+                          : `🩺 Valutazione Clinica Ultima Visita (${comparisonData.last.data}):`}
                       </Text>
                       <Text style={{ fontSize: 12, color: "#14532D", lineHeight: 18 }}>
-                        {formatDiagnosiClinica(comparisonData.last.risultati, cur.piano_dati?.lingua || 'it')}
+                        {formatDiagnosiClinica(comparisonData.last.risultati, compLang)}
                       </Text>
                     </View>
                   ) : null}
