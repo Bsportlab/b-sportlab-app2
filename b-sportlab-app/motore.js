@@ -2389,3 +2389,33 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     },
   };
 }
+
+// ─── STATISTICHE UTILIZZO AI PAZIENTE (DA __ai_usage SU SUPABASE) ────────────
+export function getPatientAiUsageStats(paz) {
+  const usageMap = paz?.diario_alimentare?.__ai_usage;
+  const entries = (usageMap && typeof usageMap === 'object' && !Array.isArray(usageMap))
+    ? Object.entries(usageMap).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number(v) > 0)
+    : [];
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const monthPrefix = todayIso.slice(0, 7);
+  const weekStart = new Date(now.getTime() - (6 * 86400000)).toISOString().slice(0, 10);
+
+  let today = 0;
+  let last7Days = 0;
+  let month = 0;
+  let total = 0;
+  let lastIso = '';
+
+  entries.forEach(([dateIso, rawCnt]) => {
+    const cnt = Number(rawCnt) || 0;
+    total += cnt;
+    if (dateIso === todayIso) today += cnt;
+    if (dateIso >= weekStart && dateIso <= todayIso) last7Days += cnt;
+    if (dateIso.startsWith(monthPrefix)) month += cnt;
+    if (dateIso > lastIso) lastIso = dateIso;
+  });
+
+  const aiEnabled = Boolean(paz?.allow_ai_diario || paz?.piano_dati?.allow_ai_diario);
+  return { today, last7Days, month, total, dailyLimit: 25, aiEnabled, lastIso };
+}
