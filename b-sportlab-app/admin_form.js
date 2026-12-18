@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { confirmAction } from './confirm';
 import { s } from './stile';
 import * as M from './motore';
-import { calcolaAntropometria, generaCodiceSicuro, COLORBLIND_PALETTE } from './antropometria';
+import { calcolaAntropometria, generaCodiceSicuro, COLORBLIND_PALETTE, formatDiagnosiClinica } from './antropometria';
 import {
   calcolaAntropometriaServer,
   scansionaSettimanaScreenshotAI,
@@ -15,7 +15,7 @@ import {
   getIntervalsReports,
   getPatientStravaDoctorSummary,
 } from './supabase';
-import { pickAndCompressPhotoWeb } from './paziente_tabs';
+import { pickAndCompressPhotoWeb, openAntropoReportPdf, AntropoReportDetails } from './paziente_tabs';
 
 const LIME_DARK = '#4D7C0F';
 const LIME_TEXT = '#3F6212';
@@ -435,6 +435,8 @@ export default function AdminForm({
         fatPct: diff(lRes.grasso?.pct, fRes.grasso?.pct),
         muscKg: diff(lRes.muscolo?.kg, fRes.muscolo?.kg),
         muscPct: diff(lRes.muscolo?.pct, fRes.muscolo?.pct),
+        supKg: diff(lRes.muscolo?.superioreKg, fRes.muscolo?.superioreKg),
+        infKg: diff(lRes.muscolo?.inferioreKg, fRes.muscolo?.inferioreKg),
         sommaPliche: diff(lRes.sommaPliche ?? lRes.pliche?.sommaPliche, fRes.sommaPliche ?? fRes.pliche?.sommaPliche),
         vita: diff(lRes.circ?.vita, fRes.circ?.vita),
         fianchi: diff(lRes.circ?.fianchi, fRes.circ?.fianchi),
@@ -608,6 +610,22 @@ export default function AdminForm({
       setShowAntropoModal(false);
       setAntropoPreview(null);
     }, 1500);
+  };
+
+  const handleViewAntropoPdf = async (visit) => {
+    const targetVisit = visit || ((cur.visite_antropometriche || []).length > 0 ? cur.visite_antropometriche[cur.visite_antropometriche.length - 1] : null);
+    if (!targetVisit || !targetVisit.risultati?.grasso) return;
+    try {
+      await openAntropoReportPdf({
+        norm: cur,
+        visit: targetVisit,
+        lang: cur.piano_dati?.lingua || 'it',
+        mode: 'open',
+      });
+    } catch (err) {
+      setAntropoSuccessMsg(`⚠️ Errore apertura PDF: ${err?.message || 'Riprova'}`);
+      setTimeout(() => setAntropoSuccessMsg(''), 3500);
+    }
   };
 
   const handleDeleteVisit = (vId) => {
@@ -1801,26 +1819,48 @@ export default function AdminForm({
           </View>
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             {(cur.visite_antropometriche || []).length >= 1 ? (
-              <TouchableOpacity
-                style={[
-                  s.btn,
-                  {
-                    marginTop: 0,
-                    paddingVertical: 8,
-                    paddingHorizontal: 12,
-                    backgroundColor: '#10B981',
-                    borderColor: '#059669',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 5,
-                  },
-                ]}
-                onPress={() => setShowComparisonModal(true)}
-              >
-                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' }]}>
-                  🖥️ Mostra Confronto al Paziente
-                </Text>
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity
+                  style={[
+                    s.btn,
+                    {
+                      marginTop: 0,
+                      paddingVertical: 8,
+                      paddingHorizontal: 12,
+                      backgroundColor: '#10B981',
+                      borderColor: '#059669',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                    },
+                  ]}
+                  onPress={() => setShowComparisonModal(true)}
+                >
+                  <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' }]}>
+                    🖥️ Mostra Confronto al Paziente
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    s.btn,
+                    {
+                      marginTop: 0,
+                      paddingVertical: 8,
+                      paddingHorizontal: 12,
+                      backgroundColor: '#0F172A',
+                      borderColor: '#334155',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                    },
+                  ]}
+                  onPress={() => handleViewAntropoPdf()}
+                >
+                  <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' }]}>
+                    📄 Vedi PDF
+                  </Text>
+                </TouchableOpacity>
+              </>
             ) : null}
             <TouchableOpacity
               style={[s.btn, { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#0284C7', borderColor: '#0369A1' }]}
@@ -1904,9 +1944,17 @@ export default function AdminForm({
                     <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>
                       📅 Visita del {v.data} ({r.peso || cur.peso_visita} kg)
                     </Text>
-                    <TouchableOpacity onPress={() => handleDeleteVisit(v.id)} style={{ padding: 2 }}>
-                      <Text style={{ fontSize: 12, color: '#EF4444', fontWeight: 'bold' }}>🗑️ Elimina</Text>
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <TouchableOpacity
+                        onPress={() => handleViewAntropoPdf(v)}
+                        style={{ backgroundColor: '#E0F2FE', borderWidth: 1, borderColor: '#7DD3FC', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}
+                      >
+                        <Text style={{ fontSize: 11.5, color: '#0369A1', fontWeight: 'bold' }}>📄 Vedi PDF</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleDeleteVisit(v.id)} style={{ padding: 2 }}>
+                        <Text style={{ fontSize: 12, color: '#EF4444', fontWeight: 'bold' }}>🗑️ Elimina</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                   <Text style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
                     • Grasso: <Text style={{ fontWeight: 'bold' }}>{r.grasso?.pct ?? '-'}%</Text> ({r.grasso?.kg ?? '-'} kg) • Muscolo: <Text style={{ fontWeight: 'bold' }}>{r.muscolo?.pct ?? '-'}%</Text> ({r.muscolo?.kg ?? '-'} kg)
@@ -4869,24 +4917,39 @@ export default function AdminForm({
                   </Text>
                 </View>
               </View>
-              <TouchableOpacity
-                onPress={() => setShowComparisonModal(false)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                style={{ flexShrink: 0 }}
-              >
-                <View
-                  style={{
-                    backgroundColor: "#F1F5F9",
-                    paddingHorizontal: 12,
-                    paddingVertical: 7,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    borderColor: "#CBD5E1",
-                  }}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                {comparisonData?.last ? (
+                  <TouchableOpacity
+                    onPress={() => handleViewAntropoPdf(comparisonData.last)}
+                    style={{
+                      backgroundColor: "#0284C7",
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12.5, color: "#FFFFFF", fontWeight: "bold" }}>📄 Vedi PDF</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity
+                  onPress={() => setShowComparisonModal(false)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={{ flexShrink: 0 }}
                 >
-                  <Text style={{ fontSize: 13, color: "#475569", fontWeight: "bold" }}>✕ Chiudi</Text>
-                </View>
-              </TouchableOpacity>
+                  <View
+                    style={{
+                      backgroundColor: "#F1F5F9",
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: "#CBD5E1",
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, color: "#475569", fontWeight: "bold" }}>✕ Chiudi</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
             </View>
 
             <ScrollView showsVerticalScrollIndicator style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
@@ -4901,14 +4964,14 @@ export default function AdminForm({
                       ℹ️ Prima Visita (Baseline Iniziale del {comparisonData.first.data})
                     </Text>
                     <Text style={{ fontSize: 12, color: "#2563EB", lineHeight: 18 }}>
-                      Questa è la prima rilevazione antropometrica del paziente. Alla prossima visita di controllo, in questa schermata compariranno automaticamente tutti i grafici di ricomposizione corporea e i delta (kg e % di grasso persi, muscolo guadagnato, calo somma pliche e circonferenza vita).
+                      Questa è la prima rilevazione antropometrica del paziente. Alla prossima visita di controllo compariranno anche i delta storici rispetto a oggi.
                     </Text>
                   </View>
-                  <View style={[s.card, { padding: 14 }]}>
+                  <View style={[s.card, { padding: 14, marginBottom: 12 }]}>
                     <Text style={{ fontSize: 14, fontWeight: "bold", color: "#0F172A", marginBottom: 6 }}>
                       Ripartizione a 4 Compartimenti (Totale 100%):
                     </Text>
-                    <View style={{ height: 32, flexDirection: "row", borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: "#CBD5E1" }}>
+                    <View style={{ height: 32, flexDirection: "row", borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: "#CBD5E1", marginBottom: 8 }}>
                       <View style={{ flex: comparisonData.fRes.muscolo?.pct || 40, backgroundColor: COLORBLIND_PALETTE.muscolo.bg, justifyContent: "center", alignItems: "center" }}>
                         <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "bold" }}>{comparisonData.fRes.muscolo?.pct}%</Text>
                       </View>
@@ -4922,7 +4985,26 @@ export default function AdminForm({
                         <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "bold" }}>{comparisonData.fRes.altro?.pct}%</Text>
                       </View>
                     </View>
+                    <Text style={{ fontSize: 12.5, color: "#0F172A", fontWeight: "600" }}>
+                      🔥 BMR FITcompX: <Text style={{ fontWeight: "800", color: "#166534" }}>{comparisonData.fRes.metabolismo?.bmrFITcompX ?? "-"} kcal/die</Text> • Harris-Benedict: {comparisonData.fRes.metabolismo?.bmrHarrisBenedict ? Math.round(comparisonData.fRes.metabolismo.bmrHarrisBenedict) : "-"} kcal/die
+                    </Text>
+                    <AntropoReportDetails
+                      visit={comparisonData.last}
+                      res={comparisonData.lRes}
+                      lang={cur.piano_dati?.lingua || 'it'}
+                      showMeasurements
+                    />
                   </View>
+                  {formatDiagnosiClinica(comparisonData.lRes, cur.piano_dati?.lingua || 'it') ? (
+                    <View style={{ backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#86EFAC", borderRadius: 10, padding: 12 }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: "bold", color: "#166534", marginBottom: 4 }}>
+                        🩺 Valutazione Clinica ({comparisonData.last.data}):
+                      </Text>
+                      <Text style={{ fontSize: 12, color: "#14532D", lineHeight: 18 }}>
+                        {formatDiagnosiClinica(comparisonData.lRes, cur.piano_dati?.lingua || 'it')}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               ) : (
                 <View>
@@ -5115,12 +5197,15 @@ export default function AdminForm({
                           ["Peso Corporeo", (r) => `${r.peso || "-"} kg`, comparisonData.deltaTot.peso.str + " kg", true],
                           ["Massa Muscolare (kg)", (r) => `${r.muscolo?.kg || "-"} kg`, comparisonData.deltaTot.muscKg.str + " kg", true, "#F0FDF4"],
                           ["Massa Muscolare (%)", (r) => `${r.muscolo?.pct || "-"}%`, comparisonData.deltaTot.muscPct.str + "%", true, "#F0FDF4"],
+                          ["• Distretto Superiore", (r) => `${r.muscolo?.superioreKg ?? "-"} kg (${r.muscolo?.superioreScore ?? "-"}/10)`, comparisonData.deltaTot.supKg.str + " kg", false, "#F0F9FF"],
+                          ["• Distretto Inferiore", (r) => `${r.muscolo?.inferioreKg ?? "-"} kg (${r.muscolo?.inferioreScore ?? "-"}/10)`, comparisonData.deltaTot.infKg.str + " kg", false, "#F0F9FF"],
                           ["Massa Grassa (kg)", (r) => `${r.grasso?.kg || "-"} kg`, comparisonData.deltaTot.fatKg.str + " kg", true, "#FEF2F2"],
                           ["Massa Grassa (%)", (r) => `${r.grasso?.pct || "-"}%`, comparisonData.deltaTot.fatPct.str + "%", true, "#FEF2F2"],
-                          ["Grasso Essenziale (%)", (r) => `${r.grasso?.essenziale || "-"}%`, "-", false],
-                          ["Grasso Viscerale (%)", (r) => `${r.grasso?.viscerale || "-"}%`, "-", false],
-                          ["Massa Ossea (kg)", (r) => `${r.ossa?.kg || "-"} kg`, "-", false],
-                          ["Liquidi / Residuo (kg)", (r) => `${r.altro?.kg || "-"} kg`, "-", false],
+                          ["• Grasso Sottocutaneo", (r) => `${r.grasso?.sottocutaneoKg ?? "-"} kg (${r.grasso?.sottocutaneo ?? "-"}%)`, "-", false],
+                          ["• Grasso Viscerale", (r) => `${r.grasso?.visceraleKg ?? "-"} kg (${r.grasso?.viscerale ?? "-"}%)`, "-", false],
+                          ["• Grasso Essenziale", (r) => `${r.grasso?.essenzialeKg ?? "-"} kg (${r.grasso?.essenziale ?? "-"}%)`, "-", false],
+                          ["Massa Ossea & Biotipo", (r) => `${r.ossa?.kg || "-"} kg (${r.ossa?.biotipo || "-"})`, "-", false],
+                          ["Residua / Altro (kg)", (r) => `${r.altro?.kg || "-"} kg`, "-", false],
                           ["BMR FITcompX (kcal)", (r) => `${r.metabolismo?.bmrFITcompX || "-"}`, comparisonData.deltaTot.bmr.str, false],
                           ["SOMMA 6 PLICHE (mm)", (r) => `${r.sommaPliche ?? r.pliche?.sommaPliche ?? "-"} mm`, comparisonData.deltaTot.sommaPliche.str + " mm", true, "#EFF6FF"],
                           ["• Tricipite (mm)", (r) => `${r.pliche?.tricipite || "-"}`, "-", false],
@@ -5162,14 +5247,27 @@ export default function AdminForm({
                     </ScrollView>
                   </View>
 
+                  {/* SEZIONE 3B: DETTAGLIO COMPLETO ULTIMA VISITA ALLINEATO AL PDF */}
+                  <View style={[s.card, { padding: 14, marginBottom: 16 }]}>
+                    <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                      📄 Dettaglio Ultima Visita (Allineato al Referto PDF — {comparisonData.last.data}):
+                    </Text>
+                    <AntropoReportDetails
+                      visit={comparisonData.last}
+                      res={comparisonData.lRes}
+                      lang={cur.piano_dati?.lingua || 'it'}
+                      showMeasurements
+                    />
+                  </View>
+
                   {/* SEZIONE 4: DIAGNOSI CLINICA DELL ULTIMA VISITA */}
-                  {comparisonData.last.risultati?.diagnosi ? (
+                  {formatDiagnosiClinica(comparisonData.last.risultati, cur.piano_dati?.lingua || 'it') ? (
                     <View style={{ backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#86EFAC", borderRadius: 10, padding: 12 }}>
                       <Text style={{ fontSize: 12, fontWeight: "bold", color: "#166534", marginBottom: 4 }}>
                         🩺 Valutazione Clinica Ultima Visita ({comparisonData.last.data}):
                       </Text>
                       <Text style={{ fontSize: 12, color: "#14532D", lineHeight: 18 }}>
-                        {comparisonData.last.risultati.diagnosi}
+                        {formatDiagnosiClinica(comparisonData.last.risultati, cur.piano_dati?.lingua || 'it')}
                       </Text>
                     </View>
                   ) : null}
