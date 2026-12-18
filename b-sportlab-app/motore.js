@@ -967,11 +967,21 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       hasWorkout = true;
       const matched = workouts.find((w) => w.id === fitnessWorkoutId) || workouts[0] || { delta_kcal: 350 };
       
-      // Se sono definiti i grammi specifici del giorno di allenamento (P, F, C):
-      if (matched.p !== undefined && matched.f !== undefined && matched.c !== undefined && (matched.p !== '' || matched.c !== '')) {
-        totP = toNum(matched.p);
-        totF = toNum(matched.f);
-        totC = toNum(matched.c);
+      // Se sono definiti i grammi specifici del giorno di allenamento (P, F, C) o i kJ consumati:
+      const hasAnyMacro =
+        (matched.p !== undefined && matched.p !== '') ||
+        (matched.f !== undefined && matched.f !== '') ||
+        (matched.c !== undefined && matched.c !== '');
+      if (hasAnyMacro) {
+        totP = matched.p !== undefined && matched.p !== '' ? toNum(matched.p) : toNum(riposo.p);
+        totF = matched.f !== undefined && matched.f !== '' ? toNum(matched.f) : toNum(riposo.f);
+        totC = matched.c !== undefined && matched.c !== ''
+          ? toNum(matched.c)
+          : (toNum(matched.kj) > 0 ? toNum(riposo.c) + Math.round(toNum(matched.kj) / 4) : toNum(riposo.c));
+      } else if (toNum(matched.kj) > 0) {
+        totP = toNum(riposo.p);
+        totF = toNum(riposo.f);
+        totC = toNum(riposo.c) + Math.round(toNum(matched.kj) / 4);
       } else {
         // Stima di default bilanciata: aumentano proteine, lipidi e carboidrati
         const deltaKcal = toNum(matched.delta_kcal) || 350;
