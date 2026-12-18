@@ -891,20 +891,61 @@ export default function AdminForm({
     updPianoRoot('workouts_fitness', [...list, newW]);
   };
 
-  const handleRemoveWorkout = (id) => {
-    const list = cur.piano_dati?.workouts_fitness || [];
-    if (list.length <= 1) return;
-    updPianoRoot('workouts_fitness', list.filter((w) => w.id !== id));
+  const getWorkoutEffectiveMacros = (w, baseP, baseF, baseC) => {
+    const isLegacyUninitialized = w.p === undefined && w.f === undefined && w.c === undefined;
+    if (isLegacyUninitialized) {
+      if (safeNum(w.kj) > 0) {
+        return {
+          p: baseP,
+          f: baseF,
+          c: baseC + Math.round(safeNum(w.kj) / 4),
+        };
+      }
+      const deltaKcal = safeNum(w.delta_kcal) || 350;
+      return {
+        p: baseP + Math.round((deltaKcal * 0.20) / 4),
+        f: baseF + Math.round((deltaKcal * 0.20) / 9),
+        c: baseC + Math.round((deltaKcal * 0.60) / 4),
+      };
+    }
+    return {
+      p: w.p !== undefined ? safeNum(w.p) : baseP,
+      f: w.f !== undefined ? safeNum(w.f) : baseF,
+      c: w.c !== undefined ? safeNum(w.c) : baseC,
+    };
   };
 
-  const handleUpdWorkout = (id, fieldOrPatch, val) => {
+  const handleRemoveWorkout = (id, idxFallback = null) => {
+    const list = cur.piano_dati?.workouts_fitness || [];
+    if (list.length <= 1) return;
+    updPianoRoot(
+      'workouts_fitness',
+      list.filter((w, i) => (id ? w.id !== id : i !== idxFallback))
+    );
+  };
+
+  const handleUpdWorkout = (id, fieldOrPatch, val, idxFallback = null) => {
     const patch = typeof fieldOrPatch === 'object' && fieldOrPatch !== null
       ? fieldOrPatch
       : { [fieldOrPatch]: val };
     setCur((prev) => {
       const prevPiano = prev?.piano_dati || {};
       const list = prevPiano.workouts_fitness || [];
-      const updated = list.map((w) => (w.id === id ? { ...w, ...patch } : w));
+      const baseP = safeNum(prevPiano.riposo_fitness?.p) || 135;
+      const baseF = safeNum(prevPiano.riposo_fitness?.f) || 60;
+      const baseC = safeNum(prevPiano.riposo_fitness?.c) || 180;
+      const updated = list.map((w, i) => {
+        const isMatch = id ? w.id === id : i === idxFallback;
+        if (!isMatch) return w;
+        const eff = getWorkoutEffectiveMacros(w, baseP, baseF, baseC);
+        return {
+          ...w,
+          p: w.p !== undefined ? w.p : String(eff.p),
+          f: w.f !== undefined ? w.f : String(eff.f),
+          c: w.c !== undefined ? w.c : String(eff.c),
+          ...patch,
+        };
+      });
       return {
         ...prev,
         piano_dati: {
@@ -2431,16 +2472,7 @@ export default function AdminForm({
                 const baseC = safeNum(cur.piano_dati?.riposo_fitness?.c || 180);
                 const restKcal = (baseP * 4) + (baseF * 9) + (baseC * 4);
 
-                let p = w.p !== undefined && w.p !== '' ? safeNum(w.p) : null;
-                let f = w.f !== undefined && w.f !== '' ? safeNum(w.f) : null;
-                let c = w.c !== undefined && w.c !== '' ? safeNum(w.c) : null;
-
-                if (p === null || f === null || c === null) {
-                  const deltaKcal = safeNum(w.delta_kcal) || 350;
-                  p = baseP + Math.round((deltaKcal * 0.20) / 4);
-                  f = baseF + Math.round((deltaKcal * 0.20) / 9);
-                  c = baseC + Math.round((deltaKcal * 0.60) / 4);
-                }
+                const { p, f, c } = getWorkoutEffectiveMacros(w, baseP, baseF, baseC);
 
                 const pKcal = Math.round(p * 4);
                 const fKcal = Math.round(f * 9);
@@ -2450,6 +2482,8 @@ export default function AdminForm({
                 const fPct = totKcal > 0 ? Math.round((fKcal / totKcal) * 100) : 0;
                 const cPct = totKcal > 0 ? Math.round((cKcal / totKcal) * 100) : 0;
                 const diffKcal = totKcal - restKcal;
+                const kjNum = safeNum(w.kj) || 0;
+                const extraCarbsFromKj = Math.round(kjNum / 4);
 
                 return (
                   <View key={w.id || idx} style={[s.card, { marginTop: 10, padding: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1' }]}>
@@ -2458,13 +2492,43 @@ export default function AdminForm({
                         style={[s.bold, { flex: 1, fontSize: 14, color: '#0F172A', borderBottomWidth: 1, borderColor: '#E2E8F0', paddingBottom: 4 }]}
                         value={w.nome}
                         placeholder={`Allenamento ${idx + 1}`}
-                        onChangeText={(v) => handleUpdWorkout(w.id, 'nome', v)}
+                        onChangeText={(v) => handleUpdWorkout(w.id, 'nome', v, idx)}
                       />
                       {(cur.piano_dati?.workouts_fitness || []).length > 1 ? (
-                        <TouchableOpacity onPress={() => handleRemoveWorkout(w.id)} style={{ paddingLeft: 8 }}>
+                        <TouchableOpacity onPress={() => handleRemoveWorkout(w.id, idx)} style={{ paddingLeft: 8 }}>
                           <Text style={{ color: '#E53E3E', fontWeight: 'bold' }}>✕ Rimuovi</Text>
                         </TouchableOpacity>
                       ) : null}
+                    </View>
+
+                    {/* kJ consumati -> calcolo automatico grammi di carboidrati */}
+                    <View style={{ marginTop: 8, padding: 8, backgroundColor: '#EFF6FF', borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E3A8A' }}>⚡ kJ consumati allenamento:</Text>
+                          <Text style={{ fontSize: 10.5, color: '#1D4ED8', marginTop: 2 }}>
+                            {kjNum > 0
+                              ? `+${extraCarbsFromKj}g Carbo automatici (Base ${baseC}g + ${extraCarbsFromKj}g = ${baseC + extraCarbsFromKj}g)`
+                              : 'Inserisci i kJ per calcolare i Carbo (C) in automatico'}
+                          </Text>
+                        </View>
+                        <TextInput
+                          style={[s.inp, { width: 92, textAlign: 'center', marginBottom: 0, backgroundColor: '#FFFFFF', borderColor: '#93C5FD', fontWeight: 'bold' }]}
+                          keyboardType="numeric"
+                          placeholder="es. 400"
+                          value={String(w.kj ?? '')}
+                          onChangeText={(v) => {
+                            const cleanKj = v.replace(/[^0-9]/g, '');
+                            if (cleanKj !== '') {
+                              const nextKj = safeNum(cleanKj) || 0;
+                              const nextC = Math.round(baseC + nextKj / 4);
+                              handleUpdWorkout(w.id, { kj: cleanKj, c: String(nextC) }, undefined, idx);
+                            } else {
+                              handleUpdWorkout(w.id, { kj: '' }, undefined, idx);
+                            }
+                          }}
+                        />
+                      </View>
                     </View>
 
                     {/* Macro Inputs per questo giorno di allenamento */}
@@ -2475,7 +2539,7 @@ export default function AdminForm({
                           style={s.inp}
                           keyboardType="numeric"
                           value={String(w.c !== undefined ? w.c : c)}
-                          onChangeText={(v) => handleUpdWorkout(w.id, 'c', v)}
+                          onChangeText={(v) => handleUpdWorkout(w.id, 'c', v.replace(/[^0-9.,]/g, ''), idx)}
                         />
                         <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
                       </View>
@@ -2485,7 +2549,7 @@ export default function AdminForm({
                           style={s.inp}
                           keyboardType="numeric"
                           value={String(w.p !== undefined ? w.p : p)}
-                          onChangeText={(v) => handleUpdWorkout(w.id, 'p', v)}
+                          onChangeText={(v) => handleUpdWorkout(w.id, 'p', v.replace(/[^0-9.,]/g, ''), idx)}
                         />
                         <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{pKcal} kcal ({pPct}%)</Text>
                       </View>
@@ -2495,7 +2559,7 @@ export default function AdminForm({
                           style={s.inp}
                           keyboardType="numeric"
                           value={String(w.f !== undefined ? w.f : f)}
-                          onChangeText={(v) => handleUpdWorkout(w.id, 'f', v)}
+                          onChangeText={(v) => handleUpdWorkout(w.id, 'f', v.replace(/[^0-9.,]/g, ''), idx)}
                         />
                         <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{fKcal} kcal ({fPct}%)</Text>
                       </View>
@@ -2511,10 +2575,11 @@ export default function AdminForm({
                           onPress={() => {
                             // Reimposta stima di default bilanciata (+15g P, +8g F, +55g C) in un unico aggiornamento
                             handleUpdWorkout(w.id, {
+                              kj: '',
                               p: String(Math.round(baseP + 15)),
                               f: String(Math.round(baseF + 8)),
                               c: String(Math.round(baseC + 55)),
-                            });
+                            }, undefined, idx);
                           }}
                           style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#86EFAC' }}
                         >
