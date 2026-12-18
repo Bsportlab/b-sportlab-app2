@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+  <title>B-sportlab</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes wavePulse {
+      0%, 100% { height: 4px; }
+      50% { height: 18px; }
+    }
+    .wave-speaking span {
+      display: inline-block;
+      width: 3px;
+      background-color: #a3e635;
+      border-radius: 9999px;
+      animation: wavePulse 0.75s ease-in-out infinite;
+    }
+    .wave-speaking span:nth-child(1) { animation-delay: 0.0s; }
+    .wave-speaking span:nth-child(2) { animation-delay: 0.15s; }
+    .wave-speaking span:nth-child(3) { animation-delay: 0.3s; }
+    .wave-speaking span:nth-child(4) { animation-delay: 0.45s; }
+    .wave-speaking span:nth-child(5) { animation-delay: 0.2s; }
+    .phone-realistic-shadow {
+      box-shadow: 0 30px 70px -15px rgba(0, 0, 0, 0.98), 0 0 40px rgba(163, 230, 53, 0.25);
+    }
+    .fade-step {
+      animation: fadeIn 0.3s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Hide scrollbars in mockup */
+    .no-scroll::-webkit-scrollbar { display: none; }
+    .no-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0 font-sans select-none">
+  
+  <div class="max-w-5xl mx-auto p-2 sm:p-4 space-y-3">
+
+    <!-- Top Bar: ONLY Real Brand Logo + Name + Voice Controls -->
+    <div class="bg-zinc-950/95 border border-zinc-800/90 rounded-2xl p-3 sm:p-4 shadow-xl flex items-center justify-between gap-3 backdrop-blur-md">
+      
+      <!-- Brand: Real Logo + ONLY App Name -->
+      <div class="flex items-center gap-3">
+        <img src="data:image/jpeg;base64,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" class="w-12 h-12 rounded-xl border border-lime-400/60 object-cover bg-black shadow-md shadow-lime-400/20 shrink-0" alt="B-sportlab" />
+        <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white font-sans">B-sportlab</h1>
+      </div>
+
+      <!-- Controls: Voice Waveform & Playback Navigation -->
+      <div id="headerControls" class="flex items-center gap-2 shrink-0">
+        
+        <!-- Animated Voice Waveform -->
+        <div id="voiceWave" class="hidden sm:flex items-center gap-1.5 h-8 px-3 rounded-xl bg-zinc-900 border border-zinc-800" title="Voce guida attiva">
+          <div id="waveBars" class="flex items-center gap-0.5 h-5">
+            <span class="h-1 w-[3px] bg-zinc-600 rounded-full"></span>
+            <span class="h-1 w-[3px] bg-zinc-600 rounded-full"></span>
+            <span class="h-1 w-[3px] bg-zinc-600 rounded-full"></span>
+            <span class="h-1 w-[3px] bg-zinc-600 rounded-full"></span>
+            <span class="h-1 w-[3px] bg-zinc-600 rounded-full"></span>
+          </div>
+          <span id="voiceStatusText" class="text-[10px] font-mono font-bold text-zinc-400">Voce</span>
+        </div>
+
+        <!-- Mute / Unmute Button -->
+        <button id="btnVoiceToggle" onclick="toggleVoice()" class="h-8 px-2.5 rounded-xl border border-lime-400/40 bg-lime-400/10 hover:bg-lime-400/20 text-lime-400 flex items-center gap-1.5 text-xs font-bold transition">
+          <span id="voiceIcon">🔊</span>
+          <span class="hidden md:inline text-[11px]">Voce ON</span>
+        </button>
+
+        <!-- Navigation Buttons -->
+        <button onclick="prevStep()" class="w-8 h-8 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 flex items-center justify-center text-xs transition">◀</button>
+        <button id="btnPlayPause" onclick="togglePlayPause()" class="w-8 h-8 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 flex items-center justify-center text-xs transition">
+          <span id="playPauseIcon">⏸</span>
+        </button>
+        <button onclick="nextStep()" class="w-8 h-8 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 flex items-center justify-center text-xs transition">▶</button>
+      </div>
+
+    </div>
+
+    <!-- Stepper Navigation Pills (9 Comprehensive Steps) -->
+    <div class="grid grid-cols-3 sm:grid-cols-9 gap-1 p-1 bg-zinc-950/85 border border-zinc-800/80 rounded-xl text-xs font-medium">
+      <button onclick="goTo(0)" id="pill-0" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 bg-lime-400/20 text-lime-400 font-bold border border-lime-400/40">
+        <span class="text-sm">🌟</span>
+        <span class="text-[9px] leading-tight">3 Modalità</span>
+      </button>
+      <button onclick="goTo(1)" id="pill-1" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white">
+        <span class="text-sm">📲</span>
+        <span class="text-[9px] leading-tight">Installa</span>
+      </button>
+      <button onclick="goTo(2)" id="pill-2" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white">
+        <span class="text-sm">📋</span>
+        <span class="text-[9px] leading-tight">1. Guidato</span>
+      </button>
+      <button onclick="goTo(3)" id="pill-3" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white">
+        <span class="text-sm">🛒</span>
+        <span class="text-[9px] leading-tight">Spesa</span>
+      </button>
+      <button onclick="goTo(4)" id="pill-4" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white">
+        <span class="text-sm">👨‍🍳</span>
+        <span class="text-[9px] leading-tight">Ricette</span>
+      </button>
+      <button onclick="goTo(5)" id="pill-5" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white">
+        <span class="text-sm">⚖️</span>
+        <span class="text-[9px] leading-tight">2. Componi</span>
+      </button>
+      <button onclick="goTo(6)" id="pill-6" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white">
+        <span class="text-sm">📖</span>
+        <span class="text-[9px] leading-tight">3. Diario</span>
+      </button>
+      <button onclick="goTo(7)" id="pill-7" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white">
+        <span class="text-sm">🧬</span>
+        <span class="text-[9px] leading-tight">Corpo 4C</span>
+      </button>
+      <button onclick="goTo(8)" id="pill-8" class="py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white">
+        <span class="text-sm">💡</span>
+        <span class="text-[9px] leading-tight">Consigli</span>
+      </button>
+    </div>
+
+    <!-- Main Showcase: Narrative on Left, REAL SMARTPHONE APP on Right -->
+    <div class="bg-gradient-to-b from-zinc-950 via-black to-zinc-950 border border-zinc-800/90 rounded-3xl p-4 sm:p-6 shadow-2xl relative overflow-hidden">
+      
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        
+        <!-- Left: Narrative Details & Explanation (6 cols) -->
+        <div class="lg:col-span-6 space-y-4">
+          
+          <div id="narrativeSection" class="space-y-3 fade-step">
+            <!-- Dynamically injected -->
+          </div>
+
+          <!-- Doctor Clinical Note Card -->
+          <div class="bg-zinc-900/90 border border-lime-400/30 rounded-2xl p-3.5 space-y-1.5 shadow-sm">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xs">💡</span>
+                <span class="text-xs font-bold text-lime-400 tracking-wide uppercase">Consiglio di Federico Baldassarre</span>
+              </div>
+              <span id="speechTimerBadge" class="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">Spiegazione in corso...</span>
+            </div>
+            <p id="doctorTip" class="text-xs text-zinc-300 leading-relaxed">
+              Caricamento...
+            </p>
+          </div>
+
+        </div>
+
+        <!-- Right: THE REAL B-SPORTLAB APP ON SMARTPHONE (6 cols) -->
+        <div class="lg:col-span-6 flex justify-center">
+          <div class="w-full max-w-[315px] sm:max-w-[335px] bg-zinc-950 border-4 border-zinc-800 rounded-[42px] p-2.5 phone-realistic-shadow relative shadow-2xl">
+            
+            <!-- Dynamic Island Notch -->
+            <div class="absolute top-4 left-1/2 -translate-x-1/2 w-24 h-4 bg-zinc-900 rounded-full flex items-center justify-center gap-1.5 z-30">
+              <div class="w-2 h-2 rounded-full bg-zinc-950"></div>
+              <div class="w-1.5 h-1.5 rounded-full bg-blue-900/60"></div>
+            </div>
+
+            <!-- Phone Screen: REAL B-SPORTLAB APP UI -->
+            <div class="w-full h-[475px] bg-white rounded-[32px] overflow-hidden flex flex-col justify-between border border-zinc-300 text-slate-900 text-xs relative select-none shadow-inner">
+              
+              <!-- iOS Status Bar (Real) -->
+              <div class="w-full pt-2.5 px-4 pb-1 flex justify-between items-center text-[10px] font-semibold text-slate-800 bg-white z-20">
+                <span>9:41</span>
+                <div class="flex items-center gap-1.5">
+                  <span>5G</span>
+                  <span>100% 🔋</span>
+                </div>
+              </div>
+
+              <!-- Real App Top Header (s.top from stile.js) -->
+              <div id="realAppHeader" class="w-full px-3 py-2 bg-white border-b border-slate-200 flex items-center justify-between z-10">
+                <div class="flex items-center gap-2">
+                  <img src="data:image/jpeg;base64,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" class="w-9 h-9 rounded-lg border border-slate-800 object-cover bg-black shrink-0" alt="Logo" />
+                  <div>
+                    <div class="text-sm font-extrabold text-slate-900 leading-tight">B-sportlab</div>
+                    <div class="text-[10px] text-slate-500 leading-tight">Federico Baldassarre</div>
+                  </div>
+                </div>
+                <div class="px-2 py-0.5 rounded-md bg-lime-100 border border-lime-700 text-lime-900 text-[10px] font-bold">
+                  Paziente: BS-101
+                </div>
+              </div>
+
+              <!-- Real App Sub-Nav Tabs (s.nav from stile.js) -->
+              <div id="realAppTabs" class="w-full bg-white border-b border-slate-200 flex overflow-x-auto no-scroll text-[10px] font-bold text-slate-500 z-10">
+                <div id="appTab-oggi" class="px-2.5 py-1.5 whitespace-nowrap text-slate-800 border-b-2 border-lime-600">🍽️ Oggi</div>
+                <div id="appTab-spesa" class="px-2.5 py-1.5 whitespace-nowrap text-slate-400">🛒 Spesa</div>
+                <div id="appTab-ricette" class="px-2.5 py-1.5 whitespace-nowrap text-slate-400">👨‍🍳 Ricette</div>
+                <div id="appTab-componi" class="px-2.5 py-1.5 whitespace-nowrap text-slate-400">⚖️ Componi</div>
+                <div id="appTab-diario" class="px-2.5 py-1.5 whitespace-nowrap text-slate-400">📖 Diario</div>
+                <div id="appTab-corpo" class="px-2.5 py-1.5 whitespace-nowrap text-slate-400">🧬 FITcompX</div>
+                <div id="appTab-guida" class="px-2.5 py-1.5 whitespace-nowrap text-slate-400">💡 Guida</div>
+              </div>
+
+              <!-- Real App Active Screen Body -->
+              <div id="realScreenContent" class="flex-1 overflow-y-auto no-scroll p-3 bg-slate-50 text-slate-800">
+                <!-- Dynamically injected real app view -->
+              </div>
+
+              <!-- Real App Bottom Navigation / Action Pill -->
+              <div class="w-full py-1.5 px-3 bg-white border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-400">
+                <span id="realAppFooterStatus" class="font-medium text-slate-600">Scheda Attiva</span>
+                <span class="w-20 h-1 bg-slate-300 rounded-full mx-auto"></span>
+                <span class="text-lime-700 font-bold">Online</span>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- Bottom Notice -->
+    <div class="bg-zinc-950/80 border border-zinc-800/80 rounded-2xl p-3 text-xs text-zinc-400 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2">
+        <span class="text-lime-400 font-bold">🎙️ Tour Vocale Interattivo:</span>
+        <span>Avanza automaticamente al termine di ciascuna spiegazione. Puoi cliccare su qualsiasi scheda per esplorare liberamente.</span>
+      </div>
+      <span class="text-[11px] text-zinc-500 font-mono shrink-0">B-sportlab v2.0</span>
+    </div>
+
+  </div>
+
+  <script>
+    let currentStep = 0;
+    let voiceEnabled = true;
+    let isPaused = false;
+    let osTab = 'ios';
+    let currentSwap = 'merluzzo';
+    let speechSynth = window.speechSynthesis;
+    let advanceTimer = null;
+
+    // 9 Detailed Steps matching the REAL B-sportlab App
+    const steps = [
+      {
+        id: 'modalita',
+        tabName: 'oggi',
+        badge: 'LA GRANDE NOVITÀ • 3 MODALITÀ A TUA SCELTA',
+        title: 'Puoi scegliere liberamente fra 3 Modalità',
+        description: 'B-sportlab non è una gabbia rigida. Puoi <strong>scegliere liberamente fra tre diverse modalità</strong> di gestione del piano in base alle tue giornate, passando dall\'una all\'altra senza errori di calcolo né sensi di colpa.',
+        spokenText: 'Benvenuto in B-sportlab. La vera rivoluzione di questa applicazione è che non sei vincolato a un solo modo di mangiare. Puoi scegliere liberamente fra tre diverse modalità di gestione del tuo programma: il Menù Guidato, per chi vuole tutto già pronto senza pensieri; Componi Piatto, per variare ciò che hai in frigorifero con le equivalenze intelligenti; e il Diario Libero, per la totale autonomia con la banca dati nutrizionale.',
+        tip: 'Non esiste una modalità migliore: puoi usare il Menù Guidato nei giorni feriali e passare al Diario Libero nel weekend o quando hai una cena fuori!',
+        renderNarrative: () => `
+          <div class="space-y-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
+              <span class="font-bold text-lime-400 flex items-center gap-1.5">1. Menù Guidato (Schema Fisso):</span>
+              <p class="text-zinc-400 text-[11px]">Tutti i pasti già decisi, orari e grammi esatti. Apri e sai già cosa mangiare.</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
+              <span class="font-bold text-lime-400 flex items-center gap-1.5">2. Componi Piatto (Equivalenze Smart):</span>
+              <p class="text-zinc-400 text-[11px]">Sostituisci al volo carne, pesce o cereali mantenendo le proteine e calorie intatte.</p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1">
+              <span class="font-bold text-lime-400 flex items-center gap-1.5">3. Diario Libero (Banca Dati CREA):</span>
+              <p class="text-zinc-400 text-[11px]">Tracciamento flessibile per cene fuori e trasferte con la barra dei macro in tempo reale.</p>
+            </div>
+          </div>
+        `,
+        renderRealApp: () => `
+          <div class="space-y-2.5">
+            <!-- Mode Switcher Banner (Real App) -->
+            <div class="bg-lime-50 border-l-4 border-lime-600 p-2.5 rounded-r-xl">
+              <div class="text-[11px] font-extrabold text-slate-900">SCEGLI LA TUA MODALITÀ DI OGGI</div>
+              <div class="text-[10px] text-lime-800">Passa liberamente da uno schema all'altro</div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="bg-white border-2 border-lime-500 p-2.5 rounded-xl shadow-sm flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-bold text-slate-900 flex items-center gap-1">📋 1. Menù Guidato</div>
+                  <div class="text-[10px] text-slate-500">Pasti calcolati e pronti da consumare</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-lime-100 text-lime-800 font-bold text-[9px]">Attivo</span>
+              </div>
+
+              <div class="bg-white border border-slate-200 p-2.5 rounded-xl flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-bold text-slate-800 flex items-center gap-1">⚖️ 2. Componi Piatto</div>
+                  <div class="text-[10px] text-slate-500">Sostituzioni isoproteiche intelligenti</div>
+                </div>
+                <span class="text-slate-400 text-xs">➔</span>
+              </div>
+
+              <div class="bg-white border border-slate-200 p-2.5 rounded-xl flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-bold text-slate-800 flex items-center gap-1">📖 3. Diario Libero</div>
+                  <div class="text-[10px] text-slate-500">Ricerca alimenti CREA e macro live</div>
+                </div>
+                <span class="text-slate-400 text-xs">➔</span>
+              </div>
+            </div>
+
+            <div class="bg-slate-100 p-2 rounded-xl text-center text-[10px] text-slate-600">
+              💡 Cambia modalità in qualsiasi momento dalla barra in alto
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'installa',
+        tabName: 'login',
+        badge: 'INSTALLAZIONE SMARTPHONE • ZERO STORE',
+        title: 'Installazione a Schermo Intero',
+        description: 'La nostra applicazione si installa in 5 secondi direttamente dal browser per aprirsi <strong>senza barra degli indirizzi né comandi internet</strong>, esattamente come un\'app nativa.',
+        spokenText: 'Per utilizzare l\'applicazione senza la barra del browser, installala sulla schermata Home del tuo smartphone. Se utilizzi un iPhone, apri il link su Safari, tocca il tasto Condividi in basso e seleziona Aggiungi alla schermata Home. Se utilizzi Android, apri il link su Chrome, tocca i tre puntini in alto e premi Installa applicazione. Si aprirà subito a schermo intero con la grande B verde ufficiale.',
+        tip: 'Elimina l\'eventuale vecchio segnalibro dalla Home prima di aggiungere la nuova versione, così vedrai subito la grande B verde e l\'avvio a schermo intero.',
+        renderNarrative: () => `
+          <div class="space-y-3">
+            <div class="flex gap-2">
+              <button onclick="setOsTab('ios')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${osTab === 'ios' ? 'bg-lime-400 text-black shadow-md shadow-lime-400/20' : 'bg-zinc-900 text-zinc-400 border border-zinc-800'}">
+                <span>🍎</span> iPhone (Safari)
+              </button>
+              <button onclick="setOsTab('android')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${osTab === 'android' ? 'bg-lime-400 text-black shadow-md shadow-lime-400/20' : 'bg-zinc-900 text-zinc-400 border border-zinc-800'}">
+                <span>🤖</span> Android (Chrome)
+              </button>
+            </div>
+            ${osTab === 'ios' ? `
+              <div class="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-3 space-y-1.5 text-xs text-zinc-300">
+                <p>1. Apri il link su <strong>Safari</strong>.</p>
+                <p>2. Tocca in basso l'icona <strong>Condividi</strong> (quadratino con freccia ⬆️).</p>
+                <p>3. Tocca <strong>\"Aggiungi alla schermata Home\"</strong>.</p>
+                <p class="text-lime-400 font-semibold">✨ Compare l'icona B-sportlab: toccandola si apre senza alcuna barra internet!</p>
+              </div>
+            ` : `
+              <div class="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-3 space-y-1.5 text-xs text-zinc-300">
+                <p>1. Apri il link su <strong>Chrome</strong>.</p>
+                <p>2. Tocca i <strong>3 puntini</strong> in alto a destra.</p>
+                <p>3. Seleziona <strong>\"Installa applicazione\"</strong> (o Aggiungi a Home).</p>
+                <p class="text-lime-400 font-semibold">✨ Installata nel cassetto app del tuo telefono come app nativa!</p>
+              </div>
+            `}
+          </div>
+        `,
+        renderRealApp: () => `
+          <!-- Real SchermataCodicePaziente UI from codebase -->
+          <div class="bg-black text-white p-3 rounded-2xl h-full flex flex-col justify-between items-center text-center">
+            <div class="space-y-1 pt-2">
+              <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAeKADAAQAAAABAAAAeAAAAAD/wAARCAB4AHgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9sAQwACAgICAgIDAgIDBQMDAwUGBQUFBQYIBgYGBgYICggICAgICAoKCgoKCgoKDAwMDAwMDg4ODg4PDw8PDw8PDw8P/9sAQwECAgIEBAQHBAQHEAsJCxAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ/90ABAAI/9oADAMBAAIRAxEAPwD8BYmZQ5U4OB/Oj7RN/fNIn3X+g/nUVAE32ib++aPtE3981DS7TRYCX7RN/fNH2ib++aiwaMGnYCX7RN/fNH2ib++aiwaMGiwEv2ib++aPtE3981Fg0YNFgJftE3980faJv75qLBowaLAS/aJv75o+0Tf3zUW09KSkBLKzNtLHJxUVSP0X6VHQB//Q/ARPuv8AQfzqKpU+6/0H86ioAK+wPDHhr4LeFvgNoPxK8f8Ah3UPEGpa3q9/YAWt+LRI47RImU4Mb5JL18f19YeK/wDk0HwF/wBjJrX/AKKt68fNoubo07tJy1s2vsye69DnxG8V5/ozP/4Tn9lv/om+s/8Ag6X/AOMUf8Jz+y3/ANE31n/wdL/8Yp3wX/ZF+Mfx78O3Xij4eWNrc2NlP9mkM1ykLeZt3cK3JGO9euy/8E1v2o4kLjRrFyB0W/iyfzFfOYvOcloVZUa2L5ZLRp1JXX4nLPFYeLcZTs/U8g/4Tn9lv/om+s/+Dpf/AIxR/wAJz+y3/wBE31n/AMHS/wDxiuG+K37P3xd+CskS/Ejw1c6RFcMVinYCSCQjssqFlJ9s5rxivdwmCwtemqtCq5RfVTk1+Z004wmuaLuvU+oP+E5/Zb/6JvrP/g6X/wCMUf8ACc/st/8ARN9Z/wDB0v8A8Yr5foro/sal/NL/AMDl/maexifUH/Cc/st/9E31n/wdL/8AGKP+E5/Zb/6JvrP/AIOl/wDjFfL9FH9jUv5pf+By/wAw9jE+hPEvi/8AZ4vvD99aeGPAmq6bq0qYtrmbVlmjifI5aPyV3DGeMivnuiiu7DYaNKPLFt+rb/MuEEtESP0X6VHUj9F+lR10FH//0fwET7r/AEH86iqVPuv9B/OoqACvrDxX/wAmgeAv+xk1r/0Vb18n19YeK/8Ak0DwF/2Mmtf+irevLzH+Lh/8f/tsjnr/ABQ9f0Z+rH/BKX/kiniT/sMf+0RWz+13+2x4y/Zt+MOieENM0W01bRbywhvLgSlkny8jowRhwOF4yOtY3/BKX/kiniT/ALDH/tEV6z+0p+xBpH7SHxN0nx7rXiabS7XT7OKzktYbcO0ixuzkiQsAud2PunFfy/jMVltLijGSzWN6fvdG9bK2x8bUnSjjKjrK61PbPizonhf44fs66yuo2gl0/W9DbUbdZRloZRAZ4mB7MjcZHv61/JxOhjkaM/wkj8jX9Nv7XnxXl/Z++AdzoHhTw7f6ibnT/wCyLe5jiY2llC0Xk+ZPN03Beg7nkkV/NNpeh614huTa6LZTahcAFikEbSNjucKCcV+k+CtGVLLq1ackqbldarTvfsexw9Hloyk3pcxaK7r/AIVl8QycDw1qP/gLL/8AE1xc8EttK0E6GOSMlWVhggjggj1FfstHE06l/ZyT9GmfQRqRl8LuQ0UUVsUFFFFAEj9F+lR1I/RfpUdAH//S/ARPuv8AQfzqKpU+6/0H86ioAK+sPFf/ACaB4C/7GTWv/RVvXyfX1h4r/wCTQfAX/Yya1/6Kt68rMf4uH/x/+2yOev8AFD1/Rn6sf8Epf+SKeJP+wx/7RFeL/wDBRf45fFr4U/HbQbfwB4ovdFtv7HguGggkxC8nnSZLIQQcgAHPavaP+CU3HwT8Rn/qMf8AtEV7F+0f+xF4a/aR+I2meO/EPiS50yKws47NrW3hRzIkbs+fMY/KTux0Nfzas4weA4rxlfHq9N8y2vq7dD5H28KeNnKotNT6I+HWpw/GT4JaFqfim2SWPxbo8f22IqNrefHsk46cnJHpX89HwT+M2n/sd/tA+KdSm0l9dgsjfaWkUcoiOPOwG3EHoE6V/QJ4/wDHvw//AGafhGdS1S5isNN8PWK29hbuw8yeSJNsMSL1ZmIGcD1Nfye+JtbufEviHUfEN4cz6lcS3D/70rFj/OvpPCHJXiMNjFXg/YVGkk7rv/wDtyLD88J8691n7TL/AMFd9CVgx+HlxgHPF6v/AMTX4v8Ai7W08S+KNW8QpGYRqd3PchCclBM5faT3xmucor9kyPhfA5bzfU6fLzb6t7ep9Bh8HTpX9mrXCiiivfOkKKKKAJH6L9KjqR+i/So6AP/T/ARPuv8AQfzqKpU+6/0H86ioAK+sPFf/ACaB4C/7GTWv/RVvXyfX1j4qGf2QfAIHfxLrX/oq3rysy/iYf/H/AO2SOevvD1/RnkXgf44fFz4a6ZNo3gLxXf6FZXEnnSQ2suxGkxjcR64rsz+1n+0mRg/EXWP/AAINRJ8ALy18K2ev+JfFei+H7/VLI6hZaXfXDx3dxbc7XGEaNPM2nYHdS2OBXgXlPyQMgdTRTw2DxDc1Ti3fVuP6tajj7OWqX4HU+LfH/jfx5drfeNNevdbnT7rXk7zbc/3dxIH4VyOc1KInbOBnFCwu3CjOa9OEFFcsVZI2VloRUV6h4e+EfjHX9bOgNbf2ddnS5tXQXWYxJaQxNLvXg53Kp2+teZiJ2OByTUU68JtqLvYSmnsMx3pK9H8N/D648ReC/FXi+O6WFPC4tC8RUlpftUhjG0jptxk5rzxo2QfN24pwqxk5Ri9Vo/uT/UUZp3SI6KKK0LJJARtz6VHU8/VfpUFAH//U/ARPuv8AQfzqKpU+6/0H86ioAK+sfFX/ACaF4Bx/0Mutf+irevk6vrDxVz+yB4B/7GTWv/RVvXlZl/Ew/wDj/wDbJHPX3h6/oz1/4feH/EHjPwrotr8c9L0jU/AdvpMwtfEIvIIr3S4Y0doYt0UgkdlkwohkRj82BxyO3stI8W2ejfCtfBVloI8KXmi2kmvyXkdkrvEZZA8l2Z8ShTEPlMfPp81fmCss6oYt7bOu3PH5V2nizx3rfi+z0Ky1IRxx6Bp8WmweUCu6GEsVL88t8xzXmYjhyU5L3lbXS2iv1Svv5q2utjCeCu9z7f0S2hOgof2a4tImzr+pJq/9ofZXkGn+d/oZb7aci2MOclPm/vc4rnPiP4t8G+BPCvi26+D40xUuvF0trBMIYbl1sjZgyLAJgzLC0udrY6YANfBitLHny2K54ODjIpuHxjtXTT4egpuU3dem+t9e9unZFrBq+rP1YfXfEfjXx74O1K5u7GbStV8CXdpZzCSztw+oNZSRyQswKFCGwAsmAD0rwP4MfCDxj4F8V6hf+JlgtL+DTZLiys4LjTLu4vmEqRukLSvLDGyBt5LfNtB2gmviYPOAAGOF6DPSlElwGDB2BHQ5qIZBKFOVKE0ou2nL2+f3/gJYOycU9H5H6x3xt7W9+ITfD8aRb+ItW0HQbiO3up7J1e/ErCYIOLZrgAcgAKDk4zivjr9oyEx6X4NfxTHYxeP5Le6OtrYeSFEfmKLPzltv3InK7923nbt3c18v7pgdwY59c0j+Y7FnJZj1JOTTy3h5YaopqV7W6a6RUdXfbS9u46GEUHe/9WsR0U7a3pRtb0r6Kx2Es/VfpUFSyknbn0qKkB//1fwET7r/AEH86iqVPuv9B/OoqACvqvwb8XvhKPhFpXww+JvhXUtYGj6jd38E9hfpaD/S1jVlZWjfONgwc18qU7cwGM1y4rBwrJKd9HdWdnfb9TOpTUtz6o/4S/8AZL/6J/4i/wDBzF/8Yo/4S/8AZL/6J/4i/wDBzF/8Yr5X3N60bm9a5/7Kh/PL/wACZH1aPd/efVH/AAl/7Jf/AET/AMRf+DmL/wCMUf8ACX/sl/8ARP8AxF/4OYv/AIxXyvub1o3N60f2VD+eX/gTD6tHu/vPqj/hL/2S/wDon/iL/wAHMX/xij/hL/2S/wDon/iL/wAHMX/xivlfc3rRub1o/sqH88v/AAJh9Wj3f3n1R/wl/wCyX/0T/wARf+DmL/4xR/wl/wCyX/0T/wARf+DmL/4xXyvub1o3N60f2VD+eX/gTD6tHu/vPqj/AIS/9kv/AKJ/4i/8HMX/AMYo/wCEv/ZL/wCif+Iv/BzF/wDGK+V9zetG5vWj+yofzy/8CYvq0e7+87v4iah4B1LXFuPhzpN5o2leUo8i9uVupfMGdzb1RBg+mK4KpHOQv0/rUdd9OCjFRXQ3irKx/9b8BIxlXA9B/Om7G9KdF1NPoAi2N6UbG9KlooAi2N6UbG9KlooAi2N6UbG9KlooAi2N6UbG9KlooAi2N6UbG9KlooAi2N6UbG9KlooAjkBG0H0qOpZeoqKgD//Z" class="w-14 h-14 rounded-xl border border-lime-400 mx-auto" alt="Logo" />
+              <div class="text-base font-black text-lime-400">B-sportlab</div>
+              <div class="text-[9px] text-zinc-400">Federico Baldassarre</div>
+            </div>
+
+            <div class="w-full space-y-2 my-auto">
+              <div class="text-[9px] font-bold text-zinc-300 tracking-wider">CODICE PERSONALE</div>
+              <div class="w-full py-2 bg-black border-2 border-lime-400 text-lime-400 font-mono font-bold text-center text-sm rounded-xl">
+                BS-101
+              </div>
+              <div class="w-full py-2 bg-lime-400 text-black font-extrabold rounded-xl text-xs">
+                ENTRA NEL PIANO ➔
+              </div>
+            </div>
+
+            <!-- Install prompt banner on phone -->
+            <div class="w-full bg-zinc-900 border border-zinc-800 p-2 rounded-xl text-[9px] text-left">
+              <span class="text-lime-400 font-bold block">${osTab === 'ios' ? 'Su Safari:' : 'Su Chrome:'}</span>
+              <span class="text-zinc-300">${osTab === 'ios' ? 'Tocca Condividi ⬆️ e seleziona "Aggiungi a Home"' : 'Tocca ⋮ e premi "Installa applicazione"'}</span>
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'guidato',
+        tabName: 'oggi',
+        badge: 'MODALITÀ 1 • ZERO PENSIERI',
+        title: '1. Menù Guidato (Pasti di Oggi)',
+        description: 'La soluzione ideale per chi desidera <strong>certezza e rapidità</strong>: ogni pasto (Colazione, Spuntino, Pranzo, Merenda, Cena) è già calcolato al grammo sul tuo fabbisogno energetico.',
+        spokenText: 'Nella prima modalità, il Menù Guidato, trovi il tuo piano alimentare già organizzato per ogni pasto della giornata: colazione, spuntini, pranzo e cena. Le grammature sono precise, calcolate al grammo sul tuo fabbisogno, con la possibilità di spuntare i pasti consumati man mano che li completi.',
+        tip: 'Tocca ogni pasto per vedere i dettagli degli ingredienti, i suggerimenti di cottura e le opzioni veloci.',
+        renderNarrative: () => `
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-zinc-900/70 border border-zinc-800 p-3 rounded-xl space-y-1">
+              <div class="text-lime-400 font-bold">✅ Grammi Precisi</div>
+              <div class="text-[11px] text-zinc-400">Tutti i cibi pesati a crudo con cotture sane e veloci.</div>
+            </div>
+            <div class="bg-zinc-900/70 border border-zinc-800 p-3 rounded-xl space-y-1">
+              <div class="text-lime-400 font-bold">⏱️ Zero Sprechi</div>
+              <div class="text-[11px] text-zinc-400">Sai sempre cosa cucinare senza dover pianificare nulla.</div>
+            </div>
+          </div>
+        `,
+        renderRealApp: () => `
+          <!-- Real Oggi Tab from paziente_tabs.js -->
+          <div class="space-y-2">
+            <!-- wBox Banner -->
+            <div class="bg-lime-50 border-l-4 border-lime-700 p-2.5 rounded-r-xl">
+              <div class="text-[11px] font-extrabold text-slate-900">OGGI • GIORNO ALLENAMENTO</div>
+              <div class="text-[10px] text-lime-900 font-mono">2.150 kcal • P: 150g • C: 230g • F: 55g</div>
+            </div>
+
+            <!-- Meal Cards -->
+            <div class="space-y-1.5 text-[10px]">
+              <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between shadow-xs">
+                <div>
+                  <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                    <span class="text-lime-600 font-bold">☑</span> 🥞 Colazione
+                  </div>
+                  <div class="text-slate-500 text-[9px]">Pancake d'avena 60g + Albume 150g</div>
+                </div>
+                <span class="font-mono font-bold text-slate-700">420 kcal</span>
+              </div>
+
+              <div class="bg-white border-2 border-lime-500 p-2 rounded-xl flex items-center justify-between shadow-xs">
+                <div>
+                  <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                    <span class="text-slate-300">☐</span> 🍚 Pranzo
+                  </div>
+                  <div class="text-slate-500 text-[9px]">Riso basmati 90g + Salmone 150g</div>
+                </div>
+                <span class="font-mono font-bold text-lime-700">610 kcal</span>
+              </div>
+
+              <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between shadow-xs">
+                <div>
+                  <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                    <span class="text-slate-300">☐</span> 🥗 Cena
+                  </div>
+                  <div class="text-slate-500 text-[9px]">Petto di pollo 180g + Patate 250g</div>
+                </div>
+                <span class="font-mono font-bold text-slate-700">540 kcal</span>
+              </div>
+            </div>
+
+            <div class="text-[9px] text-center text-slate-500 pt-1 border-t border-slate-200">
+              Spunta i pasti consumati per monitorare l'avanzamento
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'spesa',
+        tabName: 'spesa',
+        badge: 'ORGANIZZAZIONE PERFETTA • ZERO SPRECHI',
+        title: 'Lista della Spesa Intelligente',
+        description: 'Basta fare calcoli a mano: selezioni i giorni della settimana desiderati e l\'app genera la <strong>lista ingredienti raggruppata per corsie di supermercato</strong>, con caselle di spunta in tempo reale.',
+        spokenText: 'Una funzione utilissima è la Lista della Spesa Intelligente. Ti basta selezionare l\'intervallo di giorni desiderato, ad esempio dal lunedì al mercoledì oppure tutta la settimana, e l\'applicazione aggrega automaticamente tutti gli ingredienti necessari, suddivisi per reparto di supermercato con comode caselle di spunta.',
+        tip: 'Spunta gli ingredienti direttamente sullo smartphone mentre cammini tra le corsie del supermercato per non dimenticare nulla.',
+        renderNarrative: () => `
+          <div class="space-y-2 text-xs">
+            <div class="p-3 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-1.5">
+              <span class="font-bold text-lime-400 flex items-center gap-1.5">🛒 Come funziona:</span>
+              <p class="text-zinc-300 text-[11px] leading-relaxed">
+                • <strong>Seleziona i giorni:</strong> scegli quanti giorni coprire.<br/>
+                • <strong>Raggruppamento per reparto:</strong> Frutta e Verdura, Macelleria e Pescheria, Cereali, Dispensa.<br/>
+                • <strong>Caselle interattive:</strong> tocca l'ingrediente comprato per spuntarlo e tenerlo tracciato.
+              </p>
+            </div>
+          </div>
+        `,
+        renderRealApp: () => `
+          <!-- Real ShopTab from paziente_tabs.js -->
+          <div class="space-y-2 text-[10px]">
+            <div class="flex justify-between items-center pb-1 border-b border-slate-200">
+              <span class="font-extrabold text-slate-900">LISTA DELLA SPESA</span>
+              <span class="text-[9px] font-bold text-lime-700 bg-lime-100 px-2 py-0.5 rounded">7 Giorni</span>
+            </div>
+
+            <!-- Days pills -->
+            <div class="flex gap-1 overflow-x-auto no-scroll text-[9px] font-bold">
+              <span class="bg-lime-700 text-white px-2 py-0.5 rounded">Tutti</span>
+              <span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded">Lun</span>
+              <span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded">Mar</span>
+              <span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded">Mer</span>
+            </div>
+
+            <!-- Category Aisles -->
+            <div class="space-y-1.5">
+              <div class="text-[9px] font-bold text-slate-500 uppercase">🥬 Frutta & Verdura</div>
+              <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between">
+                <span class="line-through text-slate-400">☑ Zucchine: 800g</span>
+                <span class="text-lime-700 font-bold text-[9px]">Nel Carrello</span>
+              </div>
+              <div class="text-[9px] font-bold text-slate-500 uppercase mt-1">🥩 Carne & Pesce</div>
+              <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between">
+                <span class="text-slate-800 font-medium">☐ Petto di pollo: 700g</span>
+                <span class="text-slate-400 text-[9px]">Da comprare</span>
+              </div>
+              <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between">
+                <span class="text-slate-800 font-medium">☐ Salmone fresco: 450g</span>
+                <span class="text-slate-400 text-[9px]">Da comprare</span>
+              </div>
+            </div>
+
+            <div class="text-[9px] text-center text-slate-500 pt-1 border-t border-slate-200">
+              Spunta i prodotti mentre fai la spesa
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'ricettario',
+        tabName: 'ricette',
+        badge: 'GUSTO & SALUTE • OLTRE 60 PIATTI',
+        title: 'Ricettario B-sportlab Integrato',
+        description: 'La nutrizione non è noia né privazione: l\'app include un ricettario completo con decine di piatti gustosi, ingredienti al grammo, passaggi chiari e <strong>calcolo nutrizionale completo</strong>.',
+        spokenText: 'All\'interno dell\'applicazione trovi un ricettario completo con decine di piatti sani e gustosi. Ogni ricetta include gli ingredienti esatti, il tempo di preparazione, il procedimento passo dopo passo e il calcolo nutrizionale delle calorie e dei macronutrienti per cucinare con piacere.',
+        tip: 'Puoi filtrare le ricette per tempo di preparazione o per categoria: piatti unici, pesce, carne, colazioni e opzioni veloci da asporto.',
+        renderNarrative: () => `
+          <div class="space-y-2 text-xs">
+            <div class="p-3 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-1">
+              <span class="font-bold text-white flex items-center gap-1.5">👨‍🍳 Ricette sane e veloci:</span>
+              <p class="text-zinc-400 text-[11px] leading-relaxed">
+                Ogni scheda ricetta contiene le grammature coerenti con il tuo fabbisogno energetico, spiegando come cuocere al meglio gli alimenti preservandone micronutrienti e sapore.
+              </p>
+            </div>
+          </div>
+        `,
+        renderRealApp: () => `
+          <!-- Real RecipeCard UI from paziente_tabs.js -->
+          <div class="space-y-2 text-[10px]">
+            <div class="flex justify-between items-center pb-1 border-b border-slate-200">
+              <span class="font-extrabold text-slate-900">RICETTARIO SPORTIVO</span>
+              <span class="text-[9px] font-bold text-slate-500">Oltre 60 Piatti</span>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl p-2.5 shadow-sm space-y-2">
+              <div class="flex justify-between items-start">
+                <div>
+                  <div class="font-extrabold text-slate-900 text-xs">Salmone al Sesamo</div>
+                  <div class="text-[9px] text-slate-500">Difficoltà: Facile • ⏱️ 15 minuti</div>
+                </div>
+                <span class="bg-lime-100 text-lime-900 font-mono font-bold text-[9px] px-2 py-0.5 rounded">520 kcal</span>
+              </div>
+
+              <div class="bg-slate-50 border border-slate-200 p-2 rounded-xl text-[9px] space-y-0.5">
+                <span class="font-bold text-slate-800 block">Ingredienti pesati a crudo:</span>
+                <div>• Salmone fresco: 160g</div>
+                <div>• Zucchine grigliate: 200g</div>
+                <div>• Semi di sesamo tostati: 10g</div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-1 text-center font-mono text-[8px] bg-slate-100 p-1.5 rounded-lg">
+                <div>PRO: <strong class="text-slate-900">38g</strong></div>
+                <div>CARB: <strong class="text-slate-900">8g</strong></div>
+                <div>FAT: <strong class="text-slate-900">28g</strong></div>
+              </div>
+            </div>
+
+            <div class="text-[9px] text-center text-slate-500 pt-1 border-t border-slate-200">
+              Tocca qualsiasi ricetta per i passaggi di cottura
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'componi',
+        tabName: 'componi',
+        badge: 'MODALITÀ 2 • EQUIVALENZE SENZA SGARRARE',
+        title: '2. Componi Piatto (Equivalenze Smart)',
+        description: 'Non hai l\'ingrediente in frigo o vuoi cambiare? L\'algoritmo calcola <strong>l\'equivalenza esatta al grammo</strong> per sostituire un alimento mantenendo proteine e calorie invariate.',
+        spokenText: 'La seconda modalità è Componi Piatto. Se desideri variare ciò che mangi in base a ciò che hai in frigorifero, l\'algoritmo calcola all\'istante l\'equivalenza perfetta al grammo, ad esempio convertendo il pollo in merluzzo, uova o carne magra, senza alterare la quota proteica complessiva.',
+        tip: 'Le equivalenze rispettano le categorie biologiche: sostituisci proteine con proteine e carboidrati con carboidrati.',
+        renderNarrative: () => `
+          <div class="space-y-3">
+            <p class="text-xs text-zinc-300">Fai una prova cliccando sui pulsanti per vedere l'equivalenza live calcolata a destra:</p>
+            <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3 space-y-2">
+              <span class="text-[11px] font-bold text-zinc-400 uppercase tracking-wide">Piatto base: 150g Petto di Pollo</span>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button onclick="setSwap('merluzzo')" class="p-2 rounded-lg text-xs font-bold transition border ${currentSwap === 'merluzzo' ? 'bg-lime-400 text-black border-lime-400' : 'bg-zinc-950 text-zinc-300 border-zinc-800'}">🐟 Merluzzo</button>
+                <button onclick="setSwap('uova')" class="p-2 rounded-lg text-xs font-bold transition border ${currentSwap === 'uova' ? 'bg-lime-400 text-black border-lime-400' : 'bg-zinc-950 text-zinc-300 border-zinc-800'}">🥚 Uova</button>
+                <button onclick="setSwap('manzo')" class="p-2 rounded-lg text-xs font-bold transition border ${currentSwap === 'manzo' ? 'bg-lime-400 text-black border-lime-400' : 'bg-zinc-950 text-zinc-300 border-zinc-800'}">🥩 Manzo magro</button>
+              </div>
+            </div>
+          </div>
+        `,
+        renderRealApp: () => {
+          const map = {
+            merluzzo: { name: 'Merluzzo fresco', grams: '185g', note: '100% Isoproteico • Calorie stabili' },
+            uova: { name: 'Uova intere medie', grams: '3 Uova (~170g)', note: 'Grassi sani • Riduci olio di 10g' },
+            manzo: { name: 'Manzo magro scelto', grams: '140g', note: 'Ricco di ferro e creatina' }
+          };
+          const cur = map[currentSwap] || map.merluzzo;
+          return `
+            <!-- Real ComponiPiattoView UI from paziente_tabs.js -->
+            <div class="space-y-2 text-[10px]">
+              <div class="flex justify-between items-center pb-1 border-b border-slate-200">
+                <span class="font-extrabold text-slate-900">COMPONI PIATTO</span>
+                <span class="text-lime-800 font-bold bg-lime-100 px-2 py-0.5 rounded text-[9px]">Equivalenze Live</span>
+              </div>
+
+              <div class="bg-white border border-slate-200 p-2.5 rounded-2xl shadow-sm space-y-2">
+                <div class="flex justify-between items-center text-slate-500 pb-1 border-b border-slate-100">
+                  <span>Alimento nel Piano:</span>
+                  <span class="font-bold text-slate-800">Petto di Pollo 150g</span>
+                </div>
+
+                <div class="text-center py-2 bg-lime-50/70 rounded-xl border border-lime-200">
+                  <div class="text-[9px] text-lime-900 font-semibold uppercase">Nuovo Alimento Selezionato:</div>
+                  <div class="text-sm font-extrabold text-slate-900 mt-0.5">${cur.name}</div>
+                  <div class="text-xl font-black text-lime-700 font-mono mt-0.5">${cur.grams}</div>
+                  <div class="text-[9px] text-lime-800 font-medium mt-1">✨ ${cur.note}</div>
+                </div>
+
+                <div class="w-full py-1.5 bg-lime-700 text-white font-bold text-center rounded-xl text-[10px]">
+                  Conferma Sostituzione nel Piano
+                </div>
+              </div>
+
+              <div class="text-[9px] text-center text-slate-500 pt-1 border-t border-slate-200">
+                L'algoritmo protegge le calorie e la massa muscolare
+              </div>
+            </div>
+          `;
+        }
+      },
+      {
+        id: 'diario',
+        tabName: 'diario',
+        badge: 'MODALITÀ 3 • MASSIMA FLESSIBILITÀ',
+        title: '3. Diario Libero (Controllo di Tutti i Macro)',
+        description: 'Per cene fuori, trasferte o voglie dell\'ultimo minuto: cerca qualsiasi cibo nella banca dati ufficiale CREA e controlla in tempo reale <strong>Calorie, Proteine, Carboidrati e Grassi</strong>, con i grammi residui da completare.',
+        spokenText: 'La terza modalità è il Diario Libero. Ti permette di gestire in totale autonomia qualsiasi pasto o giornata fuori casa, tracciando l\'intero bilancio nutrizionale: non solo le proteine, ma anche tutti i carboidrati, i grassi e le calorie totali. Puoi cercare qualsiasi alimento nella banca dati ufficiale del C.R.E.A., specificare se il cibo è crudo o cotto, e l\'applicazione ti mostrerà in tempo reale sia i macronutrienti già consumati, sia quanti grammi ti rimangono per raggiungere i tuoi obiettivi giornalieri.',
+        tip: 'L\'app calcola in tempo reale i grammi rimanenti per Calorie, Carboidrati, Proteine e Grassi, così sai sempre esattamente quanto ti manca a fine giornata!',
+        renderNarrative: () => `
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-zinc-900/70 border border-zinc-800 p-3 rounded-xl space-y-1">
+              <div class="text-lime-400 font-bold">📊 Tutti i 3 Macronutrienti</div>
+              <div class="text-[11px] text-zinc-400">Tracciamento completo di Calorie, Proteine, Carboidrati e Grassi con grammi residui.</div>
+            </div>
+            <div class="bg-zinc-900/70 border border-zinc-800 p-3 rounded-xl space-y-1">
+              <div class="text-lime-400 font-bold">⚖️ Crudo vs Cotto CREA</div>
+              <div class="text-[11px] text-zinc-400">Conversione automatica delle rese di cottura e filtri intolleranze (Senza Glutine, Lattosio, Veg).</div>
+            </div>
+          </div>
+        `,
+        renderRealApp: () => `
+          <!-- Real DiarioLiberoView UI from paziente_tabs.js -->
+          <div class="space-y-2 text-[10px]">
+            <div class="flex justify-between items-center pb-1 border-b border-slate-200">
+              <span class="font-extrabold text-slate-900">DIARIO LIBERO • BANCA DATI CREA</span>
+              <span class="text-lime-800 font-bold bg-lime-100 px-2 py-0.5 rounded text-[9px]">Tutti i Macro</span>
+            </div>
+
+            <!-- Top Macro Gauges with Remaining Values -->
+            <div class="bg-white border border-slate-200 p-2.5 rounded-2xl shadow-sm space-y-1.5">
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-[9px] font-mono">
+                  <span class="font-bold text-slate-800">🔥 Calorie: 1.820 / 2.100 kcal</span>
+                  <span class="text-lime-700 font-bold">-280 kcal</span>
+                </div>
+                <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-lime-600 h-full w-[86%] rounded-full"></div>
+                </div>
+              </div>
+
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-[9px] font-mono">
+                  <span class="font-bold text-slate-800">🥩 Proteine: 138 / 150g</span>
+                  <span class="text-emerald-700 font-bold">-12g</span>
+                </div>
+                <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-emerald-600 h-full w-[92%] rounded-full"></div>
+                </div>
+              </div>
+
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-[9px] font-mono">
+                  <span class="font-bold text-slate-800">🌾 Carboidrati: 200 / 230g</span>
+                  <span class="text-amber-700 font-bold">-30g</span>
+                </div>
+                <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-amber-500 h-full w-[87%] rounded-full"></div>
+                </div>
+              </div>
+
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-[9px] font-mono">
+                  <span class="font-bold text-slate-800">🥑 Grassi: 48 / 55g</span>
+                  <span class="text-cyan-700 font-bold">-7g</span>
+                </div>
+                <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                  <div class="bg-cyan-500 h-full w-[87%] rounded-full"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Meal Add Slot -->
+            <div class="bg-slate-100 p-2 rounded-xl flex items-center justify-between text-slate-600">
+              <span>🔍 Cerca nel database CREA...</span>
+              <span class="px-2 py-0.5 rounded bg-lime-600 text-white font-bold text-[9px]">+ Aggiungi</span>
+            </div>
+
+            <div class="text-[9px] text-center text-slate-500 pt-1 border-t border-slate-200">
+              Visualizza esattamente quanto ti resta da mangiare
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'corpo',
+        tabName: 'corpo',
+        badge: 'SCIENZA & COMPOSIZIONE CORPOREA',
+        title: 'Composizione Corporea a 4 Compartimenti',
+        description: 'Il peso da solo non dice la verità. Con il modello avanzato a 4 compartimenti monitoriamo <strong>Massa Muscolare Scheletrica, Massa Grassa, Acqua Corporea Totale e Massa Magra</strong>, con valutazioni e grafici di confronto check-in dopo check-in.',
+        spokenText: 'Il peso sulla bilancia da solo non racconta la verità. Nella scheda Composizione Corporea monitoriamo la tua reale evoluzione attraverso il modello a quattro compartimenti: Massa Muscolare Scheletrica, Massa Grassa, Acqua Corporea Totale e Massa Magra, con grafici di confronto check-in dopo check-in e la tua valutazione personalizzata.',
+        tip: 'Questo approccio scientifico ti permette di capire se stai perdendo grasso reale preservando il muscolo, evitando le illusioni della bilancia.',
+        renderNarrative: () => `
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-zinc-900/70 border border-zinc-800 p-3 rounded-xl space-y-1">
+              <div class="text-lime-400 font-bold">💪 Muscolo vs Grasso</div>
+              <div class="text-[11px] text-zinc-400">Verifica oggettiva della massa magra attiva e della riduzione adiposa.</div>
+            </div>
+            <div class="bg-zinc-900/70 border border-zinc-800 p-3 rounded-xl space-y-1">
+              <div class="text-lime-400 font-bold">💧 Stato di Idratazione</div>
+              <div class="text-[11px] text-zinc-400">Monitoraggio dell'acqua corporea per distinguere ritenzione da grasso.</div>
+            </div>
+          </div>
+        `,
+        renderRealApp: () => `
+          <!-- Real ComposizioneCorporeaTab UI from paziente_tabs.js -->
+          <div class="space-y-2 text-[10px]">
+            <div class="flex justify-between items-center pb-1 border-b border-slate-200">
+              <span class="font-extrabold text-slate-900">FITcompX • 4 COMPARTIMENTI</span>
+              <span class="text-blue-800 font-bold bg-blue-100 px-2 py-0.5 rounded text-[9px]">Analisi Corporea</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <div class="bg-white border border-slate-200 p-2 rounded-xl shadow-xs">
+                <div class="text-[9px] text-slate-500 font-bold">Massa Muscolare (SM)</div>
+                <div class="text-sm font-black text-slate-900 font-mono">36.8 kg</div>
+                <span class="text-[8px] text-lime-700 font-bold">🟢 Stato Ottimo</span>
+              </div>
+              <div class="bg-white border border-slate-200 p-2 rounded-xl shadow-xs">
+                <div class="text-[9px] text-slate-500 font-bold">Massa Grassa (FM)</div>
+                <div class="text-sm font-black text-slate-900 font-mono">12.2%</div>
+                <span class="text-[8px] text-emerald-700 font-bold">📉 In Calo (-1.4%)</span>
+              </div>
+              <div class="bg-white border border-slate-200 p-2 rounded-xl shadow-xs">
+                <div class="text-[9px] text-slate-500 font-bold">Acqua Corporea (TBW)</div>
+                <div class="text-sm font-black text-slate-900 font-mono">48.5 L</div>
+                <span class="text-[8px] text-blue-700 font-bold">💧 Ben Idratato</span>
+              </div>
+              <div class="bg-white border border-slate-200 p-2 rounded-xl shadow-xs">
+                <div class="text-[9px] text-slate-500 font-bold">Massa Magra (FFM)</div>
+                <div class="text-sm font-black text-slate-900 font-mono">64.2 kg</div>
+                <span class="text-[8px] text-slate-700 font-bold">🛡️ Protetta</span>
+              </div>
+            </div>
+
+            <!-- Doctor clinical note -->
+            <div class="bg-blue-50 border border-blue-200 p-2 rounded-xl text-[9px] text-blue-900">
+              📊 <strong>Valutazione Corporea:</strong> Ricomposizione eccellente. Incremento muscolare attivo e perdita esclusiva di adipe.
+            </div>
+
+            <div class="text-[9px] text-center text-slate-500 pt-1 border-t border-slate-200">
+              Grafici comparativi check-in dopo check-in
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'consigli',
+        tabName: 'guida',
+        badge: 'ENCICLOPEDIA NUTRIZIONALE TASCABILE',
+        title: 'Consigli & Guida Ufficiale (13 Capitoli)',
+        description: 'Tutte le risposte scientifiche e pratiche sempre a portata di mano: <strong>13 capitoli completi</strong> su sonno, idratazione, falsi miti, gestione dei pasti fuori casa e strategie psicologiche.',
+        spokenText: 'Per supportarti ogni giorno, l\'applicazione contiene la sezione Consigli e Guida: una vera e propria enciclopedia nutrizionale tascabile in tredici capitoli. Troverai le risposte a tutti i dubbi più frequenti, consigli sull\'idratazione, sul sonno, sulla gestione dei pasti fuori e sulle migliori abitudini per mantenere i risultati nel tempo.',
+        tip: 'Consulta la guida prima di farti prendere da dubbi o ansie: contiene le risposte pratiche a tutte le situazioni quotidiane.',
+        renderNarrative: () => `
+          <div class="space-y-2 text-xs">
+            <div class="p-3 bg-zinc-900/80 border border-zinc-800 rounded-xl space-y-1">
+              <span class="font-bold text-lime-400 flex items-center gap-1.5">📚 Capitoli inclusi nell'App:</span>
+              <p class="text-zinc-300 text-[11px] leading-relaxed">
+                • Idratazione corretta ed elettroliti nello sport.<br/>
+                • Come sfatare i falsi miti sui carboidrati serali.<br/>
+                • Strategie per cene al ristorante senza sgarrare.<br/>
+                • Qualità del sonno e gestione del recupero ormonale.
+              </p>
+            </div>
+          </div>
+        `,
+        renderRealApp: () => `
+          <!-- Real TipsTab UI from consigli_guida.js -->
+          <div class="space-y-1.5 text-[10px]">
+            <div class="flex justify-between items-center pb-1 border-b border-slate-200">
+              <span class="font-extrabold text-slate-900">CONSIGLI &amp; GUIDA PRATICA</span>
+              <span class="text-slate-500 text-[9px]">13 Capitoli</span>
+            </div>
+
+            <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between shadow-xs">
+              <div class="font-bold text-slate-900">🧠 Cap. 13 • Diario Libero & Flessibilità</div>
+              <span class="text-lime-700 font-bold">Leggi ➔</span>
+            </div>
+
+            <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between shadow-xs">
+              <div class="font-bold text-slate-900">💧 Cap. 3 • Idratazione & Performance</div>
+              <span class="text-slate-400">Leggi ➔</span>
+            </div>
+
+            <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between shadow-xs">
+              <div class="font-bold text-slate-900">🍽️ Cap. 7 • Gestire Cene Fuori e Feste</div>
+              <span class="text-slate-400">Leggi ➔</span>
+            </div>
+
+            <div class="bg-white border border-slate-200 p-2 rounded-xl flex items-center justify-between shadow-xs">
+              <div class="font-bold text-slate-900">😴 Cap. 9 • Sonno & Recupero Ormonale</div>
+              <span class="text-slate-400">Leggi ➔</span>
+            </div>
+
+            <div class="text-[9px] text-center text-slate-500 pt-1 border-t border-slate-200">
+              Tutte le risposte scientifiche sempre a portata di mano
+            </div>
+          </div>
+        `
+      }
+    ];
+
+    function speakCurrentStep() {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      
+      speechSynth.cancel();
+      clearTimeout(advanceTimer);
+
+      const step = steps[currentStep];
+      const utter = new SpeechSynthesisUtterance(step.spokenText);
+      utter.lang = 'it-IT';
+      utter.rate = 1.0;
+      utter.pitch = 1.0;
+
+      const voices = speechSynth.getVoices();
+      const itVoice = voices.find(v => v.lang.startsWith('it'));
+      if (itVoice) utter.voice = itVoice;
+
+      utter.onstart = () => {
+        document.getElementById('voiceWave').classList.add('wave-speaking');
+        document.getElementById('voiceStatusText').textContent = 'Parla...';
+        document.getElementById('speechTimerBadge').textContent = 'Spiegazione in corso...';
+      };
+
+      utter.onend = () => {
+        document.getElementById('voiceWave').classList.remove('wave-speaking');
+        document.getElementById('voiceStatusText').textContent = 'Fine';
+        document.getElementById('speechTimerBadge').textContent = 'Prossimo tra 1.5s ➔';
+
+        if (!isPaused) {
+          advanceTimer = setTimeout(() => {
+            nextStep();
+          }, 1500);
+        }
+      };
+
+      utter.onerror = () => {
+        document.getElementById('voiceWave').classList.remove('wave-speaking');
+        document.getElementById('voiceStatusText').textContent = 'Pausa';
+      };
+
+      speechSynth.speak(utter);
+    }
+
+    function render() {
+      const s = steps[currentStep];
+
+      // Left narrative update
+      document.getElementById('narrativeSection').innerHTML = `
+        <div class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider bg-lime-400/20 text-lime-400 border border-lime-400/40">
+          ${s.badge}
+        </div>
+        <h2 class="text-lg sm:text-2xl font-black tracking-tight text-white">${s.title}</h2>
+        <p class="text-xs sm:text-sm text-zinc-300 leading-relaxed">${s.description}</p>
+        ${s.renderNarrative()}
+      `;
+
+      // Doctor Tip update
+      document.getElementById('doctorTip').innerHTML = s.tip;
+
+      // Real Phone App screen update
+      document.getElementById('realScreenContent').innerHTML = s.renderRealApp();
+
+      // Real App Tab Underline update
+      const tabIds = ['oggi', 'spesa', 'ricette', 'componi', 'diario', 'corpo', 'guida'];
+      tabIds.forEach(tId => {
+        const el = document.getElementById('appTab-' + tId);
+        if (el) {
+          if (s.tabName === tId) {
+            el.className = "px-2.5 py-1.5 whitespace-nowrap text-slate-900 border-b-2 border-lime-600 font-extrabold";
+          } else {
+            el.className = "px-2.5 py-1.5 whitespace-nowrap text-slate-400 font-semibold";
+          }
+        }
+      });
+
+      // Stepper Pills Highlight
+      for (let i = 0; i < steps.length; i++) {
+        const pill = document.getElementById("pill-" + i);
+        if (pill) {
+          if (i === currentStep) {
+            pill.className = "py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 bg-lime-400/20 text-lime-400 font-bold border border-lime-400/40 shadow-sm shadow-lime-400/20";
+          } else {
+            pill.className = "py-2 px-1 rounded-lg text-center transition flex flex-col items-center gap-0.5 text-zinc-400 hover:text-white";
+          }
+        }
+      }
+
+      speakCurrentStep();
+    }
+
+    function goTo(idx) {
+      currentStep = idx;
+      clearTimeout(advanceTimer);
+      render();
+    }
+
+    function nextStep() {
+      goTo((currentStep + 1) % steps.length);
+    }
+
+    function prevStep() {
+      goTo((currentStep - 1 + steps.length) % steps.length);
+    }
+
+    function togglePlayPause() {
+      isPaused = !isPaused;
+      document.getElementById('playPauseIcon').textContent = isPaused ? '▶' : '⏸';
+      if (isPaused) {
+        speechSynth.pause();
+        clearTimeout(advanceTimer);
+      } else {
+        speechSynth.resume();
+      }
+    }
+
+    function toggleVoice() {
+      voiceEnabled = !voiceEnabled;
+      document.getElementById('voiceIcon').textContent = voiceEnabled ? '🔊' : '🔇';
+      document.getElementById('btnVoiceToggle').querySelector('span:last-child').textContent = voiceEnabled ? 'Voce ON' : 'Muto';
+      if (!voiceEnabled) {
+        speechSynth.cancel();
+        clearTimeout(advanceTimer);
+        document.getElementById('voiceWave').classList.remove('wave-speaking');
+        document.getElementById('voiceStatusText').textContent = 'Muto';
+        document.getElementById('speechTimerBadge').textContent = 'Voce disattivata';
+      } else {
+        speakCurrentStep();
+      }
+    }
+
+    function setOsTab(os) {
+      osTab = os;
+      render();
+    }
+
+    function setSwap(item) {
+      currentSwap = item;
+      render();
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => {};
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.has('step')) {
+      const sParam = parseInt(urlParams.get('step'), 10);
+      if (!isNaN(sParam) && sParam >= 0 && sParam < steps.length) {
+        currentStep = sParam;
+      }
+    }
+    if (urlParams.get('mute') === '1') {
+      voiceEnabled = false;
+    }
+    if (urlParams.get('capture') === '1') {
+      voiceEnabled = false;
+      const hc = document.getElementById('headerControls');
+      if (hc) hc.style.display = 'none';
+    }
+
+    render();
+  </script>
+</body>
+</html>
