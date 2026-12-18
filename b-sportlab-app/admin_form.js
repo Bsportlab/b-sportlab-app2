@@ -1,3135 +1,5185 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import {
-  Text,
-  View,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  SafeAreaView,
-  Image,
-  Linking,
-  Modal,
-  Platform,
-} from 'react-native';
-import { ALL_RECIPES as RECIPES } from './ricette';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Text, View, TextInput, TouchableOpacity, ScrollView, Linking, Alert, Modal, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { confirmAction } from './confirm';
 import { s } from './stile';
 import * as M from './motore';
+import { calcolaAntropometria, generaCodiceSicuro, COLORBLIND_PALETTE } from './antropometria';
 import {
-  getPaziente,
-  savePaziente,
-  salvaPesoPaziente,
-  eliminaPesoPaziente,
-  salvaDiarioPaziente,
-  salvaAlimentiPersonali,
-  analizzaPastoAI,
-  getStravaAuthUrl,
-  exchangeStravaCode,
-  getPatientStravaStatus,
-  syncPatientStravaToday,
-  disconnectPatientStrava,
-  signInDoctor,
-  signOutDoctor,
-  restoreSession,
+  calcolaAntropometriaServer,
+  scansionaSettimanaScreenshotAI,
+  getIntervalsConfig,
+  saveIntervalsConfig,
+  importIntervalsWeek,
+  syncIntervalsReports,
+  getIntervalsReports,
+  getPatientStravaDoctorSummary,
 } from './supabase';
-import { confirmAction, ConfirmModalContainer } from './confirm';
-import AdminPanel from './admin';
-import SchermataCodicePaziente from './SchermataCodicePaziente';
-import { RecipeCard, WeightTab, PrefsTab, FavsTab, ShopTab, SupplementsPanel, PeriWorkoutCard, ProfileTab, ComponiPiattoView, DiarioLiberoView, TipsTab, pickAndCompressPhotoWeb } from './paziente_tabs';
-import { TourGuidatoModal, getTourStorageKey } from './tour_guidato';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LANGS, UI, trDayLabel, macroLetters, trRecipeText } from './lingue';
-import { ErrorBoundary } from './ErrorBoundary';
+import { pickAndCompressPhotoWeb } from './paziente_tabs';
 
-const WHATSAPP_PHONE = '393519246513';
-const DEFAULT_WA_MESSAGE =
-  'Ciao Federico Baldassarre, vorrei richiedere o recuperare il mio codice paziente per B-sportlab.';
-
-const LIME_ACCENT = '#A3E635';
 const LIME_DARK = '#4D7C0F';
 const LIME_TEXT = '#3F6212';
-const BG_BLACK = '#050505';
-const BG_WHITE = '#FFFFFF';
-const TEXT_DARK = '#0F172A';
-const TEXT_MUTED = '#475569';
-const LOGIN_MUTED = '#94A3B8';
-const BORDER_LIGHT = '#E2E8F0';
-const LOGIN_BORDER = '#27272A';
+const LIME_SOFT = '#F7FEE7';
+const DOC_SUPP_STORAGE_KEY = '@bsportlab_doc_supplements_v1';
 
-export default function App() {
-  const initialDay = M.DAYS[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1];
+const safeNum = (v) => parseFloat(String(v ?? 0).replace(',', '.')) || 0;
 
-  const [lang, setLang] = useState('it');
-  const [role, setRole] = useState(null);
-  const [doctorPreview, setDoctorPreview] = useState(null);
-  const [restoreAdminCur, setRestoreAdminCur] = useState(null);
-  const [paziente, setPaziente] = useState(null);
-  const [passInput, setPassInput] = useState(() => {
-    if (typeof window !== 'undefined' && window.location && window.location.search) {
-      try {
-        const searchParams = new URLSearchParams(window.location.search);
-        const stateParam = searchParams.get('state') || '';
-        if (stateParam.startsWith('STRAVA_')) {
-          return stateParam.slice(7).trim().toUpperCase();
-        }
-        const urlCode = searchParams.get('code') || searchParams.get('c') || searchParams.get('paziente') || searchParams.get('p');
-        return urlCode ? urlCode.trim().toUpperCase() : '';
-      } catch (e) {
-        return '';
-      }
+const PROFILI_LIST = [
+  {
+    id: 'BENESSERE',
+    label: '🌱 Benessere & Salute',
+    desc: '1 sola giornata standard equilibrata, passi giornalieri (NEAT) e idratazione',
+  },
+  {
+    id: 'FITNESS',
+    label: '⚡ Fitness / Amatoriale',
+    desc: 'Giorno di riposo muscolare + 1-3 tipologie di allenamento con calorie e carboidrati aumentati',
+  },
+  {
+    id: 'ATLETA',
+    label: '🔥 Atleta / Performance',
+    desc: 'BMR x LAF + dispendio reale in kJ, peri-workout (intra/post) e microciclo a date reali (GG/MM/AAAA)',
+  },
+];
+
+export default function AdminForm({
+  cur,
+  setCur,
+  onBack,
+  onSave,
+  onDelete,
+  onNewPlanForExisting,
+  linkedPlans = [],
+  onSelectPlan,
+  existingCodes = [],
+  isNew = false,
+  initialCodice = '',
+  onOpenPatientView = null,
+  loading,
+  msg,
+}) {
+  const [appUrl, setAppUrl] = useState(() => {
+    if (typeof window !== 'undefined' && window.location && window.location.origin) {
+      return window.location.origin;
     }
-    return '';
+    return 'https://b-sportlab-app2.vercel.app';
   });
-  const [passErr, setPassErr] = useState('');
-  const [waMessage] = useState(DEFAULT_WA_MESSAGE);
-  const [quizDone, setQuizDone] = useState(false);
-  const [prepMode, setPrepMode] = useState('all');
-  const [tab, setTab] = useState('calc');
-  const [meal, setMeal] = useState('Colazione');
-  const [mealKinds, setMealKinds] = useState({ Colazione: 'all', Merenda: 'all' });
-  const [dayType, setDayType] = useState('ON');
-  const [dayName, setDayName] = useState(initialDay);
-  const [slot1, setSlot1] = useState('afternoon');
-  const [slot2, setSlot2] = useState('none');
-  const [athleteDayId, setAthleteDayId] = useState(null);
-  const [fitnessWorkoutId, setFitnessWorkoutId] = useState(null);
-  const [pesoOggi, setPesoOggi] = useState('');
-  const [pesoMsg, setPesoMsg] = useState('');
-  const [pantry, setPantry] = useState({ Colazione: '', Pranzo: '', Merenda: '', Cena: '' });
-  const [results, setResults] = useState({ Colazione: [], Pranzo: [], Merenda: [], Cena: [] });
-  const [flt, setFlt] = useState([]);
-  const [season, setSeason] = useState('all');
-  const [bad, setBad] = useState('');
-  const [weekPlan, setWeekPlan] = useState({ Lun: {}, Mar: {}, Mer: {}, Gio: {}, Ven: {}, Sab: {}, Dom: {} });
-  const [shopDay, setShopDay] = useState(initialDay);
-  const [favs, setFavs] = useState([]);
-const [consumedPlateItems, setConsumedPlateItems] = useState({});
-const [skippedPlateMeals, setSkippedPlateMeals] = useState([]);
-const [pickingFromShop, setPickingFromShop] = useState(false);
-const [consumedRecipes, setConsumedRecipes] = useState({});
-const [diaryEntries, setDiaryEntries] = useState({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
-const [pantryPhotoData, setPantryPhotoData] = useState(null);
-const [pantryAiResults, setPantryAiResults] = useState({});
-const [pantryAiLoading, setPantryAiLoading] = useState(false);
-const [pantryAiErr, setPantryAiErr] = useState('');
-const [periConsumed, setPeriConsumed] = useState({ intra: false, post: false });
-const [customIntraC, setCustomIntraC] = useState(null);
-const [intraAdjustMode, setIntraAdjustMode] = useState(null);
-const [customAthleteKjMap, setCustomAthleteKjMap] = useState({});
-const [customRecovery, setCustomRecovery] = useState(null);
-const [selfFitnessWorkout, setSelfFitnessWorkout] = useState(null);
-const [stravaStatus, setStravaStatus] = useState(null);
-const [stravaLoading, setStravaLoading] = useState(false);
-const [stravaErr, setStravaErr] = useState('');
-const stravaCheckedKeyRef = useRef('');
-const [showFitnessBuilder, setShowFitnessBuilder] = useState(false);
-const [fitDraft, setFitDraft] = useState({ activity: 'cycling', durationMin: '60', intensity: 'leggera', slot: 'lunch', summary: '', transcript: '' });
-const [fitAiText, setFitAiText] = useState('');
-const [fitAiRecording, setFitAiRecording] = useState(false);
-const [fitAiLoading, setFitAiLoading] = useState(false);
-const [fitAiErr, setFitAiErr] = useState('');
-const fitRecorderRef = useRef(null);
-const fitStreamRef = useRef(null);
-const fitChunksRef = useRef([]);
-const [customFoods, setCustomFoods] = useState([]);
-const dailyLogLoadedKeyRef = useRef(null);
-const customFoodsLoadedKeyRef = useRef(null);
-const selfKjLoadedKeyRef = useRef(null);
-const selfRecoveryLoadedKeyRef = useRef(null);
-const lastCloudDailyCoreRef = useRef(null);
-  const [loaded, setLoaded] = useState(false);
-  const [showTour, setShowTour] = useState(false);
 
-  const getFitnessIntraCarbAdvice = (curLang) =>
-    curLang === 'de'
-      ? "🥤 Intra-Workout-Tipp (≥ 90' intensiv): Nimm 30–40 g Kohlenhydrate/Stunde während des Trainings zu dir (Gel, Drink oder Riegel). Werden nicht im Tagesziel gezählt."
-      : curLang === 'fr'
-      ? "🥤 Conseil intra-séance (≥ 90' intense) : consommez 30–40 g de glucides/heure pendant l'effort (gel, boisson, barre). Non comptabilisés dans les macros du jour."
-      : curLang === 'en'
-      ? "🥤 Intra-workout tip (≥ 90' intense): take 30–40 g of carbs/hour during your session (gels, drink mix, or bars). Not counted in daily macros."
-      : "🥤 Consiglio in allenamento (≥ 90' intenso): assumi 30–40 g di carboidrati l'ora durante l'uscita (gel, borraccia o barrette). Non vengono contati nei macro giornalieri.";
+  // Stato per l'aggiunta rapida di un nuovo integratore
+  const [newIntNome, setNewIntNome] = useState('');
+  const [newIntDose, setNewIntDose] = useState('');
+  const [newIntMomento, setNewIntMomento] = useState('colazione');
 
-  const t = UI[lang] || UI.it;
-  const tRef = useRef(t);
-  tRef.current = t;
+  // Libreria integratori frequenti del dottore
+  const [docSuppLibrary, setDocSuppLibrary] = useState(M.DEFAULT_DOCTOR_SUPPLEMENTS || []);
 
-  const langBar = useMemo(
-    () => (
-      <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center', marginBottom: 10 }}>
-        {LANGS.map(([k, lbl]) => {
-          const active = lang === k;
-          return (
-            <TouchableOpacity
-              key={k}
-              onPress={() => setLang(k)}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: active ? LIME_DARK : BORDER_LIGHT,
-                backgroundColor: active ? LIME_ACCENT : BG_WHITE,
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: 'bold', color: active ? TEXT_DARK : TEXT_MUTED }}>
-                {lbl}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    ),
-    [lang]
+  // Stato per la duplicazione mirata dei giorni Atleta
+  const [dupSourceIdx, setDupSourceIdx] = useState(null);
+  const [dupFeedback, setDupFeedback] = useState('');
+  const [openMealCustomDayIdx, setOpenMealCustomDayIdx] = useState(null);
+  const [collapsedAthleteDays, setCollapsedAthleteDays] = useState({});
+  const [selectedFoodDiaryDate, setSelectedFoodDiaryDate] = useState(null);
+  const [adminTab, setAdminTab] = useState('anagrafica'); // 'anagrafica' | 'piano' | 'note' | 'diario'
+
+  // Stato per la generazione guidata del microciclo Atleta (data nel formato GG/MM/AAAA)
+  const [athStartDate, setAthStartDate] = useState(
+    cur.piano_dati?.data_inizio ? M.formatDateDMY(cur.piano_dati.data_inizio) : M.formatDateDMY(new Date())
   );
+  const [athNumDays, setAthNumDays] = useState(String(cur.piano_dati?.giorni_atleta?.length || 5));
 
-  const loginLangBar = useMemo(
-    () => (
-      <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'flex-end', marginBottom: 16 }}>
-        {LANGS.map(([k, lbl]) => {
-          const active = lang === k;
-          return (
-            <TouchableOpacity
-              key={k}
-              onPress={() => setLang(k)}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: active ? LIME_ACCENT : LOGIN_BORDER,
-                backgroundColor: active ? LIME_ACCENT : BG_BLACK,
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: '800', color: active ? BG_BLACK : LOGIN_MUTED }}>
-                {lbl}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    ),
-    [lang]
-  );
+  // Stato per Visita Antropometrica & Plicometria (FITcompX)
+  const [showAntropoModal, setShowAntropoModal] = useState(false);
+  const [showComparisonModal, setShowComparisonModal] = useState(false);
+  const [antropoForm, setAntropoForm] = useState({
+    dataVisita: new Date().toLocaleDateString('it-IT'),
+    peso: cur.peso_visita ? String(cur.peso_visita) : '',
+    altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : '',
+    fcr: '',
+    tricipite: '',
+    scapola: '',
+    torace: '',
+    addominale: '',
+    iliaca: '',
+    coscia: '',
+    braccio: '',
+    vita: '',
+    fianchi: '',
+    cosciaRadice: '',
+    cosciaMediana: '',
+    polso: '',
+    gomito: '',
+    ginocchio: '',
+    caviglia: '',
+  });
+  const [antropoPreview, setAntropoPreview] = useState(null);
+  const [antropoSuccessMsg, setAntropoSuccessMsg] = useState('');
 
-  const syncPaziente = useCallback(async (code) => {
+  // Stato CoachPeaking / Screenshot AI (Solo Dottore)
+  const [screenshotLoading, setScreenshotLoading] = useState(false);
+  const [screenshotErr, setScreenshotErr] = useState('');
+  const [screenshotPreview, setScreenshotPreview] = useState(null);
+
+  // Stato Intervals.icu (Solo Dottore — invisibile al paziente)
+  const [ivAthleteId, setIvAthleteId] = useState('');
+  const [ivAlertEnabled, setIvAlertEnabled] = useState(true);
+  const [ivLoading, setIvLoading] = useState(false);
+  const [ivMsg, setIvMsg] = useState('');
+  const [ivReports, setIvReports] = useState([]);
+
+  // Stato Strava Amatore (Riepilogo sola lettura lato Dottore)
+  const [stravaDocSummary, setStravaDocSummary] = useState(null);
+
+  useEffect(() => {
+    const code = String(cur?.codice || '').trim().toUpperCase();
+    const m = cur?.metodo || cur?.piano_dati?.metodo || 'BENESSERE';
+    if (!code || isNew) {
+      setIvAthleteId('');
+      setIvReports([]);
+      setStravaDocSummary(null);
+      return;
+    }
+    if (m === 'ATLETA') {
+      getIntervalsConfig(code).then((cfg) => {
+        if (cfg) {
+          setIvAthleteId(cfg.intervals_athlete_id || '');
+          setIvAlertEnabled(cfg.intervals_alert_enabled !== false);
+        }
+      }).catch(() => {});
+      getIntervalsReports({ codice: code, limit: 14 }).then((rows) => {
+        setIvReports(Array.isArray(rows) ? rows : []);
+      }).catch(() => {});
+    }
+    if (m === 'FITNESS' && (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore)) {
+      getPatientStravaDoctorSummary(code).then((res) => {
+        setStravaDocSummary(res || null);
+      }).catch(() => {});
+    }
+  }, [cur?.codice, cur?.metodo, cur?.piano_dati?.metodo, isNew, cur?.allow_strava_amatore, cur?.piano_dati?.allow_strava_amatore]);
+
+  const handleScanScheduleScreenshot = async () => {
+    setScreenshotErr('');
+    setScreenshotPreview(null);
+    let pic = null;
     try {
-      const data = await getPaziente(code);
-      if (!data || !data.attivo) {
-        setRole(null);
-        setPassErr(tRef.current.loginErr);
-      } else {
-        setPaziente(data);
-        setFlt(data.intolleranze || []);
-        setSeason(data.stagione || 'all');
-        if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
-        setRole('patient');
-        setQuizDone(false);
-        setPassErr('');
-      }
+      pic = await pickAndCompressPhotoWeb('it', 1400, 0.85);
     } catch (e) {
-      setPassErr(tRef.current.connErr);
+      setScreenshotErr(e?.message || 'Errore immagine');
+      return;
     }
-  }, []);
-
-  const openPatientFromDoctor = useCallback(async (patientOrCode, fromFormCur = null) => {
+    if (!pic) return;
+    setScreenshotLoading(true);
     try {
-      let data = typeof patientOrCode === 'object' && patientOrCode ? patientOrCode : null;
-      if (!data && typeof patientOrCode === 'string' && patientOrCode.trim()) {
-        data = await getPaziente(patientOrCode.trim().toUpperCase());
+      const res = await scansionaSettimanaScreenshotAI({
+        imageBase64: pic.base64,
+        mimeType: pic.mimeType,
+        note: `Data inizio microciclo corrente: ${athStartDate}`,
+      });
+      if (!res?.schedule?.days || res.schedule.days.length === 0) {
+        throw new Error('Nessun giorno riconosciuto nello screenshot. Prova un’immagine più nitida.');
       }
-      if (!data) return;
-      setDoctorPreview({ returnCur: fromFormCur || null });
-      setPaziente(data);
-      setFlt(data.intolleranze || []);
-      setSeason(data.stagione || 'all');
-      if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
-      setTab('calc');
-      setRole('patient');
-      setQuizDone(false);
-      setPassErr('');
+      setScreenshotPreview(res.schedule);
     } catch (e) {
-      console.warn('Errore apertura anteprima paziente:', e);
+      setScreenshotErr(e?.message || 'Errore analisi screenshot AI');
     }
-  }, []);
+    setScreenshotLoading(false);
+  };
 
-  const exitDoctorPreview = useCallback(() => {
-    const retCur = doctorPreview?.returnCur || null;
-    dailyLogLoadedKeyRef.current = null;
-    customFoodsLoadedKeyRef.current = null;
-    selfKjLoadedKeyRef.current = null;
-    selfRecoveryLoadedKeyRef.current = null;
-    lastCloudDailyCoreRef.current = null;
-    setRestoreAdminCur(retCur);
-    setDoctorPreview(null);
-    setPaziente(null);
-    setQuizDone(false);
-    setShowTour(false);
-    setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
-    setConsumedPlateItems({});
-    setPeriConsumed({ intra: false, post: false });
-    setCustomIntraC(null);
-    setIntraAdjustMode(null);
-    setCustomAthleteKjMap({});
-    setCustomRecovery(null);
-    setCustomFoods([]);
-    setRole('doctor');
-  }, [doctorPreview]);
-
-  useEffect(() => {
-    let active = true;
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
-    }
-
-    // Rileva eventuale codice paziente passato come parametro URL (?code=BS-101) o ritorno OAuth Strava (?state=STRAVA_BS-101&code=...)
-    let urlCode = null;
-    let stravaReturnCode = null;
-    let stravaReturnPatient = null;
-    if (typeof window !== 'undefined' && window.location && window.location.search) {
-      try {
-        const searchParams = new URLSearchParams(window.location.search);
-        const stateParam = searchParams.get('state') || '';
-        if (stateParam.startsWith('STRAVA_') && searchParams.get('code')) {
-          stravaReturnCode = searchParams.get('code');
-          stravaReturnPatient = stateParam.slice(7).trim().toUpperCase();
-          window.history.replaceState({}, '', window.location.pathname);
-        } else {
-          urlCode = searchParams.get('code') || searchParams.get('c') || searchParams.get('paziente') || searchParams.get('p');
-        }
-      } catch (err) {
-        // no-op
-      }
-    }
-
-    Promise.all([M.loadLocal(), restoreSession()]).then(([d, session]) => {
-      if (!active) return;
-      if (d) {
-        if (d.lang) setLang(d.lang);
-        if (d.pantry) setPantry(d.pantry);
-        if (d.bad) setBad(d.bad);
-        if (d.weekPlan) setWeekPlan(d.weekPlan);
-        if (d.favs) setFavs(d.favs);
-      }
-      if (stravaReturnCode && stravaReturnPatient) {
-        syncPaziente(stravaReturnPatient).then(() => {
-          setStravaLoading(true);
-          exchangeStravaCode(stravaReturnPatient, stravaReturnCode)
-            .then((res) => {
-              if (!active) return;
-              setStravaStatus(res);
-              setQuizDone(true);
-              setTab('profile');
-            })
-            .catch((e) => {
-              if (!active) return;
-              setStravaErr(e?.message || 'Errore Strava');
-            })
-            .finally(() => { if (active) setStravaLoading(false); });
-        });
-      } else if (session && !urlCode) {
-        setRole('doctor');
-      } else if (urlCode) {
-        const cleanCode = urlCode.trim().toUpperCase();
-        if (d?.savedCode && d.savedCode.trim().toUpperCase() === cleanCode) {
-          syncPaziente(d.savedCode);
-        } else {
-          setPassInput(cleanCode);
-          // Primo accesso tramite link ?code=XXX: precompila il codice nella barra;
-          // una volta effettuato l'accesso, i riavvii successivi entrano direttamente.
-        }
-      } else if (d?.savedCode) {
-        syncPaziente(d.savedCode);
-      }
-      setLoaded(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [syncPaziente]);
-
-  useEffect(() => {
-    if (!loaded) return;
-
-    setWeekPlan((prev) => M.cleanWeekPlanByFilters(prev, flt, bad));
-
-    setResults((prev) => {
-      const next = {};
-      M.MEALS.forEach((m) => {
-        next[m] = (prev[m] || []).filter((r) => M.isRecipeCompatible(r, flt, bad));
+  const applyExtractedDaysToAthlete = (extractedDays, sourceLabel) => {
+    const existing = [...(cur.piano_dati?.giorni_atleta || [])];
+    let updated = existing;
+    if (existing.length === 0) {
+      const startD = M.parseDMY(athStartDate || M.formatDateDMY(new Date()));
+      updated = extractedDays.map((d, i) => {
+        const dt = new Date(startD.getTime());
+        dt.setDate(dt.getDate() + i);
+        const dateStr = d.dateDMY || d.date || M.formatDateDMY(dt);
+        return {
+          id: `ath_imp_${i + 1}_${Date.now()}`,
+          data: dateStr,
+          nome: d.dayName || `Giorno ${i + 1}`,
+          kj: String(Math.round(Number(d.kj) || 0)),
+          intra: { ore: '0', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
+          recovery: { nome: 'Recovery Shake', p: '30', c: '40', f: '2' },
+          nota_giorno: d.workoutTitle || (Array.isArray(d.titles) ? d.titles.join(', ') : '') || '',
+          mostra_nota_giorno: true,
+          pasti_custom: {},
+        };
       });
-      return next;
-    });
-  }, [flt, bad, loaded]);
-
-  const savedCode = paziente?.codice || '';
-  useEffect(() => {
-    if (loaded && !doctorPreview) {
-      M.saveLocal({ lang, savedCode, pantry, bad, weekPlan, favs });
-    }
-  }, [lang, savedCode, pantry, bad, weekPlan, favs, loaded, doctorPreview]);
-
-  // ─── MEMORIZZAZIONE GIORNALIERA DIARIO LIBERO & COMPONI PIATTO ─────────
-  const [todayIsoKey, setTodayIsoKey] = useState(() => M.formatIsoDate(new Date()));
-  const activeDailyLogKey = (role === 'patient' && savedCode)
-    ? `@bsportlab_daily_log_${savedCode.trim().toUpperCase()}_${todayIsoKey}`
-    : null;
-
-  useEffect(() => {
-    let active = true;
-    if (!activeDailyLogKey) {
-      dailyLogLoadedKeyRef.current = null;
-      return () => { active = false; };
-    }
-    dailyLogLoadedKeyRef.current = null;
-    AsyncStorage.getItem(activeDailyLogKey)
-      .then((raw) => {
-        if (!active) return;
-        let localParsed = null;
-        if (raw) {
-          try {
-            localParsed = JSON.parse(raw);
-          } catch (err) {
-            console.warn('Errore parsing diario giornaliero:', err);
-          }
-        }
-        const cloudLog = pazienteRef.current?.diario_alimentare?.[todayIsoKey] || null;
-        const localTs = Number(localParsed?.updatedAt || 0);
-        const cloudTs = Number(cloudLog?.updatedAt || 0);
-        const chosen = (cloudLog && (!localParsed || cloudTs > localTs)) ? cloudLog : localParsed;
-
-        if (chosen && typeof chosen === 'object') {
-          const d = chosen.diaryEntries || {};
-          const nextDiary = {
-            Colazione: Array.isArray(d.Colazione) ? d.Colazione : [],
-            'Spuntino mattina': Array.isArray(d['Spuntino mattina']) ? d['Spuntino mattina'] : [],
-            Pranzo: Array.isArray(d.Pranzo) ? d.Pranzo : [],
-            Merenda: Array.isArray(d.Merenda) ? d.Merenda : [],
-            Cena: Array.isArray(d.Cena) ? d.Cena : [],
-            'Pre-nanna': Array.isArray(d['Pre-nanna']) ? d['Pre-nanna'] : [],
-          };
-          const nextPlate = chosen.consumedPlateItems && typeof chosen.consumedPlateItems === 'object' ? chosen.consumedPlateItems : {};
-          const nextConsumedRecipes = chosen.consumedRecipes && typeof chosen.consumedRecipes === 'object' ? chosen.consumedRecipes : {};
-          const nextPeri = chosen.periConsumed && typeof chosen.periConsumed === 'object'
-            ? { intra: Boolean(chosen.periConsumed.intra), post: Boolean(chosen.periConsumed.post) }
-            : { intra: false, post: false };
-          const nextIntra = chosen.customIntraC !== undefined && chosen.customIntraC !== null ? String(chosen.customIntraC) : null;
-          const nextAdjustMode = chosen.intraAdjustMode || null;
-          const nextSelfFit = (chosen.selfFitnessWorkout && typeof chosen.selfFitnessWorkout === 'object' && chosen.selfFitnessWorkout.active)
-            ? chosen.selfFitnessWorkout
-            : null;
-
-          setDiaryEntries(nextDiary);
-          setConsumedPlateItems(nextPlate);
-          setConsumedRecipes(nextConsumedRecipes);
-          setPeriConsumed(nextPeri);
-          setCustomIntraC(nextIntra);
-          setIntraAdjustMode(nextAdjustMode);
-          setSelfFitnessWorkout(nextSelfFit);
-          if (nextSelfFit?.slot) setSlot1(nextSelfFit.slot);
-          if (cloudLog && chosen === cloudLog) {
-            lastCloudDailyCoreRef.current = JSON.stringify({
-              diaryEntries: nextDiary,
-              consumedPlateItems: nextPlate,
-              consumedRecipes: nextConsumedRecipes,
-              periConsumed: nextPeri,
-              customIntraC: nextIntra,
-              intraAdjustMode: nextAdjustMode,
-              selfFitnessWorkout: nextSelfFit,
-            });
-          } else {
-            lastCloudDailyCoreRef.current = null;
-          }
-          dailyLogLoadedKeyRef.current = activeDailyLogKey;
-          return;
-        }
-        const emptyDiary = { Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] };
-        setDiaryEntries(emptyDiary);
-        setConsumedPlateItems({});
-        setConsumedRecipes({});
-        setPeriConsumed({ intra: false, post: false });
-        setCustomIntraC(null);
-        setIntraAdjustMode(null);
-        setSelfFitnessWorkout(null);
-        lastCloudDailyCoreRef.current = JSON.stringify({
-          diaryEntries: emptyDiary,
-          consumedPlateItems: {},
-          consumedRecipes: {},
-          periConsumed: { intra: false, post: false },
-          customIntraC: null,
-          intraAdjustMode: null,
-          selfFitnessWorkout: null,
-        });
-        dailyLogLoadedKeyRef.current = activeDailyLogKey;
-      })
-      .catch(() => {
-        if (!active) return;
-        dailyLogLoadedKeyRef.current = activeDailyLogKey;
-      });
-    return () => { active = false; };
-  }, [activeDailyLogKey, todayIsoKey]);
-
-  useEffect(() => {
-    if (!activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
-    AsyncStorage.setItem(
-      activeDailyLogKey,
-      JSON.stringify({
-        date: todayIsoKey,
-        updatedAt: Date.now(),
-        diaryEntries,
-        consumedPlateItems,
-        consumedRecipes,
-        periConsumed,
-        customIntraC,
-        intraAdjustMode,
-        selfFitnessWorkout,
-      })
-    ).catch(() => {});
-  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
-
-  // ─── ALIMENTI PERSONALI PERSISTENTI DEL PAZIENTE ────────────────────────
-  const activeCustomFoodsKey = (role === 'patient' && savedCode)
-    ? `@bsportlab_custom_foods_${savedCode.trim().toUpperCase()}`
-    : null;
-
-  useEffect(() => {
-    let active = true;
-    if (!activeCustomFoodsKey) {
-      customFoodsLoadedKeyRef.current = null;
-      return () => { active = false; };
-    }
-    customFoodsLoadedKeyRef.current = null;
-    AsyncStorage.getItem(activeCustomFoodsKey)
-      .then((raw) => {
-        if (!active) return;
-        let localFoods = [];
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) localFoods = parsed;
-          } catch (err) {
-            console.warn('Errore parsing alimenti personali:', err);
-          }
-        }
-        const cloudFoods = Array.isArray(pazienteRef.current?.alimenti_personali)
-          ? pazienteRef.current.alimenti_personali
-          : [];
-        if (cloudFoods.length > 0) {
-          const seen = new Set(cloudFoods.map((f) => f.id));
-          const merged = [...cloudFoods, ...localFoods.filter((f) => f && f.id && !seen.has(f.id))];
-          setCustomFoods(merged);
-          customFoodsLoadedKeyRef.current = activeCustomFoodsKey;
-          if (merged.length > cloudFoods.length && savedCode) {
-            salvaAlimentiPersonali(savedCode, merged).catch(() => {});
-          }
-          return;
-        }
-        if (localFoods.length > 0) {
-          setCustomFoods(localFoods);
-          customFoodsLoadedKeyRef.current = activeCustomFoodsKey;
-          if (savedCode) {
-            salvaAlimentiPersonali(savedCode, localFoods).catch(() => {});
-          }
-          return;
-        }
-        setCustomFoods([]);
-        customFoodsLoadedKeyRef.current = activeCustomFoodsKey;
-      })
-      .catch(() => {
-        if (!active) return;
-        customFoodsLoadedKeyRef.current = activeCustomFoodsKey;
-      });
-    return () => { active = false; };
-  }, [activeCustomFoodsKey]);
-
-  useEffect(() => {
-    if (!activeCustomFoodsKey || customFoodsLoadedKeyRef.current !== activeCustomFoodsKey) return;
-    AsyncStorage.setItem(activeCustomFoodsKey, JSON.stringify(customFoods)).catch(() => {});
-  }, [activeCustomFoodsKey, customFoods]);
-
-  // ─── MEMORIZZAZIONE kJ AUTONOMI PER ATLETA ────────────────────────────────
-  const activeSelfKjKey = (role === 'patient' && savedCode)
-    ? `@bsportlab_self_kj_${savedCode.trim().toUpperCase()}`
-    : null;
-
-  useEffect(() => {
-    let active = true;
-    if (!activeSelfKjKey) {
-      selfKjLoadedKeyRef.current = null;
-      return () => { active = false; };
-    }
-    selfKjLoadedKeyRef.current = null;
-    AsyncStorage.getItem(activeSelfKjKey)
-      .then((raw) => {
-        if (!active) return;
-        let localMap = {};
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-              localMap = parsed;
-            }
-          } catch {}
-        }
-        const cloudWeek = pazienteRef.current?.diario_alimentare?.__self_kj_week;
-        const cloudMap = (cloudWeek?.map && typeof cloudWeek.map === 'object' && !Array.isArray(cloudWeek.map))
-          ? cloudWeek.map
-          : {};
-        if (Object.keys(localMap).length === 0 && Object.keys(cloudMap).length > 0) {
-          setCustomAthleteKjMap(cloudMap);
-        } else {
-          setCustomAthleteKjMap(localMap);
-        }
-        selfKjLoadedKeyRef.current = activeSelfKjKey;
-      })
-      .catch(() => {
-        if (!active) return;
-        selfKjLoadedKeyRef.current = activeSelfKjKey;
-      });
-    return () => { active = false; };
-  }, [activeSelfKjKey]);
-
-  useEffect(() => {
-    if (!activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
-    AsyncStorage.setItem(activeSelfKjKey, JSON.stringify(customAthleteKjMap)).catch(() => {});
-  }, [activeSelfKjKey, customAthleteKjMap]);
-
-  // ─── MEMORIZZAZIONE DOSI ABITUALI RECOVERY SHAKE (ATLETA AUTONOMO) ──────
-  const activeSelfRecoveryKey = (role === 'patient' && savedCode)
-    ? `@bsportlab_self_recovery_${savedCode.trim().toUpperCase()}`
-    : null;
-
-  useEffect(() => {
-    let active = true;
-    if (!activeSelfRecoveryKey) {
-      selfRecoveryLoadedKeyRef.current = null;
-      return () => { active = false; };
-    }
-    selfRecoveryLoadedKeyRef.current = null;
-    AsyncStorage.getItem(activeSelfRecoveryKey)
-      .then((raw) => {
-        if (!active) return;
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object') {
-              setCustomRecovery(parsed);
-            } else {
-              setCustomRecovery(null);
-            }
-          } catch {
-            setCustomRecovery(null);
-          }
-        } else {
-          setCustomRecovery(null);
-        }
-        selfRecoveryLoadedKeyRef.current = activeSelfRecoveryKey;
-      })
-      .catch(() => {
-        if (!active) return;
-        selfRecoveryLoadedKeyRef.current = activeSelfRecoveryKey;
-      });
-    return () => { active = false; };
-  }, [activeSelfRecoveryKey]);
-
-  useEffect(() => {
-    if (!activeSelfRecoveryKey || selfRecoveryLoadedKeyRef.current !== activeSelfRecoveryKey) return;
-    if (customRecovery === null) {
-      AsyncStorage.removeItem(activeSelfRecoveryKey).catch(() => {});
     } else {
-      AsyncStorage.setItem(activeSelfRecoveryKey, JSON.stringify(customRecovery)).catch(() => {});
+      updated = existing.map((g, idx) => {
+        const byDate = extractedDays.find((x) => {
+          const xd = String(x.dateDMY || x.date || '').trim();
+          return xd && String(g.data || '').trim() === xd;
+        });
+        const match = byDate || extractedDays[idx];
+        if (!match) return g;
+        const wTitle = match.workoutTitle || (Array.isArray(match.titles) ? match.titles.join(', ') : '');
+        return {
+          ...g,
+          kj: String(Math.round(Number(match.kj) || 0)),
+          ...(wTitle ? { nota_giorno: g.nota_giorno ? g.nota_giorno : wTitle } : {}),
+        };
+      });
     }
-  }, [activeSelfRecoveryKey, customRecovery]);
+    setCur((prev) => ({
+      ...prev,
+      piano_dati: { ...(prev?.piano_dati || {}), giorni_atleta: updated },
+    }));
+    setDupFeedback(`✅ ${sourceLabel}: aggiornati ${updated.length} giorni (ricorda di premere Salva in basso).`);
+    setTimeout(() => setDupFeedback(''), 6000);
+  };
 
-  // ─── SINCRONIZZAZIONE AUTOMATICA SILENZIOSA (LATO PAZIENTE) ───
-  const [silentUpdateMsg, setSilentUpdateMsg] = useState('');
-  const lastSyncCheckRef = useRef(0);
-  const isSyncingRef = useRef(false);
-  const pazienteRef = useRef(paziente);
-  pazienteRef.current = paziente;
-  const langRef = useRef(lang);
-  langRef.current = lang;
-
-  const checkSilentUpdate = useCallback(async (isManual = false) => {
-    if (doctorPreview || role !== 'patient' || !paziente?.codice) return;
-    const code = paziente.codice;
-
-    const now = Date.now();
-    // Non eseguire verifiche di background più spesso di una volta ogni 15 secondi
-    if (!isManual && now - lastSyncCheckRef.current < 15000) return;
-    lastSyncCheckRef.current = now;
-
-    if (isSyncingRef.current) return;
-    isSyncingRef.current = true;
-
+  const handleSaveIntervalsOnly = async () => {
+    const code = String(cur?.codice || '').trim().toUpperCase();
+    if (!code || isNew) {
+      setIvMsg('⚠️ Salva prima la scheda del paziente per collegare Intervals.icu.');
+      return;
+    }
+    setIvLoading(true);
+    setIvMsg('');
     try {
-      const fresh = await getPaziente(code);
-      if (!fresh) return;
+      await saveIntervalsConfig({
+        codice: code,
+        patient_id: cur.patient_id || cur.piano_dati?.patient_id || '',
+        intervals_athlete_id: ivAthleteId.trim(),
+        intervals_alert_enabled: ivAlertEnabled,
+        intervals_threshold_pct: 10,
+      });
+      setIvMsg('✅ Configurazione Intervals.icu salvata (invisibile al paziente).');
+    } catch (e) {
+      setIvMsg(`❌ ${e?.message || 'Errore salvataggio config Intervals'}`);
+    }
+    setIvLoading(false);
+  };
 
-      if (!fresh.attivo) {
-        setRole(null);
-        setPassErr(tRef.current.loginErr);
-        return;
+  const handleImportWeekIntervals = async () => {
+    const code = String(cur?.codice || '').trim().toUpperCase();
+    if (!ivAthleteId.trim()) {
+      setIvMsg('⚠️ Inserisci prima l’Athlete ID di Intervals.icu (es. i12345).');
+      return;
+    }
+    setIvLoading(true);
+    setIvMsg('');
+    try {
+      if (code && !isNew) {
+        await saveIntervalsConfig({
+          codice: code,
+          patient_id: cur.patient_id || cur.piano_dati?.patient_id || '',
+          intervals_athlete_id: ivAthleteId.trim(),
+          intervals_alert_enabled: ivAlertEnabled,
+          intervals_threshold_pct: 10,
+        });
       }
+      const nDays = (cur.piano_dati?.giorni_atleta || []).length || Number(athNumDays) || 7;
+      const sDate = cur.piano_dati?.giorni_atleta?.[0]?.data || athStartDate;
+      const res = await importIntervalsWeek({
+        athleteId: ivAthleteId.trim(),
+        startDate: sDate,
+        numDays: nDays,
+      });
+      if (!res?.days || res.days.length === 0) {
+        throw new Error('Nessun giorno restituito da Intervals.icu.');
+      }
+      applyExtractedDaysToAthlete(res.days, 'Importato da Intervals.icu');
+      const unstruct = res.days.filter((d) => d.hasUnstructured && d.kj === 0).length;
+      setIvMsg(
+        unstruct > 0
+          ? `✅ kJ importati! Nota: ${unstruct} allenamenti su Intervals non hanno target potenza strutturati (0 kJ stimati).`
+          : '✅ Settimana kJ importata da Intervals.icu! Premi Salva in fondo alla scheda.',
+      );
+    } catch (e) {
+      setIvMsg(`❌ ${e?.message || 'Errore importazione Intervals.icu'}`);
+    }
+    setIvLoading(false);
+  };
 
-      // Confronto deep serialized escludendo log/alimenti auto-salvati dal paziente
-      const stripSelf = (obj) => {
-        if (!obj || typeof obj !== 'object') return obj;
-        const { diario_alimentare, alimenti_personali, ...rest } = obj;
-        return rest;
+  const handleRefreshPatientIntervalsReport = async () => {
+    const code = String(cur?.codice || '').trim().toUpperCase();
+    if (!code || isNew) return;
+    setIvLoading(true);
+    setIvMsg('');
+    try {
+      if (ivAthleteId.trim()) {
+        await saveIntervalsConfig({
+          codice: code,
+          patient_id: cur.patient_id || cur.piano_dati?.patient_id || '',
+          intervals_athlete_id: ivAthleteId.trim(),
+          intervals_alert_enabled: ivAlertEnabled,
+          intervals_threshold_pct: 10,
+        });
+      }
+      await syncIntervalsReports({ codice: code, daysBack: 14, sendPush: false });
+      const rows = await getIntervalsReports({ codice: code, limit: 14 });
+      setIvReports(Array.isArray(rows) ? rows : []);
+      setIvMsg('✅ Report Intervals aggiornato (ultimi 14 giorni).');
+    } catch (e) {
+      setIvMsg(`❌ ${e?.message || 'Errore report Intervals'}`);
+    }
+    setIvLoading(false);
+  };
+
+  const updAnagrafica = (field, val) => {
+    setCur((prev) => ({
+      ...prev,
+      anagrafica: {
+        ...(prev?.anagrafica || {}),
+        [field]: val,
+      },
+    }));
+  };
+
+  const lastVisit = (cur.visite_antropometriche || []).length > 0
+    ? cur.visite_antropometriche[cur.visite_antropometriche.length - 1]
+    : null;
+
+  const getLastVisitData = () => {
+    if (!lastVisit) return null;
+    const inp = lastVisit.input || {};
+    const res = lastVisit.risultati || {};
+    const pl = res.pliche || {};
+    const ci = res.circ || {};
+    const di = res.diam || {};
+    return {
+      peso: inp.peso !== undefined && inp.peso !== "" ? String(inp.peso) : (res.peso ? String(res.peso) : ""),
+      altezza: inp.altezza !== undefined && inp.altezza !== "" ? String(inp.altezza) : (res.altezza ? String(res.altezza) : ""),
+      fcr: inp.fcr !== undefined && inp.fcr !== "" ? String(inp.fcr) : (res.fcr ? String(res.fcr) : ""),
+      tricipite: inp.tricipite !== undefined && inp.tricipite !== "" ? String(inp.tricipite) : (pl.tricipite !== undefined ? String(pl.tricipite) : ""),
+      scapola: inp.scapola !== undefined && inp.scapola !== "" ? String(inp.scapola) : (pl.scapola !== undefined ? String(pl.scapola) : ""),
+      torace: inp.torace !== undefined && inp.torace !== "" ? String(inp.torace) : (pl.torace !== undefined ? String(pl.torace) : ""),
+      addominale: inp.addominale !== undefined && inp.addominale !== "" ? String(inp.addominale) : (pl.addominale !== undefined ? String(pl.addominale) : ""),
+      iliaca: inp.iliaca !== undefined && inp.iliaca !== "" ? String(inp.iliaca) : (pl.iliaca !== undefined ? String(pl.iliaca) : ""),
+      coscia: inp.coscia !== undefined && inp.coscia !== "" ? String(inp.coscia) : (pl.coscia !== undefined ? String(pl.coscia) : ""),
+      braccio: inp.braccio !== undefined && inp.braccio !== "" ? String(inp.braccio) : (ci.braccio !== undefined ? String(ci.braccio) : ""),
+      vita: inp.vita !== undefined && inp.vita !== "" ? String(inp.vita) : (ci.vita !== undefined ? String(ci.vita) : ""),
+      fianchi: inp.fianchi !== undefined && inp.fianchi !== "" ? String(inp.fianchi) : (ci.fianchi !== undefined ? String(ci.fianchi) : ""),
+      cosciaRadice: inp.cosciaRadice !== undefined && inp.cosciaRadice !== "" ? String(inp.cosciaRadice) : (ci.cosciaRadice !== undefined ? String(ci.cosciaRadice) : ""),
+      cosciaMediana: inp.cosciaMediana !== undefined && inp.cosciaMediana !== "" ? String(inp.cosciaMediana) : (ci.cosciaMediana !== undefined ? String(ci.cosciaMediana) : ""),
+      polso: inp.polso !== undefined && inp.polso !== "" ? String(inp.polso) : (di.polso !== undefined ? String(di.polso) : ""),
+      gomito: inp.gomito !== undefined && inp.gomito !== "" ? String(inp.gomito) : (di.gomito !== undefined ? String(di.gomito) : ""),
+      ginocchio: inp.ginocchio !== undefined && inp.ginocchio !== "" ? String(inp.ginocchio) : (di.ginocchio !== undefined ? String(di.ginocchio) : ""),
+      caviglia: inp.caviglia !== undefined && inp.caviglia !== "" ? String(inp.caviglia) : (di.caviglia !== undefined ? String(di.caviglia) : ""),
+    };
+  };
+
+  const handlePrefillAllFromLast = () => {
+    const lastData = getLastVisitData();
+    if (!lastData) return;
+    setAntropoForm((prev) => ({
+      ...prev,
+      ...lastData,
+      dataVisita: prev.dataVisita || new Date().toLocaleDateString("it-IT"),
+      peso: cur.peso_visita ? String(cur.peso_visita) : (lastData.peso || prev.peso),
+      altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : (lastData.altezza || prev.altezza),
+    }));
+  };
+
+  const handleResetPlicheOnly = () => {
+    const lastData = getLastVisitData() || {};
+    setAntropoForm((prev) => ({
+      ...prev,
+      fcr: "",
+      tricipite: "",
+      scapola: "",
+      torace: "",
+      addominale: "",
+      iliaca: "",
+      coscia: "",
+      braccio: "",
+      vita: "",
+      fianchi: "",
+      cosciaRadice: "",
+      cosciaMediana: "",
+      // Mantiene intatti i diametri ossei (scheletrici) e altezza
+      polso: lastData.polso || prev.polso || "",
+      gomito: lastData.gomito || prev.gomito || "",
+      ginocchio: lastData.ginocchio || prev.ginocchio || "",
+      caviglia: lastData.caviglia || prev.caviglia || "",
+    }));
+  };
+
+  const comparisonData = useMemo(() => {
+    const rawList = cur.visite_antropometriche || [];
+    if (rawList.length === 0) return null;
+    const sorted = [...rawList].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const prev = sorted.length >= 2 ? sorted[sorted.length - 2] : null;
+
+    const fRes = first?.risultati || {};
+    const lRes = last?.risultati || {};
+    const pRes = prev?.risultati || {};
+
+    const diff = (a, b) => {
+      const vA = safeNum(a);
+      const vB = safeNum(b);
+      const d = vA - vB;
+      return {
+        val: d,
+        fmt: d > 0 ? `+${d.toFixed(1)}` : d.toFixed(1),
+        str: d === 0 ? "0.0" : (d > 0 ? `+${d.toFixed(1)}` : d.toFixed(1)),
       };
-      const currentSer = JSON.stringify(stripSelf(pazienteRef.current));
-      const freshSer = JSON.stringify(stripSelf(fresh));
+    };
 
-      if (currentSer !== freshSer) {
-        setPaziente(fresh);
-        pazienteRef.current = fresh;
+    return {
+      sorted,
+      count: sorted.length,
+      first,
+      last,
+      prev,
+      fRes,
+      lRes,
+      pRes,
+      deltaTot: {
+        peso: diff(lRes.peso, fRes.peso),
+        fatKg: diff(lRes.grasso?.kg, fRes.grasso?.kg),
+        fatPct: diff(lRes.grasso?.pct, fRes.grasso?.pct),
+        muscKg: diff(lRes.muscolo?.kg, fRes.muscolo?.kg),
+        muscPct: diff(lRes.muscolo?.pct, fRes.muscolo?.pct),
+        sommaPliche: diff(lRes.sommaPliche ?? lRes.pliche?.sommaPliche, fRes.sommaPliche ?? fRes.pliche?.sommaPliche),
+        vita: diff(lRes.circ?.vita, fRes.circ?.vita),
+        fianchi: diff(lRes.circ?.fianchi, fRes.circ?.fianchi),
+        braccio: diff(lRes.circ?.braccio, fRes.circ?.braccio),
+        bmr: diff(lRes.metabolismo?.bmrFITcompX, fRes.metabolismo?.bmrFITcompX),
+      },
+      deltaLast: prev ? {
+        peso: diff(lRes.peso, pRes.peso),
+        fatKg: diff(lRes.grasso?.kg, pRes.grasso?.kg),
+        fatPct: diff(lRes.grasso?.pct, pRes.grasso?.pct),
+        muscKg: diff(lRes.muscolo?.kg, pRes.muscolo?.kg),
+        muscPct: diff(lRes.muscolo?.pct, pRes.muscolo?.pct),
+        sommaPliche: diff(lRes.sommaPliche ?? lRes.pliche?.sommaPliche, pRes.sommaPliche ?? pRes.pliche?.sommaPliche),
+        vita: diff(lRes.circ?.vita, pRes.circ?.vita),
+        fianchi: diff(lRes.circ?.fianchi, pRes.circ?.fianchi),
+      } : null,
+    };
+  }, [cur.visite_antropometriche]);
 
-        if (fresh.piano_dati?.lingua && fresh.piano_dati.lingua !== langRef.current) {
-          setLang(fresh.piano_dati.lingua);
-        }
-        if (fresh.intolleranze) {
-          setFlt(fresh.intolleranze || []);
-        }
-        if (fresh.stagione) {
-          setSeason(fresh.stagione || 'all');
-        }
-
-        const msg = tRef.current.planUpdatedToast || '✨ Piano nutrizionale aggiornato dal Dottore!';
-        setSilentUpdateMsg(msg);
-        setTimeout(() => setSilentUpdateMsg(''), 3500);
-      } else if (isManual) {
-        const msg = tRef.current.planUpToDateToast || '✅ Il tuo piano è già aggiornato all’ultima versione.';
-        setSilentUpdateMsg(msg);
-        setTimeout(() => setSilentUpdateMsg(''), 3000);
-      }
-    } catch (err) {
-      if (isManual) {
-        setSilentUpdateMsg(tRef.current.connErr || '⚠️ Errore di connessione');
-        setTimeout(() => setSilentUpdateMsg(''), 3000);
-      }
-    } finally {
-      isSyncingRef.current = false;
+  const handleOpenAntropoModal = () => {
+    const lastData = getLastVisitData();
+    if (lastData) {
+      setAntropoForm({
+        ...lastData,
+        dataVisita: new Date().toLocaleDateString("it-IT"),
+        peso: cur.peso_visita ? String(cur.peso_visita) : (lastData.peso || ""),
+        altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : (lastData.altezza || ""),
+      });
+    } else {
+      setAntropoForm({
+        dataVisita: new Date().toLocaleDateString("it-IT"),
+        peso: cur.peso_visita ? String(cur.peso_visita) : "",
+        altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : "",
+        fcr: "",
+        tricipite: "",
+        scapola: "",
+        torace: "",
+        addominale: "",
+        iliaca: "",
+        coscia: "",
+        braccio: "",
+        vita: "",
+        fianchi: "",
+        cosciaRadice: "",
+        cosciaMediana: "",
+        polso: "",
+        gomito: "",
+        ginocchio: "",
+        caviglia: "",
+      });
     }
-  }, [role, paziente?.codice]);
+    setAntropoPreview(null);
+    setShowAntropoModal(true);
+  };
 
-  // Ascoltatore automatico:
-  // 1. All’attivazione della pagina (sblocco schermo smartphone, ritorno da WhatsApp/altra app o cambio scheda browser)
-  // 2. Controllo periodico silenzioso ogni 45 secondi a display acceso (incluso cambio giornata a mezzanotte)
-  useEffect(() => {
-    if (role !== 'patient' || !paziente?.codice) return;
-
-    const handleDayRollover = () => {
-      const now = new Date();
-      const nowIso = M.formatIsoDate(now);
-      if (nowIso !== todayIsoKey) {
-        const nextItDay = M.DAYS[now.getDay() === 0 ? 6 : now.getDay() - 1];
-        setTodayIsoKey(nowIso);
-        setDayName(nextItDay);
-        setShopDay(nextItDay);
-        stravaCheckedKeyRef.current = '';
-        stravaAutoAppliedRef.current = '';
-        if (!doctorPreview) {
-          setSelfFitnessWorkout(null);
-          setQuizDone(false);
-        }
-      }
-    };
-
-    const handleVisibilityChange = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        handleDayRollover();
-        checkSilentUpdate(false);
-      }
-    };
-
-    const handleFocus = () => {
-      handleDayRollover();
-      checkSilentUpdate(false);
-    };
-
-    const interval = setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        handleDayRollover();
-        checkSilentUpdate(false);
-      }
-    }, 45000);
-
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleVisibilityChange);
-    }
-    if (typeof window !== 'undefined') {
-      window.addEventListener('focus', handleFocus);
-    }
-
-    return () => {
-      clearInterval(interval);
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', handleVisibilityChange);
-      }
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('focus', handleFocus);
-      }
-    };
-  }, [role, paziente?.codice, checkSilentUpdate, todayIsoKey, doctorPreview]);
-
-  useEffect(() => {
-    if (role === 'patient' && paziente?.codice) {
-      AsyncStorage.getItem(getTourStorageKey(paziente.codice))
-        .then((done) => {
-          if (!done) {
-            setShowTour(true);
+  const getAntropoParams = () => {
+    let calculatedEta = safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta);
+    const dobRaw = cur.anagrafica?.data_nascita || cur.piano_dati?.anagrafica?.data_nascita;
+    if (!calculatedEta && dobRaw) {
+      const parts = String(dobRaw).split(/[\/\-\.]/);
+      if (parts.length === 3) {
+        const isIso = parts[0].length === 4;
+        const d = parseInt(isIso ? parts[2] : parts[0], 10);
+        const m = parseInt(parts[1], 10) - 1;
+        const y = parseInt(isIso ? parts[0] : parts[2], 10);
+        const birth = new Date(y, m, d);
+        if (!isNaN(birth.getTime())) {
+          const now = new Date();
+          calculatedEta = now.getFullYear() - birth.getFullYear();
+          if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) {
+            calculatedEta--;
           }
-        })
-        .catch(() => {});
-    }
-  }, [role, paziente?.codice]);
-
-  const handleCodeSubmit = async (cleanCode) => {
-    setPassInput(cleanCode);
-    await syncPaziente(cleanCode);
-  };
-
-  const handleDoctorLogin = async (email, password) => {
-    await signInDoctor(email, password);
-    setRole('doctor');
-    setPassErr('');
-  };
-
-  const handleSaveWeight = async () => {
-    const raw = String(pesoOggi || '').trim().replace(',', '.');
-    const val = parseFloat(raw);
-    if (isNaN(val) || val < 30 || val > 250) {
-      setPesoMsg('⚠️ Inserisci un peso valido (es. 71.5)');
-      setTimeout(() => setPesoMsg(''), 3000);
-      return;
-    }
-    const todayStr = new Date().toLocaleDateString('it-IT');
-    const updatedPaz = {
-      ...paziente,
-      diario_peso: [...(paziente?.diario_peso || []).filter((x) => x.data !== todayStr), { data: todayStr, peso: val }],
-    };
-    setPaziente(updatedPaz);
-    setPesoOggi('');
-    setPesoMsg(t.weightSaved || '✅ Peso salvato!');
-    setTimeout(() => setPesoMsg(''), 3000);
-    try {
-      if (!doctorPreview) {
-        await salvaPesoPaziente(paziente.codice, val, todayStr);
+        }
       }
-    } catch (e) {
-      console.warn('Errore salvataggio peso:', e);
     }
-  };
+    const safeEta = calculatedEta > 5 ? calculatedEta : 25;
 
-  const handleDeleteWeight = async (dataStr) => {
-    if (!paziente) return;
-    const updatedDiario = (paziente.diario_peso || []).filter((x) => x.data !== dataStr);
-    const updatedPaz = {
-      ...paziente,
-      diario_peso: updatedDiario,
+    const base = {
+      sesso: cur.anagrafica?.sesso || cur.piano_dati?.anagrafica?.sesso || 'M',
+      eta: safeEta,
+      altezza: safeNum(antropoForm.altezza) || safeNum(cur.anagrafica?.altezza) || safeNum(cur.piano_dati?.anagrafica?.altezza) || 175,
+      peso: safeNum(antropoForm.peso) || safeNum(cur.peso_visita) || 70,
+      fcr: safeNum(antropoForm.fcr) || 60,
+      tricipite: safeNum(antropoForm.tricipite),
+      scapola: safeNum(antropoForm.scapola),
+      torace: safeNum(antropoForm.torace),
+      addominale: safeNum(antropoForm.addominale),
+      iliaca: safeNum(antropoForm.iliaca),
+      coscia: safeNum(antropoForm.coscia),
+      braccio: safeNum(antropoForm.braccio),
+      vita: safeNum(antropoForm.vita),
+      fianchi: safeNum(antropoForm.fianchi),
+      cosciaRadice: safeNum(antropoForm.cosciaRadice),
+      cosciaMediana: safeNum(antropoForm.cosciaMediana),
+      polso: safeNum(antropoForm.polso),
+      gomito: safeNum(antropoForm.gomito),
+      ginocchio: safeNum(antropoForm.ginocchio),
+      caviglia: safeNum(antropoForm.caviglia),
+      dataVisita: antropoForm.dataVisita || new Date().toLocaleDateString('it-IT'),
     };
-    setPaziente(updatedPaz);
-    try {
-      if (!doctorPreview) {
-        await eliminaPesoPaziente(paziente.codice, dataStr);
-      }
-    } catch (e) {
-      console.warn('Errore eliminazione peso:', e);
-    }
+
+    return {
+      ...base,
+      pliche: {
+        tricipite: base.tricipite,
+        sottoscapola: base.scapola,
+        scapola: base.scapola,
+        torace: base.torace,
+        addominale: base.addominale,
+        iliaca: base.iliaca,
+        coscia: base.coscia,
+      },
+      circonferenze: {
+        braccio: base.braccio,
+        vita: base.vita,
+        fianchi: base.fianchi,
+        coscia_radice: base.cosciaRadice,
+        coscia_mediana: base.cosciaMediana,
+      },
+      diametri: {
+        polso: base.polso,
+        gomito: base.gomito,
+        ginocchio: base.ginocchio,
+        caviglia: base.caviglia,
+      },
+    };
   };
 
-  const handleLogout = () => {
-    if (doctorPreview) {
-      exitDoctorPreview();
-      return;
+  const handleCalcAntropo = () => {
+    const params = getAntropoParams();
+    const res = calcolaAntropometria(params);
+    setAntropoPreview(res);
+  };
+
+  const handleSaveAntropo = () => {
+    let res = antropoPreview;
+    if (!res) {
+      const params = getAntropoParams();
+      res = calcolaAntropometria(params);
     }
+
+    const nuovaVisita = {
+      id: `vis_${Date.now()}`,
+      data: res.dataVisita,
+      timestamp: Date.now(),
+      risultati: res,
+      input: { ...antropoForm },
+    };
+
+    const updatedVisite = [...(cur.visite_antropometriche || []), nuovaVisita];
+
+    setCur((prev) => ({
+      ...prev,
+      peso_visita: String(res.peso),
+      visite_antropometriche: updatedVisite,
+      ha_antropometria: true,
+      anagrafica: {
+        ...(prev.anagrafica || {}),
+        altezza: String(res.altezza),
+      },
+      piano_dati: {
+        ...(prev.piano_dati || {}),
+        visite_antropometriche: updatedVisite,
+        ha_antropometria: true,
+      },
+    }));
+
+    setAntropoSuccessMsg('✅ Visita salvata con successo!');
+    setTimeout(() => {
+      setAntropoSuccessMsg('');
+      setShowAntropoModal(false);
+      setAntropoPreview(null);
+    }, 1500);
+  };
+
+  const handleDeleteVisit = (vId) => {
     confirmAction({
-      title: t?.confirmLogoutTitle || 'Conferma uscita',
-      message: t?.confirmLogoutMsg || 'Sei sicuro di voler uscire dal tuo piano?',
-      confirmText: t?.confirmExitBtn || 'Esci',
-      cancelText: t?.confirmCancelBtn || 'Annulla',
+      title: 'Elimina Visita',
+      message: 'Sei sicuro di voler eliminare questa visita dallo storico del paziente?',
+      confirmText: 'Elimina',
+      cancelText: 'Annulla',
       isDestructive: true,
       onConfirm: () => {
-        dailyLogLoadedKeyRef.current = null;
-        customFoodsLoadedKeyRef.current = null;
-        selfKjLoadedKeyRef.current = null;
-        selfRecoveryLoadedKeyRef.current = null;
-        lastCloudDailyCoreRef.current = null;
-        setRole(null);
-        setPaziente(null);
-        setPassInput('');
-        setQuizDone(false);
-        setShowTour(false);
-        setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
-        setConsumedPlateItems({});
-        setPeriConsumed({ intra: false, post: false });
-        setCustomIntraC(null);
-        setIntraAdjustMode(null);
-        setCustomAthleteKjMap({});
-        setCustomRecovery(null);
-        setCustomFoods([]);
+        const updated = (cur.visite_antropometriche || []).filter((v) => v.id !== vId);
+        setCur((prev) => ({
+          ...prev,
+          visite_antropometriche: updated,
+          ha_antropometria: updated.length > 0,
+          piano_dati: {
+            ...(prev.piano_dati || {}),
+            visite_antropometriche: updated,
+            ha_antropometria: updated.length > 0,
+          },
+        }));
       },
     });
   };
 
-  const normPaz = useMemo(() => (paziente ? M.normalizePaziente(paziente) : null), [paziente]);
-const isFixedMode = Boolean(normPaz?.modalita_uso && normPaz.modalita_uso !== 'LIBERA');
-const [dietMode, setDietMode] = useState('PIATTO');
-
-useEffect(() => {
-  if (isFixedMode && normPaz?.modalita_uso) {
-    setDietMode(normPaz.modalita_uso);
-  }
-}, [normPaz?.modalita_uso, isFixedMode]);
-
-const handleAddDiaryEntry = (mealKey, entry) => {
-  setDiaryEntries((prev) => ({
-    ...prev,
-    [mealKey]: [...(prev[mealKey] || []), entry],
-  }));
-};
-
-const handleRemoveDiaryEntry = (mealKey, entryId) => {
-  setDiaryEntries((prev) => ({
-    ...prev,
-    [mealKey]: (prev[mealKey] || []).filter((x) => x.id !== entryId),
-  }));
-};
-
-const handleRemoveConsumedRecipe = (mealKey) => {
-  setConsumedRecipes((prev) => {
-    const next = { ...prev };
-    delete next[mealKey];
-    return next;
-  });
-};
-
-const handleToggleConsumedRecipe = (recipeItem, mealKey) => {
-  if (!recipeItem) return;
-  const mKey = mealKey || recipeItem.m || meal;
-  const normC = Number(recipeItem.totC ?? recipeItem.c ?? recipeItem.gC ?? 0) || 0;
-  const normP = Number(recipeItem.totP ?? recipeItem.p ?? recipeItem.gP ?? 0) || 0;
-  const normF = Number(recipeItem.totF ?? recipeItem.f ?? recipeItem.gF ?? 0) || 0;
-  const normKcal = Math.round(Number(recipeItem.kcal) || ((normC * 4) + (normP * 4) + (normF * 9)));
-  setConsumedRecipes((prev) => {
-    if (prev?.[mKey]?.id === recipeItem.id) {
-      const next = { ...prev };
-      delete next[mKey];
-      return next;
-    }
-    return {
-      ...prev,
-      [mKey]: {
-        id: recipeItem.id,
-        title: recipeItem.title || trRecipeText(recipeItem, lang)?.title || 'Ricetta',
-        ingredientsLabel: recipeItem.ingredientsLabel || '',
-        steps: recipeItem.steps || '',
-        kcal: normKcal,
-        totC: Math.round(normC * 10) / 10,
-        totP: Math.round(normP * 10) / 10,
-        totF: Math.round(normF * 10) / 10,
-      },
-    };
-  });
-};
-
-const handlePickPantryPhoto = async (preferCamera = true) => {
-  setPantryAiErr('');
-  try {
-    const pic = await pickAndCompressPhotoWeb(lang, 1200, 0.82, preferCamera);
-    if (pic) setPantryPhotoData(pic);
-  } catch (err) {
-    setPantryAiErr(err?.message || 'Errore foto');
-  }
-};
-
-const handleGeneratePantryRecipe = async (curMealTarget) => {
-  if (!normPaz?.allow_ai_diario || pantryAiLoading) return;
-  const txt = String(pantry[meal] || '').trim();
-  if (!txt && !pantryPhotoData?.base64) {
-    setPantryAiErr(
-      lang === 'de' ? 'Bitte gib deine Zutaten ein oder mache ein Kühlschrank-Foto.'
-      : lang === 'fr' ? 'Indiquez vos ingrédients ou prenez une photo du frigo.'
-      : lang === 'en' ? 'Enter your ingredients or take a fridge photo first.'
-      : 'Scrivi prima cosa hai in casa oppure scatta una foto al frigo.'
-    );
-    return;
-  }
-  if (!paziente?.codice) return;
-  setPantryAiLoading(true);
-  setPantryAiErr('');
-  try {
-    const tC = Math.round(curMealTarget?.c || 0);
-    const tP = Math.round(curMealTarget?.p || 0);
-    const tF = Math.round(curMealTarget?.f || 0);
-    const tKcal = Math.round((tC * 4) + (tP * 4) + (tF * 9));
-    const res = await analizzaPastoAI({
-      codice: paziente.codice,
-      mode: 'pantry_recipe',
-      meal,
-      text: txt || undefined,
-      imageBase64: pantryPhotoData?.base64 || undefined,
-      mimeType: pantryPhotoData?.mimeType || undefined,
-      targets: { kcal: tKcal, c: tC, p: tP, f: tF },
-      intolerances: { flt, bad: bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : [] },
-      lang,
-    });
-    if (!res?.recipe) {
-      throw new Error(
-        lang === 'de' ? 'Kein passendes Rezept erstellt.'
-        : lang === 'fr' ? 'Aucune recette générée.'
-        : lang === 'en' ? 'Could not generate a recipe.'
-        : 'Nessuna ricetta generata, riprova con altri ingredienti.'
-      );
-    }
-    setPantryAiResults((prev) => ({
-      ...prev,
-      [meal]: {
-        id: `ai_pantry_${meal}_${Date.now()}`,
-        title: res.recipe.title,
-        ingredientsLabel: res.recipe.ingredientsLabel,
-        steps: res.recipe.steps,
-        kcal: res.recipe.kcal,
-        c: res.recipe.c,
-        p: res.recipe.p,
-        f: res.recipe.f,
-        warning: res.recipe.warning || '',
-        remainingToday: res.remainingToday,
-      },
-    }));
-  } catch (err) {
-    setPantryAiErr(err?.message || 'Errore AI');
-  } finally {
-    setPantryAiLoading(false);
-  }
-};
-
-const handleTogglePeriConsumed = (field, val) => {
-  setPeriConsumed((prev) => ({
-    ...prev,
-    [field]: val !== undefined ? Boolean(val) : !prev[field],
-  }));
-};
-
-const handleChangeCustomIntra = (val) => {
-  if (val === null) {
-    setCustomIntraC(null);
-    setIntraAdjustMode(null);
-    return;
-  }
-  const clean = String(val).replace(/[^0-9.,]/g, '');
-  setCustomIntraC(clean);
-  const num = parseFloat(clean.replace(',', '.'));
-  if (Number.isFinite(num) && num > 0) {
-    setPeriConsumed((prev) => (prev.intra ? prev : { ...prev, intra: true }));
-  }
-};
-
-const handleAddCustomFood = (foodObj) => {
-  if (!foodObj || !foodObj.id) return;
-  setCustomFoods((prev) => {
-    const next = [foodObj, ...prev.filter((x) => x.id !== foodObj.id)];
-    if (savedCode && !doctorPreview) {
-      salvaAlimentiPersonali(savedCode, next).catch(() => {});
-      setPaziente((p) => (p ? { ...p, alimenti_personali: next } : p));
-    }
-    return next;
-  });
-};
-
-const handleRemoveCustomFood = (foodId) => {
-  setCustomFoods((prev) => {
-    const next = prev.filter((x) => x.id !== foodId);
-    if (savedCode && !doctorPreview) {
-      salvaAlimentiPersonali(savedCode, next).catch(() => {});
-      setPaziente((p) => (p ? { ...p, alimenti_personali: next } : p));
-    }
-    return next;
-  });
-};
-  const todayDMY = useMemo(() => M.formatDateDMY(new Date()), []);
-  const prevDiaryEntries = useMemo(() => {
-    const diaryMap = normPaz?.diario_alimentare || {};
-    const prevKeys = Object.keys(diaryMap)
-      .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && k < todayIsoKey)
-      .sort((a, b) => b.localeCompare(a));
-    for (const k of prevKeys) {
-      const entries = diaryMap[k]?.diaryEntries;
-      if (entries && Object.values(entries).some((arr) => Array.isArray(arr) && arr.length > 0)) {
-        return entries;
-      }
-    }
-    return {};
-  }, [normPaz?.diario_alimentare, todayIsoKey]);
-  const athleteDays = useMemo(() => {
-    const rawDays = normPaz?.piano_dati?.giorni_atleta || [];
-    if (normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta || rawDays.length === 0) {
-      return rawDays;
-    }
-    return M.getSelfManagedAthleteWeek ? M.getSelfManagedAthleteWeek(rawDays) : rawDays;
-  }, [normPaz]);
-
-  // Sync cloud dei kJ settimanali inseriti dall'atleta in autogestione
+  // Auto-allineamento visite: se una visita salvata ha il vecchio calcolo o il default 44 mm, ricalcola con le formule FITcompX calibrate
   useEffect(() => {
-    if (doctorPreview) return;
-    if (!activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
-    if (!savedCode || normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta) return;
-    const timer = setTimeout(() => {
-      const daysSummary = (athleteDays || []).map((g, idx) => {
-        const k = g.id || g.data;
-        const v = customAthleteKjMap[k];
-        return {
-          id: g.id || `ath_week_${idx + 1}`,
-          data: g.data || '',
-          nome: g.nome || '',
-          kj: (v !== undefined && v !== '') ? Number(v) : null,
+    const rawVisite = cur.visite_antropometriche || [];
+    let hasMismatch = false;
+    const repaired = rawVisite.map((v) => {
+      const inp = v.input || {};
+      const tri = parseFloat(String(inp.tricipite || 0).replace(',', '.'));
+      const sca = parseFloat(String(inp.scapola || inp.sottoscapola || 0).replace(',', '.'));
+      const tor = parseFloat(String(inp.torace || 0).replace(',', '.'));
+      const add = parseFloat(String(inp.addominale || 0).replace(',', '.'));
+      const ili = parseFloat(String(inp.iliaca || 0).replace(',', '.'));
+      const cos = parseFloat(String(inp.coscia || 0).replace(',', '.'));
+      const inputSum = tri + sca + tor + add + ili + cos;
+      if (inputSum > 0) {
+        const parseNum = (val, fb = 0) => {
+          if (typeof val === 'number') return isNaN(val) ? fb : val;
+          if (!val) return fb;
+          const n = parseFloat(String(val).replace(',', '.').trim());
+          return isNaN(n) ? fb : n;
         };
-      });
-      salvaDiarioPaziente(savedCode, '__self_kj_week', {
-        updatedAt: Date.now(),
-        map: customAthleteKjMap,
-        days: daysSummary,
-      }).catch(() => {});
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [activeSelfKjKey, customAthleteKjMap, savedCode, normPaz?.metodo, normPaz?.allow_self_kj_atleta, athleteDays]);
-
-  const activeAthleteDay = useMemo(() => {
-    if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0) return null;
-    if (athleteDayId) {
-      const found = athleteDays.find((g) => g.id === athleteDayId);
-      if (found) return found;
-    }
-    const matchToday = athleteDays.find((g) => g.data === todayDMY || g.data === M.formatIsoDate(new Date()));
-    if (matchToday) return matchToday;
-    return athleteDays[0];
-  }, [normPaz?.metodo, athleteDays, athleteDayId, todayDMY]);
-
-const allTargetDays = useMemo(() => {
-  if (normPaz?.metodo === 'ATLETA' && athleteDays.length > 0) {
-    return athleteDays.map((g, idx) => ({
-      id: g.id || `ath_${idx}`,
-      label: g.nome ? `${trDayLabel(g.nome, lang)} (${g.data})` : g.data,
-      shortLabel: trDayLabel(g.nome || g.data, lang),
-      dayKey: g.data,
-      isAthlete: true,
-      athleteDay: g,
-    }));
-  }
-  return M.DAYS.map((d) => ({
-    id: d,
-    label: t.days[d]?.toUpperCase() || d,
-    shortLabel: t.days[d] || d,
-    dayKey: d,
-    isAthlete: false,
-  }));
-}, [normPaz, athleteDays, t, lang]);
-
-
-  const penultimateDay = useMemo(() => {
-    if (normPaz?.metodo !== 'ATLETA' || athleteDays.length < 2) return null;
-    return athleteDays[athleteDays.length - 2];
-  }, [normPaz?.metodo, athleteDays]);
-
-  const isPenultimateDay = useMemo(() => {
-    if (!penultimateDay || normPaz?.allow_self_kj_atleta) return false;
-    return todayDMY === penultimateDay.data || activeAthleteDay?.id === penultimateDay.id;
-  }, [penultimateDay, todayDMY, activeAthleteDay, normPaz?.allow_self_kj_atleta]);
-
-  const isPlanExpired = useMemo(() => {
-    if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0 || normPaz?.allow_self_kj_atleta) return false;
-    const lastDay = athleteDays[athleteDays.length - 1];
-    return M.isDateAfter(todayDMY, lastDay.data);
-  }, [normPaz?.metodo, athleteDays, todayDMY, normPaz?.allow_self_kj_atleta]);
-
-  const activeAthleteDayKey = normPaz?.metodo === 'ATLETA' && activeAthleteDay
-    ? (activeAthleteDay.id || activeAthleteDay.data || null)
-    : null;
-  const activeOverrideKj = (
-    normPaz?.metodo === 'ATLETA' &&
-    normPaz?.allow_self_kj_atleta &&
-    activeAthleteDayKey &&
-    customAthleteKjMap[activeAthleteDayKey] !== undefined
-  )
-    ? customAthleteKjMap[activeAthleteDayKey]
-    : null;
-
-  const handleChangeAthleteKj = (dayKey, rawVal) => {
-    if (!dayKey) return;
-    if (rawVal === null) {
-      setCustomAthleteKjMap((prev) => {
-        const next = { ...prev };
-        delete next[dayKey];
-        return next;
-      });
-      return;
-    }
-    const digits = String(rawVal).replace(/[^0-9]/g, '');
-    if (digits === '') {
-      setCustomAthleteKjMap((prev) => ({ ...prev, [dayKey]: '' }));
-      return;
-    }
-    const clamped = Math.max(0, Math.min(7000, parseInt(digits, 10) || 0));
-    setCustomAthleteKjMap((prev) => ({ ...prev, [dayKey]: String(clamped) }));
-  };
-
-  const stopFitRecordingTracks = () => {
-    try {
-      if (fitRecorderRef.current && fitRecorderRef.current.state !== 'inactive') fitRecorderRef.current.stop();
-    } catch (_) {}
-    try {
-      if (fitStreamRef.current) fitStreamRef.current.getTracks().forEach((tr) => tr.stop());
-    } catch (_) {}
-    fitRecorderRef.current = null;
-    fitStreamRef.current = null;
-    fitChunksRef.current = [];
-    setFitAiRecording(false);
-  };
-
-  const stravaAutoAppliedRef = useRef('');
-
-  const applyStravaWorkoutToFitness = useCallback((w) => {
-    if (!w || normPaz?.metodo !== 'FITNESS') return;
-    const pesoVal = M.toNum(normPaz?.peso_visita) || 70;
-    const mins = Math.max(10, Math.min(480, Number(w.durationMin) || 60));
-    const intensity = ['recupero', 'leggera', 'media', 'intensa'].includes(w.intensity) ? w.intensity : 'leggera';
-    const activity = ['cycling', 'running', 'swimming', 'gym', 'walking'].includes(w.activity) ? w.activity : 'cycling';
-    const slot = w.slot || 'lunch';
-    const est = M.estimateFitnessWorkoutDelta({
-      activity,
-      durationMin: mins,
-      intensity,
-      peso: pesoVal,
-      reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
-      riposo: normPaz?.piano_dati?.riposo_fitness || normPaz?.piano_dati?.off,
-    });
-    setSlot1(slot);
-    setDayType('ON');
-    setSelfFitnessWorkout({
-      active: true,
-      activity,
-      durationMin: mins,
-      intensity,
-      slot,
-      deltaKcal: est.deltaKcal,
-      carbPct: est.carbPct,
-      protPct: est.protPct,
-      fatPct: est.fatPct,
-      isCarbBoost: est.isCarbBoost,
-      source: 'strava',
-      summary: w.activityName || 'Strava',
-    });
-  }, [normPaz?.metodo, normPaz?.peso_visita, normPaz?.fitness_reintegro_pct]);
-
-  useEffect(() => {
-    const code = (normPaz?.codice || '').trim().toUpperCase();
-    if (role !== 'patient' || doctorPreview || !code || !normPaz?.allow_strava_amatore) return;
-    const key = `${code}_${todayIsoKey}`;
-    if (stravaCheckedKeyRef.current === key) return;
-    stravaCheckedKeyRef.current = key;
-    getPatientStravaStatus(code)
-      .then((res) => {
-        setStravaStatus(res || null);
-        if (res?.todayWorkout && res.todayWorkout.dateIso === todayIsoKey && normPaz?.metodo === 'FITNESS' && !selfFitnessWorkout && stravaAutoAppliedRef.current !== key) {
-          stravaAutoAppliedRef.current = key;
-          applyStravaWorkoutToFitness(res.todayWorkout);
+        let etaCalc = parseNum(inp.eta, 0);
+        const dataNascita = cur.piano_dati?.anagrafica?.data_nascita || cur.anagrafica?.data_nascita || '';
+        if (!etaCalc && dataNascita) {
+          const parts = dataNascita.split(/[-/.]/);
+          if (parts.length === 3) {
+            const bDate = parts[0].length === 4
+              ? new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10))
+              : new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+            if (!isNaN(bDate.getTime())) {
+              let refDate = new Date();
+              const vDateStr = v.data || inp.dataVisita;
+              if (vDateStr) {
+                const vp = vDateStr.split(/[-/.]/);
+                if (vp.length === 3) {
+                  refDate = vp[0].length === 4
+                    ? new Date(parseInt(vp[0], 10), parseInt(vp[1], 10) - 1, parseInt(vp[2], 10))
+                    : new Date(parseInt(vp[2], 10), parseInt(vp[1], 10) - 1, parseInt(vp[0], 10));
+                }
+              }
+              const diffMs = refDate.getTime() - bDate.getTime();
+              etaCalc = Number((diffMs / (365.25 * 24 * 60 * 60 * 1000)).toFixed(1));
+            }
+          }
         }
-      })
-      .catch(() => {});
-  }, [role, doctorPreview, normPaz?.codice, normPaz?.allow_strava_amatore, normPaz?.metodo, todayIsoKey, selfFitnessWorkout, applyStravaWorkoutToFitness]);
-
-  useEffect(() => {
-    const code = (normPaz?.codice || '').trim().toUpperCase();
-    const key = `${code}_${todayIsoKey}`;
-    if (stravaStatus?.todayWorkout && stravaStatus.todayWorkout.dateIso === todayIsoKey && normPaz?.metodo === 'FITNESS' && !selfFitnessWorkout && stravaAutoAppliedRef.current !== key) {
-      stravaAutoAppliedRef.current = key;
-      applyStravaWorkoutToFitness(stravaStatus.todayWorkout);
-    }
-  }, [stravaStatus, normPaz?.codice, normPaz?.metodo, todayIsoKey, selfFitnessWorkout, applyStravaWorkoutToFitness]);
-
-  const handleConnectStrava = async () => {
-    const code = (normPaz?.codice || '').trim().toUpperCase();
-    if (!code || stravaLoading) return;
-    setStravaErr('');
-    setStravaLoading(true);
-    try {
-      const redirectUri = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : 'https://b-sportlab-app2.vercel.app/';
-      const res = await getStravaAuthUrl(code, redirectUri);
-      if (res?.url) {
-        if (Platform.OS === 'web' && typeof window !== 'undefined') {
-          window.location.href = res.url;
-        } else {
-          await Linking.openURL(res.url);
+        if (!etaCalc || etaCalc <= 0) etaCalc = safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta) || 25;
+        const cosRad = parseNum(inp.cosciaRadice, 54);
+        const fallbackAlt = parseNum(cur.anagrafica?.altezza, parseNum(cur.piano_dati?.anagrafica?.altezza, 175));
+        const newRes = calcolaAntropometria({
+          peso: parseNum(inp.peso, cur.peso_visita || 70),
+          altezza: parseNum(inp.altezza, fallbackAlt),
+          sesso: inp.sesso || cur.piano_dati?.anagrafica?.sesso || cur.anagrafica?.sesso || 'M',
+          eta: etaCalc,
+          fcr: parseNum(inp.fcr, 60),
+          tricipite: tri,
+          scapola: sca,
+          torace: tor,
+          addominale: add,
+          iliaca: ili,
+          coscia: cos,
+          braccio: parseNum(inp.braccio, 30),
+          vita: parseNum(inp.vita, 78),
+          fianchi: parseNum(inp.fianchi, 95),
+          cosciaRadice: cosRad,
+          cosciaMediana: parseNum(inp.cosciaMediana, Number((cosRad * 0.93).toFixed(1))),
+          polso: parseNum(inp.polso, 5.5),
+          gomito: parseNum(inp.gomito, 6.8),
+          ginocchio: parseNum(inp.ginocchio, 9.5),
+          caviglia: parseNum(inp.caviglia, 7.0),
+          dataVisita: v.data || inp.dataVisita || '',
+        });
+        const oldR = v.risultati;
+        const needsRepair = !oldR
+          || (Math.abs(inputSum - 44) > 1 && oldR.sommaPliche === 44)
+          || Math.abs((oldR.grasso?.pct || 0) - newRes.grasso.pct) > 0.25
+          || Math.abs((oldR.ossa?.kg || 0) - newRes.ossa.kg) > 0.25
+          || Math.abs((oldR.muscolo?.kg || 0) - newRes.muscolo.kg) > 0.25
+          || Math.abs((oldR.metabolismo?.bmrFITcompX || 0) - newRes.metabolismo.bmrFITcompX) > 10
+          || Math.abs((oldR.fisiologia?.tbwLitri || 0) - newRes.fisiologia.tbwLitri) > 0.25
+          || oldR.ossa?.biotipo !== newRes.ossa.biotipo;
+        if (needsRepair) {
+          hasMismatch = true;
+          return { ...v, risultati: newRes };
         }
       }
-    } catch (e) {
-      setStravaErr(e?.message || 'Errore Strava');
-    } finally {
-      setStravaLoading(false);
-    }
-  };
-
-  const handleSyncStravaToday = async () => {
-    const code = (normPaz?.codice || '').trim().toUpperCase();
-    if (!code || stravaLoading) return;
-    setStravaErr('');
-    setStravaLoading(true);
-    try {
-      const res = await syncPatientStravaToday(code);
-      setStravaStatus(res || null);
-      if (res?.todayWorkout && res.todayWorkout.dateIso === todayIsoKey && normPaz?.metodo === 'FITNESS') {
-        applyStravaWorkoutToFitness(res.todayWorkout);
-      }
-      return res;
-    } catch (e) {
-      setStravaErr(e?.message || 'Errore sincronizzazione Strava');
-      return null;
-    } finally {
-      setStravaLoading(false);
-    }
-  };
-
-  const handleDisconnectStrava = async () => {
-    const code = (normPaz?.codice || '').trim().toUpperCase();
-    if (!code || stravaLoading) return;
-    setStravaLoading(true);
-    setStravaErr('');
-    try {
-      await disconnectPatientStrava(code);
-      setStravaStatus({ connected: false, todayWorkout: null });
-    } catch (e) {
-      setStravaErr(e?.message || 'Errore disconnessione Strava');
-    } finally {
-      setStravaLoading(false);
-    }
-  };
-
-  const openFitnessBuilder = () => {
-    stopFitRecordingTracks();
-    setFitAiErr('');
-    setFitAiText('');
-    setFitAiLoading(false);
-    setFitDraft({
-      activity: selfFitnessWorkout?.activity || 'cycling',
-      durationMin: String(selfFitnessWorkout?.durationMin || 60),
-      intensity: selfFitnessWorkout?.intensity || 'leggera',
-      slot: selfFitnessWorkout?.slot || (slot1 !== 'none' ? slot1 : 'lunch'),
-      summary: selfFitnessWorkout?.summary || '',
-      transcript: '',
+      return v;
     });
-    setShowFitnessBuilder(true);
-  };
-
-  const closeFitnessBuilder = () => {
-    stopFitRecordingTracks();
-    setShowFitnessBuilder(false);
-  };
-
-  const runFitnessAiParse = async ({ mode, audioData, textStr }) => {
-    const code = (paziente?.codice || '').trim().toUpperCase();
-    if (!code) return;
-    setFitAiLoading(true);
-    setFitAiErr('');
-    try {
-      const data = await analizzaPastoAI({
-        codice: code,
-        mode,
-        lang,
-        audioBase64: audioData?.base64 || undefined,
-        mimeType: audioData?.mimeType || undefined,
-        text: textStr ? String(textStr).trim() : undefined,
-      });
-      const w = data?.workout;
-      if (!w) {
-        setFitAiErr(lang === 'de' ? 'Training konnte nicht erkannt werden.' : lang === 'fr' ? 'Séance non reconnue.' : lang === 'en' ? 'Could not recognize workout details.' : 'Non sono riuscito a capire i dettagli dell’allenamento.');
-        return;
-      }
-      setFitDraft({
-        activity: w.activity || 'cycling',
-        durationMin: String(w.durationMin || 60),
-        intensity: w.intensity || 'leggera',
-        slot: w.slot || 'lunch',
-        summary: w.summary || '',
-        transcript: w.transcript || '',
-      });
-    } catch (err) {
-      setFitAiErr(err?.message || (lang === 'de' ? 'KI-Fehler' : lang === 'fr' ? 'Erreur IA' : lang === 'en' ? 'AI error' : 'Errore AI'));
-    } finally {
-      setFitAiLoading(false);
+    if (hasMismatch) {
+      setCur((prev) => ({
+        ...prev,
+        visite_antropometriche: repaired,
+        piano_dati: {
+          ...(prev.piano_dati || {}),
+          visite_antropometriche: repaired,
+        },
+      }));
     }
-  };
+  }, [cur.codice]);
 
-  const handleToggleFitVoice = async () => {
-    if (fitAiRecording) {
+  // Carica libreria integratori frequenti salvata
+  useEffect(() => {
+    (async () => {
       try {
-        if (fitRecorderRef.current && fitRecorderRef.current.state !== 'inactive') fitRecorderRef.current.stop();
-      } catch (_) {}
-      setFitAiRecording(false);
-      return;
-    }
-    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder === 'undefined') {
-      setFitAiErr(lang === 'de'
-        ? 'Mikrofon nicht unterstützt. Nutze das Textfeld unten.'
-        : lang === 'fr'
-        ? 'Micro non pris en charge. Utilisez le champ texte ci-dessous.'
-        : lang === 'en'
-        ? 'Microphone not supported here. Use the text box below.'
-        : 'Microfono non supportato qui. Scrivi o detta con la tastiera nel campo qui sotto.');
-      return;
-    }
-    setFitAiErr('');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      fitStreamRef.current = stream;
-      const candidateTypes = ['audio/webm', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg', 'audio/ogg;codecs=opus'];
-      const chosenType = candidateTypes.find((mt) => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(mt)) || '';
-      const recorder = chosenType ? new window.MediaRecorder(stream, { mimeType: chosenType }) : new window.MediaRecorder(stream);
-      fitChunksRef.current = [];
-      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) fitChunksRef.current.push(ev.data); };
-      recorder.onstop = () => {
-        const rawMime = recorder.mimeType || chosenType || 'audio/webm';
-        const mimeType = String(rawMime).split(';')[0].trim().toLowerCase() || 'audio/webm';
-        const blob = new Blob(fitChunksRef.current, { type: rawMime });
-        try { stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
-        fitStreamRef.current = null;
-        fitRecorderRef.current = null;
-        setFitAiRecording(false);
-        if (!blob || blob.size < 400) {
-          setFitAiErr(lang === 'de' ? 'Aufnahme zu kurz.' : lang === 'fr' ? 'Enregistrement trop court.' : lang === 'en' ? 'Recording too short.' : 'Registrazione troppo breve.');
-          return;
+        const saved = await AsyncStorage.getItem(DOC_SUPP_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setDocSuppLibrary(parsed);
+          }
         }
-        const reader = new FileReader();
-        reader.onload = () => {
-          const dataStr = String(reader.result || '');
-          const commaIdx = dataStr.indexOf(',');
-          const base64 = commaIdx !== -1 ? dataStr.slice(commaIdx + 1) : dataStr.replace(/^data:.*?;base64,/, '');
-          runFitnessAiParse({ mode: 'workout_audio', audioData: { base64, mimeType } });
-        };
-        reader.readAsDataURL(blob);
-      };
-      fitRecorderRef.current = recorder;
-      recorder.start(250);
-      setFitAiRecording(true);
-    } catch (_) {
-      setFitAiErr(lang === 'de'
-        ? 'Mikrofonzugriff verweigert. Nutze das Textfeld unten.'
-        : lang === 'fr'
-        ? 'Accès micro refusé. Utilisez le champ texte ci-dessous.'
-        : lang === 'en'
-        ? 'Microphone permission denied. Type below instead.'
-        : 'Accesso al microfono negato. Puoi scrivere o dettare da tastiera qui sotto.');
-    }
-  };
-
-  const applyFitDraftToDay = () => {
-    const mins = Math.max(10, Math.min(480, Math.round(parseFloat(String(fitDraft.durationMin || '60').replace(',', '.')) || 60)));
-    const pesoVal = M.toNum(normPaz?.peso_visita) || 70;
-    const est = M.estimateFitnessWorkoutDelta({
-      activity: fitDraft.activity,
-      durationMin: mins,
-      intensity: fitDraft.intensity,
-      peso: pesoVal,
-      reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
-      riposo: normPaz?.piano_dati?.riposo_fitness || normPaz?.piano_dati?.off,
-    });
-    const nextFit = {
-      active: true,
-      activity: fitDraft.activity,
-      durationMin: mins,
-      intensity: fitDraft.intensity,
-      slot: fitDraft.slot || 'lunch',
-      deltaKcal: est.deltaKcal,
-      carbPct: est.carbPct,
-      protPct: est.protPct,
-      fatPct: est.fatPct,
-      isCarbBoost: est.isCarbBoost,
-      isRestSplit: est.isRestSplit,
-      summary: fitDraft.summary || '',
-    };
-    setSelfFitnessWorkout(nextFit);
-    setDayType('ON');
-    setFitnessWorkoutId(null);
-    setSlot1(nextFit.slot);
-    setResults({ Colazione: [], Pranzo: [], Merenda: [], Cena: [] });
-    closeFitnessBuilder();
-  };
-
-  const daily = useMemo(() => {
-    if (!paziente) return null;
-    return M.computeDailyTargets(paziente, {
-      dayType,
-      dayName: normPaz?.metodo === 'ATLETA' ? (activeAthleteDay?.nome || activeAthleteDay?.data) : dayName,
-      slots: [slot1, slot2],
-      athleteDayIndex: normPaz?.metodo === 'ATLETA' && activeAthleteDay
-        ? athleteDays.findIndex((g) => g.id === activeAthleteDay.id)
-        : null,
-      fitnessWorkoutId,
-      overrideKj: activeOverrideKj,
-      overrideRecovery: (normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta) ? customRecovery : null,
-      selfFitnessWorkout: (normPaz?.metodo === 'FITNESS' && normPaz?.allow_self_fitness_workout) ? selfFitnessWorkout : null,
-    });
-  }, [paziente, normPaz, dayType, dayName, slot1, slot2, activeAthleteDay, athleteDays, fitnessWorkoutId, activeOverrideKj, customRecovery, selfFitnessWorkout]);
-
-  const plateMealsForDaily = useMemo(() => {
-    if (!daily) return {};
-    const badArr = bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : [];
-    return M.buildComponiPiattoMeals(daily, flt, badArr, skippedPlateMeals);
-  }, [daily, flt, bad, skippedPlateMeals]);
-
-  const handleToggleSkipPlateMeal = useCallback((mealKey) => {
-    setSkippedPlateMeals((prev) => {
-      const exists = prev.includes(mealKey);
-      return exists ? prev.filter((x) => x !== mealKey) : [...prev, mealKey];
-    });
+      } catch (e) {
+        console.warn('Errore lettura memoria integratori:', e);
+      }
+    })();
   }, []);
 
-  const handleToggleConsumedPlate = useCallback((mealKey, itemId, itemData) => {
-    const key = `${mealKey}_${itemId}`;
-    setConsumedPlateItems((prev) => {
-      const next = { ...prev };
-      if (next[key]) {
-        delete next[key];
-      } else {
-        next[key] = {
-          meal: mealKey,
-          id: itemId,
-          nome: itemData.nome,
-          gCrudo: itemData.gCrudo,
-          gCotto: itemData.gCotto,
-          kcal: itemData.kcal,
-          p: itemData.p,
-          c: itemData.c,
-          f: itemData.f,
-        };
-      }
-
-      // Ricalcola tutti gli alimenti spuntati di questo pasto con il solutore multi-macro completo
-      const mData = plateMealsForDaily?.[mealKey];
-      if (mData && M.solveComponiPiattoMeal) {
-        const prefix = `${mealKey}_`;
-        const checkedIds = Object.keys(next)
-          .filter((k) => k.startsWith(prefix) && next[k])
-          .map((k) => k.slice(prefix.length));
-        const solved = M.solveComponiPiattoMeal(mData, checkedIds);
-        checkedIds.forEach((cid) => {
-          const ck = `${prefix}${cid}`;
-          if (!next[ck]) return;
-          const effG = solved.gramsById[cid] !== undefined ? solved.gramsById[cid] : next[ck].gCrudo;
-          const effCotto = solved.gCottoById[cid] !== undefined ? solved.gCottoById[cid] : next[ck].gCotto;
-          const effM = solved.macrosById[cid];
-          next[ck] = {
-            ...next[ck],
-            gCrudo: effG,
-            gCotto: effCotto,
-            kcal: effM ? effM.kcal : next[ck].kcal,
-            p: effM ? effM.p : next[ck].p,
-            c: effM ? effM.c : next[ck].c,
-            f: effM ? effM.f : next[ck].f,
-          };
-        });
-      }
-
-      return next;
-    });
-  }, [plateMealsForDaily]);
-
-  // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
-  useEffect(() => {
-    if (doctorPreview || role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
-    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, customKj: activeOverrideKj, customRecovery, selfFitnessWorkout });
-    if (lastCloudDailyCoreRef.current === coreSerialized) return;
-
-    const timer = setTimeout(() => {
-      const targetKcal = Math.round(((daily?.totP || 0) * 4) + ((daily?.totC || 0) * 4) + ((daily?.totF || 0) * 9)) || daily?.kcalGiorno || 0;
-      const payload = {
-        date: todayIsoKey,
-        updatedAt: Date.now(),
-        dietMode,
-        diaryEntries,
-        consumedPlateItems,
-        consumedRecipes,
-        periConsumed,
-        customIntraC,
-        intraAdjustMode,
-        customKj: activeOverrideKj !== null && activeOverrideKj !== '' ? Number(activeOverrideKj) : null,
-        baseKj: normPaz?.metodo === 'ATLETA' ? (M.toNum(activeAthleteDay?.kj) || 0) : 0,
-        customRecovery: (normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta && customRecovery) ? customRecovery : null,
-        selfFitnessWorkout: (normPaz?.metodo === 'FITNESS' && normPaz?.allow_self_fitness_workout && selfFitnessWorkout?.active) ? selfFitnessWorkout : null,
-        target: {
-          kcal: targetKcal,
-          c: Math.round(daily?.totC || 0),
-          p: Math.round(daily?.totP || 0),
-          f: Math.round(daily?.totF || 0),
-          hasWorkout: Boolean(daily?.hasWorkout),
-          baseIntraC: daily?.hasWorkout ? (daily?.intraC || 0) : 0,
-          postC: daily?.hasWorkout ? (daily?.postC || 0) : 0,
-          postP: daily?.hasWorkout ? (daily?.postP || 0) : 0,
-          postF: daily?.hasWorkout ? (daily?.postF || 0) : 0,
-        },
-      };
-      lastCloudDailyCoreRef.current = coreSerialized;
-      salvaDiarioPaziente(savedCode, todayIsoKey, payload).catch(() => {});
-    }, 1200);
-
-    return () => clearTimeout(timer);
-  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout]);
-
-  // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
-  const showMacro = false;
-  const hideMacros = normPaz?.piano_dati?.mostra_macro === false;
-  const todayMenuDayKey = (normPaz?.metodo === 'ATLETA' && activeAthleteDay?.data) ? activeAthleteDay.data : initialDay;
-
-  const profileBadge = useMemo(() => {
-    if (!normPaz) return { lbl: '', bg: '#F1F5F9', col: '#334155' };
-    if (normPaz.metodo === 'BENESSERE') {
-      const lbl = lang === 'de' ? '🌱 Wohlbefinden' : lang === 'fr' ? '🌱 Bien-être' : lang === 'en' ? '🌱 Wellness' : '🌱 Benessere';
-      return { lbl, bg: '#DCFCE7', col: '#166534' };
+  const saveDocSuppLibrary = async (newList) => {
+    setDocSuppLibrary(newList);
+    try {
+      await AsyncStorage.setItem(DOC_SUPP_STORAGE_KEY, JSON.stringify(newList));
+    } catch (e) {
+      console.warn('Errore salvataggio memoria integratori:', e);
     }
-    if (normPaz.metodo === 'FITNESS') return { lbl: '⚡ Fitness', bg: '#E0F2FE', col: '#0369A1' };
-    const lbl = lang === 'de' ? '🔥 Athlet' : lang === 'fr' ? '🔥 Athlète' : lang === 'en' ? '🔥 Athlete' : '🔥 Atleta';
-    return { lbl, bg: '#FEE2E2', col: '#991B1B' };
-  }, [normPaz, lang]);
-
-  const currentDayLabel = useMemo(() => {
-    if (!normPaz) return '';
-    if (normPaz.metodo === 'BENESSERE') return lang === 'de' ? 'Gesundheit & Wohlbefinden' : lang === 'fr' ? 'Bien-être & Santé' : lang === 'en' ? 'Wellness & Health' : 'Benessere & Salute';
-    if (normPaz.metodo === 'FITNESS') {
-      if (normPaz.allow_self_fitness_workout && selfFitnessWorkout?.active) {
-        const ico = selfFitnessWorkout.activity === 'running' ? '🏃' : selfFitnessWorkout.activity === 'swimming' ? '🏊' : selfFitnessWorkout.activity === 'gym' ? '🏋️' : selfFitnessWorkout.activity === 'walking' ? '🚶' : '🚴';
-        return `${ico} ${selfFitnessWorkout.durationMin}' (+${selfFitnessWorkout.deltaKcal} kcal)`;
-      }
-      if (dayType === 'OFF' && !fitnessWorkoutId) return `🛌 ${t.dayOff}`;
-      const matched = (normPaz.piano_dati?.workouts_fitness || []).find((w) => w.id === fitnessWorkoutId);
-      return `🔥 ${matched?.nome || t.dayOn}`;
-    }
-    if (normPaz.metodo === 'ATLETA') {
-      return `🔥 ${activeAthleteDay?.nome || activeAthleteDay?.data || (lang === 'de' ? 'Mikrozyklus' : lang === 'fr' ? 'Microcycle' : lang === 'en' ? 'Microcycle' : 'Microciclo')}`;
-    }
-    return (normPaz.metodo === 'KJ' || normPaz._rawMetodo === 'KJ')
-      ? (t.days[dayName] || dayName)
-      : (dayType === 'ON' ? t.dayOn : t.dayOff);
-  }, [normPaz, dayType, fitnessWorkoutId, activeAthleteDay, dayName, t, lang]);
-
-  useEffect(() => {
-    if (quizDone && daily && daily.mealTargets) {
-      if (dietMode === 'RICETTE' && (!results.Colazione || results.Colazione.length === 0)) {
-        setResults(M.generateAllMeals(RECIPES, { daily, prepMode, mealKinds, flt, season, bad, pantry }));
-        return;
-      }
-      setResults((prev) => {
-        const next = {};
-        let hasChanges = false;
-        M.MEALS.forEach((m) => {
-          const curT = daily.mealTargets[m];
-          const curList = prev[m] || [];
-          if (curList.length > 0 && curT) {
-            hasChanges = true;
-            next[m] = curList.map((r) => M.calcOne(r, curT.c, curT.p, curT.f));
-          } else {
-            next[m] = curList;
-          }
-        });
-        return hasChanges ? next : prev;
-      });
-    }
-  }, [daily, quizDone, dietMode]);
-
-  // Aggiornamento automatico delle 5 ricette quando si cambia Dolce/Salato, tempo di cucina o ingredienti in dispensa
-  useEffect(() => {
-    if (!quizDone || !daily || !daily.mealTargets || dietMode !== 'RICETTE') return;
-    const timer = setTimeout(() => {
-      const next = M.generateAllMeals(RECIPES, { daily, prepMode, mealKinds, flt, season, bad, pantry });
-      setResults(next);
-    }, 220);
-    return () => clearTimeout(timer);
-  }, [mealKinds, pantry, prepMode, flt, season, bad, quizDone, dietMode]);
-
-  const startWithQuiz = (selectedMood) => {
-    setPrepMode(selectedMood);
-    if (daily) {
-      setResults(M.generateAllMeals(RECIPES, { daily, prepMode: selectedMood, mealKinds, flt, season, bad, pantry }));
-    }
-    setQuizDone(true);
   };
 
-  const patientName = (paziente?.anagrafica?.nome || paziente?.nome || '').trim();
+  const metodo = cur.metodo || 'BENESSERE';
+  const showMacro = cur.piano_dati?.mostra_macro ?? true;
+  const startWeight = safeNum(cur.peso_visita || 70);
 
-  const doctorBanner = doctorPreview ? (
-    <View style={{ backgroundColor: '#0284C7', paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-      <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800', flex: 1 }} numberOfLines={1}>
-        👨‍⚕️ Anteprima Paziente • {paziente?.codice}
+  const updPiano = (sec, k, v) =>
+    setCur({ ...cur, piano_dati: { ...cur.piano_dati, [sec]: { ...cur.piano_dati[sec], [k]: v } } });
+
+  const updPianoRoot = (k, v) =>
+    setCur({ ...cur, piano_dati: { ...cur.piano_dati, [k]: v } });
+
+  const handleSelectMetodo = (m) => {
+    setCur((prev) => ({
+      ...prev,
+      metodo: m,
+      piano_dati: {
+        ...(prev?.piano_dati || {}),
+        metodo: m,
+      },
+    }));
+  };
+
+  // ─── GESTIONE INTEGRATORI ──────────────────────────────────────────────
+  const handleSelectSuppPreset = (preset) => {
+    setNewIntNome(preset.nome || '');
+    setNewIntDose(preset.dose || '');
+    setNewIntMomento(preset.momento || 'colazione');
+  };
+
+  const handleDeleteFromLibrary = (suppName) => {
+    confirmAction({
+      title: 'Elimina da Memoria',
+      message: `Vuoi rimuovere "${suppName}" dalla lista dei tuoi integratori abituali salvati in memoria?`,
+      confirmText: 'Rimuovi',
+      cancelText: 'Annulla',
+      isDestructive: true,
+      onConfirm: () => {
+        const updatedLib = docSuppLibrary.filter(
+          (x) => x.nome.toLowerCase() !== (suppName || '').toLowerCase()
+        );
+        saveDocSuppLibrary(updatedLib);
+      },
+    });
+  };
+
+  const filteredSuppSuggestions = useMemo(() => {
+    const q = newIntNome.trim().toLowerCase();
+    if (!q) return [];
+    return docSuppLibrary.filter((pst) =>
+      (pst.nome || '').toLowerCase().includes(q)
+    );
+  }, [newIntNome, docSuppLibrary]);
+
+  const handleAddIntegratore = () => {
+    if (!newIntNome.trim()) return;
+    const item = {
+      id: `int_${Date.now()}`,
+      nome: newIntNome.trim(),
+      dose: newIntDose.trim(),
+      momento: newIntMomento,
+    };
+    setCur({
+      ...cur,
+      integratori: [...(cur.integratori || []), item],
+    });
+
+    // Salva nella memoria degli integratori frequenti del dottore se nuovo
+    const exists = docSuppLibrary.some(
+      (x) => x.nome.toLowerCase() === item.nome.toLowerCase() && x.dose.toLowerCase() === item.dose.toLowerCase()
+    );
+    if (!exists) {
+      const updatedLib = [
+        { nome: item.nome, dose: item.dose, momento: item.momento },
+        ...docSuppLibrary,
+      ].slice(0, 30);
+      saveDocSuppLibrary(updatedLib);
+    }
+
+    setNewIntNome('');
+    setNewIntDose('');
+  };
+
+  const handleRemoveIntegratore = (id) => {
+    setCur({
+      ...cur,
+      integratori: (cur.integratori || []).filter((x) => x.id !== id),
+    });
+  };
+
+  // ─── GESTIONE FITNESS WORKOUTS (FINO A 10 TIPOLOGIE) ───────────────────
+  const handleAddWorkout = () => {
+    const list = cur.piano_dati?.workouts_fitness || [];
+    if (list.length >= 10) return;
+    const nextIdx = list.length + 1;
+    const nextId = `w_${Date.now()}`;
+    const baseP = safeNum(cur.piano_dati?.riposo_fitness?.p) || 135;
+    const baseF = safeNum(cur.piano_dati?.riposo_fitness?.f) || 60;
+    const baseC = safeNum(cur.piano_dati?.riposo_fitness?.c) || 180;
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'L'];
+    const letter = letters[nextIdx - 1] || String(nextIdx);
+    
+    // Stima di default bilanciata (+352 kcal: +15g Proteine, +8g Lipidi, +55g Carbo)
+    const newW = {
+      id: nextId,
+      nome: `Allenamento ${letter}`,
+      p: String(Math.round(baseP + 15)),
+      f: String(Math.round(baseF + 8)),
+      c: String(Math.round(baseC + 55)),
+      delta_kcal: '350',
+    };
+    updPianoRoot('workouts_fitness', [...list, newW]);
+  };
+
+  const handleRemoveWorkout = (id) => {
+    const list = cur.piano_dati?.workouts_fitness || [];
+    if (list.length <= 1) return;
+    updPianoRoot('workouts_fitness', list.filter((w) => w.id !== id));
+  };
+
+  const handleUpdWorkout = (id, fieldOrPatch, val) => {
+    const patch = typeof fieldOrPatch === 'object' && fieldOrPatch !== null
+      ? fieldOrPatch
+      : { [fieldOrPatch]: val };
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = prevPiano.workouts_fitness || [];
+      const updated = list.map((w) => (w.id === id ? { ...w, ...patch } : w));
+      return {
+        ...prev,
+        piano_dati: {
+          ...prevPiano,
+          workouts_fitness: updated,
+        },
+      };
+    });
+  };
+
+  // ─── GESTIONE ATLETA MICROCICLO & DUPLICAZIONE MIRATA ───────────────────
+  const handleRegenerateAthleteCycle = () => {
+    const generated = M.generateAthleteDates(athStartDate, athNumDays);
+    setCur({
+      ...cur,
+      piano_dati: {
+        ...cur.piano_dati,
+        data_inizio: athStartDate,
+        giorni_atleta: generated,
+      },
+    });
+  };
+
+  const handleUpdAthleteDay = (idx, field, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = { ...list[idx], [field]: val };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  const handleUpdAthleteNested = (idx, parent, field, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = {
+      ...list[idx],
+      [parent]: {
+        ...(list[idx][parent] || {}),
+        [field]: val,
+      },
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Aggiornamento kJ (1° o 2° allenamento) con ricalcolo automatico dei macro
+  const recalcDayWithKj = (dayObj, nextKj1Val, nextKj2Val) => {
+    const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
+    const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
+    const kj1Num = safeNum(nextKj1Val) || 0;
+    const kj2Num = dayObj.has_wo2 ? (safeNum(nextKj2Val) || 0) : 0;
+    const totalKj = kj1Num + kj2Num;
+
+    const calcAtleta = M.calcAthleteMacrosFromKj({
+      peso: startWeight,
+      bmr: b,
+      coeffLaf: c,
+      kj: totalKj,
+    });
+
+    const curRec = dayObj.recovery || {};
+    const recIsEmpty =
+      (!curRec.nome || !String(curRec.nome).trim()) &&
+      safeNum(curRec.p) === 0 &&
+      safeNum(curRec.c) === 0 &&
+      safeNum(curRec.f) === 0;
+    const defaultPost = cur.peri_workout?.post || {};
+    const nextRecovery =
+      totalKj < 1500
+        ? { p: '0', c: '0', f: '0', nome: '' }
+        : recIsEmpty
+        ? {
+            nome: defaultPost.nome || 'Recovery Shake',
+            p: String(defaultPost.p || '30'),
+            c: String(defaultPost.c || '40'),
+            f: String(defaultPost.f || '2'),
+          }
+        : dayObj.recovery;
+
+    return {
+      ...dayObj,
+      kj: nextKj1Val,
+      ...(dayObj.has_wo2 ? { kj2: nextKj2Val } : {}),
+      recovery: nextRecovery,
+      target_macro: {
+        ...(dayObj.target_macro || {}),
+        p: String(calcAtleta.p),
+        f: String(calcAtleta.f),
+        c: String(calcAtleta.c),
+      },
+    };
+  };
+
+  const handleUpdAthleteKj = (idx, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = recalcDayWithKj(list[idx], val, list[idx].kj2 ?? '0');
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  const handleUpdAthleteKj2 = (idx, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = recalcDayWithKj(list[idx], list[idx].kj ?? '0', val);
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  const handleToggleSecondWorkout = (idx) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    const enabling = !Boolean(list[idx].has_wo2);
+    const updatedDay = {
+      ...list[idx],
+      has_wo2: enabling,
+      kj2: enabling ? (list[idx].kj2 && safeNum(list[idx].kj2) > 0 ? list[idx].kj2 : '600') : '0',
+      intra2: enabling
+        ? (list[idx].intra2 && (safeNum(list[idx].intra2.ore) > 0 || safeNum(list[idx].intra2.gh_carbo) > 0)
+            ? list[idx].intra2
+            : { ore: '1', gh_carbo: '50', nome: 'Gel / Maltodestrine (2° WO)' })
+        : { ore: '0', gh_carbo: '0', nome: '' },
+      recovery2: enabling
+        ? (list[idx].recovery2 || { nome: 'Recovery Shake (2° WO)', p: '25', c: '30', f: '2' })
+        : { p: '0', c: '0', f: '0', nome: '' },
+    };
+    list[idx] = recalcDayWithKj(updatedDay, updatedDay.kj ?? '0', updatedDay.kj2 ?? '0');
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Tasto per azzerare Intra e Post Workout
+  const handleResetPeriWorkout = (idx) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = {
+      ...list[idx],
+      intra: { ore: '0', gh_carbo: '0', nome: '' },
+      recovery: { p: '0', c: '0', f: '0', nome: '' },
+      ...(list[idx].has_wo2
+        ? {
+            intra2: { ore: '0', gh_carbo: '0', nome: '' },
+            recovery2: { p: '0', c: '0', f: '0', nome: '' },
+          }
+        : {}),
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Tasto dedicato per azzerare SOLO il Recovery
+  const handleResetRecovery = (idx, isSecond = false) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[idx]) return;
+    list[idx] = {
+      ...list[idx],
+      [isSecond ? 'recovery2' : 'recovery']: { p: '0', c: '0', f: '0', nome: '' },
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Aggiornamento macro custom di un singolo pasto per la giornata selezionata
+  const handleUpdAthleteCustomMeal = (dayIdx, mealName, macroField, val) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    const existingPasti = list[dayIdx].pasti_custom || {};
+    const existingMeal = existingPasti[mealName] || {};
+
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: {
+        ...existingPasti,
+        [mealName]: {
+          ...existingMeal,
+          [macroField]: val,
+        },
+      },
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Reset dei macro custom di tutti i pasti della giornata selezionata
+  const handleResetAthleteCustomMeals = (dayIdx) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: {},
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Precompilazione di un singolo pasto con i valori calcolati in automatico
+  const handlePrefillSingleMeal = (dayIdx, mealName, autoM) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    const existingPasti = list[dayIdx].pasti_custom || {};
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: {
+        ...existingPasti,
+        [mealName]: {
+          c: String(autoM.c),
+          p: String(autoM.p),
+          f: String(autoM.f),
+        },
+      },
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Reimposta un singolo pasto su ripartizione automatica
+  const handleResetSingleMeal = (dayIdx, mealName) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    const existingPasti = { ...(list[dayIdx].pasti_custom || {}) };
+    delete existingPasti[mealName];
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: existingPasti,
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Precompila tutti i pasti con i valori calcolati in automatico
+  const handlePrefillAllMeals = (dayIdx, autoTargets) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    if (!list[dayIdx]) return;
+    const allCustom = {};
+    (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']).forEach((m) => {
+      const at = autoTargets[m] || { c: 0, p: 0, f: 0 };
+      allCustom[m] = {
+        c: String(at.c),
+        p: String(at.p),
+        f: String(at.f),
+      };
+    });
+    list[dayIdx] = {
+      ...list[dayIdx],
+      pasti_custom: allCustom,
+    };
+    updPianoRoot('giorni_atleta', list);
+  };
+
+  // Copia i parametri dal giorno sorgente al giorno destinazione MANTENENDO nome e data del giorno destinazione
+  const handleCopyParamsToDay = (srcIdx, destIdx) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    const src = list[srcIdx];
+    const dest = list[destIdx];
+    if (!src || !dest) return;
+
+    confirmAction({
+      title: 'Conferma Duplicazione Giornata',
+      message: `Vuoi copiare i parametri energetici, peri-workout e note di "${src.nome}" nel giorno "${dest.nome}" (${dest.data})?\n\nIl nome e la data di "${dest.nome}" non cambieranno, ma i valori attuali verranno sovrascritti.`,
+      confirmText: 'Duplica',
+      cancelText: 'Annulla',
+      isDestructive: false,
+      onConfirm: () => {
+        list[destIdx] = {
+          ...dest, // Mantiene dest.id, dest.data, dest.nome invariati!
+          kj: src.kj,
+          has_wo2: Boolean(src.has_wo2),
+          kj2: src.kj2 || '0',
+          intra: JSON.parse(JSON.stringify(src.intra || {})),
+          intra2: JSON.parse(JSON.stringify(src.intra2 || {})),
+          recovery: JSON.parse(JSON.stringify(src.recovery || {})),
+          recovery2: JSON.parse(JSON.stringify(src.recovery2 || {})),
+          target_macro: JSON.parse(JSON.stringify(src.target_macro || {})),
+          nota_giorno: src.nota_giorno || '',
+          mostra_nota_giorno: src.mostra_nota_giorno !== undefined ? src.mostra_nota_giorno : true,
+          pasti_custom: JSON.parse(JSON.stringify(src.pasti_custom || {})),
+          note: src.note || '',
+        };
+        updPianoRoot('giorni_atleta', list);
+        setDupSourceIdx(null);
+        setDupFeedback(`✅ Parametri di "${src.nome}" copiati in "${dest.nome}"!`);
+        setTimeout(() => setDupFeedback(''), 4000);
+      },
+    });
+  };
+
+  // Copia i parametri a TUTTI gli altri giorni del microciclo (mantenendo nomi e date)
+  const handleCopyParamsToAllDays = (srcIdx) => {
+    const list = [...(cur.piano_dati?.giorni_atleta || [])];
+    const src = list[srcIdx];
+    if (!src) return;
+
+    confirmAction({
+      title: 'Duplica su Tutti i Giorni',
+      message: `Vuoi applicare i parametri di "${src.nome}" a TUTTI gli altri ${list.length - 1} giorni del microciclo?\n\nI nomi e le date dei singoli giorni rimarranno invariati.`,
+      confirmText: 'Duplica su Tutti',
+      cancelText: 'Annulla',
+      isDestructive: false,
+      onConfirm: () => {
+        const updated = list.map((dest, i) => {
+          if (i === srcIdx) return dest;
+          return {
+            ...dest, // Mantiene nome e data
+            kj: src.kj,
+            has_wo2: Boolean(src.has_wo2),
+            kj2: src.kj2 || '0',
+            intra: JSON.parse(JSON.stringify(src.intra || {})),
+            intra2: JSON.parse(JSON.stringify(src.intra2 || {})),
+            recovery: JSON.parse(JSON.stringify(src.recovery || {})),
+            recovery2: JSON.parse(JSON.stringify(src.recovery2 || {})),
+            target_macro: JSON.parse(JSON.stringify(src.target_macro || {})),
+            nota_giorno: src.nota_giorno || '',
+            mostra_nota_giorno: src.mostra_nota_giorno !== undefined ? src.mostra_nota_giorno : true,
+            pasti_custom: JSON.parse(JSON.stringify(src.pasti_custom || {})),
+            note: src.note || '',
+          };
+        });
+        updPianoRoot('giorni_atleta', updated);
+        setDupSourceIdx(null);
+        setDupFeedback(`✅ Parametri di "${src.nome}" copiati in tutti gli altri giorni!`);
+        setTimeout(() => setDupFeedback(''), 4000);
+      },
+    });
+  };
+
+  // Preset post-workout per il giorno Atleta
+  const handleApplyPostWorkoutPreset = (dayIdx, preset) => {
+    handleUpdAthleteNested(dayIdx, 'recovery', 'nome', preset.nome);
+    handleUpdAthleteNested(dayIdx, 'recovery', 'p', preset.p);
+    handleUpdAthleteNested(dayIdx, 'recovery', 'c', preset.c);
+    handleUpdAthleteNested(dayIdx, 'recovery', 'f', preset.f);
+  };
+
+  const sendWhatsApp = () => {
+    const code = cur.codice ? cur.codice.trim().toUpperCase() : '';
+    if (!code) return;
+    const l = cur.piano_dati?.lingua || 'it';
+    const directLink = `${appUrl}/?code=${encodeURIComponent(code)}`;
+    const pNome = (cur.anagrafica?.nome || '').trim();
+    const ciaoStr = pNome ? `Ciao ${pNome}!` : 'Ciao!';
+    let text = `${ciaoStr} Ecco il tuo accesso personale al piano nutrizionale B-sportlab (Dott. Federico Baldassarre).\n\n🔗 Link Diretto al tuo Piano:\n${directLink}\n\n🔑 Il tuo Codice Paziente: ${code}\n\n(Toccando il link troverai il tuo codice già inserito: tocca "ENTRA NEL PIANO" per iniziare!)`;
+    if (l === 'en') {
+      const hiStr = pNome ? `Hi ${pNome}!` : 'Hi!';
+      text = `${hiStr} Here is your personal access to your B-sportlab nutrition plan (Dr. Federico Baldassarre).\n\n🔗 Direct Plan Link:\n${directLink}\n\n🔑 Personal Code: ${code}\n\n(Tap the link above to access your plan directly!)`;
+    } else if (l === 'fr') {
+      const bnjStr = pNome ? `Bonjour ${pNome} !` : 'Bonjour !';
+      text = `${bnjStr} Voici votre accès personnel au plan nutritionnel B-sportlab (Dr. Federico Baldassarre).\n\n🔗 Lien direct:\n${directLink}\n\n🔑 Code personnel: ${code}\n\n(Appuyez sur le lien ci-dessus pour accéder directement à votre plan!)`;
+    } else if (l === 'de') {
+      const halloStr = pNome ? `Hallo ${pNome}!` : 'Hallo!';
+      text = `${halloStr} Hier ist dein persönlicher Zugang zu deinem B-sportlab Ernährungsplan (Dr. Federico Baldassarre).\n\n🔗 Direkter Link zum Plan:\n${directLink}\n\n🔑 Persönlicher Code: ${code}\n\n(Tippe auf den Link oben, um direkt auf deinen Plan zuzugreifen!)`;
+    }
+    const url = `https://wa.me/?text=${encodeURI(text)}`;
+    Linking.openURL(url).catch(() => {
+      Alert.alert('Errore', 'Impossibile aprire WhatsApp');
+    });
+  };
+
+  const diary = cur.diario_peso || [];
+  const lastWeight = diary.length > 0 ? safeNum(diary[diary.length - 1].peso) : null;
+  const diffWeight = lastWeight !== null && startWeight > 0 ? (lastWeight - startWeight).toFixed(1) : null;
+
+  // Calcolo Basale e LAF comune a tutti i profili
+  const curBmr = safeNum(cur.piano_dati?.bmr_base) || 1500;
+  const curLaf = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
+  const bmrLafKcal = Math.round(curBmr * curLaf);
+
+  // Controllo codice duplicato
+  const trimmedCode = (cur.codice || '').trim().toUpperCase();
+  const isDuplicateCode =
+    Boolean(trimmedCode) &&
+    existingCodes.some((c) => c.trim().toUpperCase() === trimmedCode) &&
+    (isNew || (initialCodice && initialCodice.trim().toUpperCase() !== trimmedCode));
+
+  return (
+    <View style={{ marginBottom: 40 }}>
+      <Text style={[s.sec, { fontSize: 20, marginBottom: 8 }]}>
+        {cur.codice ? `Scheda Paziente: ${cur.codice}` : 'Nuovo Paziente'}
       </Text>
-      <TouchableOpacity
-        onPress={exitDoctorPreview}
-        style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, flexShrink: 0 }}
-      >
-        <Text style={{ color: '#0369A1', fontSize: 11.5, fontWeight: '800' }}>← Torna al Dottore</Text>
-      </TouchableOpacity>
-    </View>
-  ) : null;
 
-  let screenContent = null;
+      {Boolean(cur.patient_id) && (
+        <View style={{ backgroundColor: '#F1F5F9', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 10, alignSelf: 'flex-start' }}>
+          <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>
+            🔗 ID Paziente collegato: {cur.patient_id}
+          </Text>
+        </View>
+      )}
 
-  if (role === 'doctor') {
-    screenContent = (
-      <AdminPanel
-        onLogout={async () => {
-          await signOutDoctor();
-          setRole(null);
-          setDoctorPreview(null);
-          setRestoreAdminCur(null);
-          setPassInput('');
-        }}
-        onOpenPatientView={openPatientFromDoctor}
-        restoreCur={restoreAdminCur}
-        onConsumedRestoreCur={() => setRestoreAdminCur(null)}
-      />
-    );
-  } else if (role !== 'patient' || !paziente) {
-    screenContent = (
-      <SchermataCodicePaziente
-        onSubmitCode={handleCodeSubmit}
-        onDoctorLogin={handleDoctorLogin}
-        initialCode={passInput}
-        errorMessage={passErr}
-        initialWaMessage={waMessage}
-        logoSource={require('./assets/logo.png')}
-        headerSlot={loginLangBar}
-        lang={lang}
-      />
-    );
-  } else if (!quizDone) {
-    screenContent = (
-      <SafeAreaView style={[s.bg, { backgroundColor: '#F8FAFC', flex: 1, minHeight: 0 }]}>
-        {doctorBanner}
-        <View style={[s.top, { backgroundColor: '#0F172A', borderBottomColor: '#1E293B' }]}>
-          <Image
-            source={require('./assets/logo.png')}
-            style={s.topLogo}
-            resizeMode="contain"
-          />
-          <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-              <Text style={[s.brand, { color: '#FFFFFF' }]}>B-sportlab</Text>
-              <View style={{ backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#A3E635', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#A3E635' }}>{profileBadge.lbl}</Text>
-              </View>
-            </View>
-            <Text style={[s.doc, { color: '#94A3B8' }]} numberOfLines={1}>
-              {patientName ? `${patientName} • ${paziente.codice}` : `${t.patientLbl}: ${paziente.codice}`}
-            </Text>
+      {onSelectPlan && linkedPlans.length > (isNew ? 0 : 1) && (
+        <View style={[s.card, { borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC', marginBottom: 12, padding: 10 }]}>
+          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 6 }}>
+            📂 Schede salvate di questo paziente ({linkedPlans.length})
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {linkedPlans.map((lp) => {
+              const isCurrent = !isNew && lp.codice === cur.codice;
+              return (
+                <TouchableOpacity
+                  key={lp.codice}
+                  disabled={isCurrent}
+                  onPress={() => onSelectPlan(lp)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: isCurrent ? '#0284C7' : '#CBD5E1',
+                    backgroundColor: isCurrent ? '#E0F2FE' : '#FFFFFF',
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: isCurrent ? '#0369A1' : '#1E293B' }}>
+                    🔑 {lp.codice} {lp.attivo ? '• ● ATTIVO' : '• ● BLOCCATO'}{isCurrent ? ' (attuale)' : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
-          <View style={{ flexShrink: 0 }}>
-            <TouchableOpacity onPress={handleLogout}>
-              <Text style={[s.saveBadge, { color: '#0F172A', backgroundColor: '#A3E635', borderColor: '#A3E635', paddingHorizontal: 10, paddingVertical: 6, fontSize: 11 }]}>{t.exitBtn}</Text>
+        </View>
+      )}
+
+      {!isNew && onNewPlanForExisting && (
+        <View style={[s.card, { borderWidth: 1.5, borderColor: '#0EA5E9', backgroundColor: '#F0F9FF', marginBottom: 14, padding: 12 }]}>
+          <View style={[s.rowBet, { flexWrap: 'wrap', gap: 10 }]}>
+            <View style={{ flex: 1, minWidth: 210 }}>
+              <Text style={{ fontSize: 13.5, fontWeight: 'bold', color: '#0369A1' }}>
+                Prepara un nuovo piano senza sovrascrivere quello attivo
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#0C4A6E', marginTop: 2 }}>
+                Genera un nuovo codice dalle iniziali del paziente mantenendo anagrafica, visite, diario peso e alimenti personali.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={{ backgroundColor: '#0284C7', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8 }}
+              onPress={() => {
+                confirmAction({
+                  title: 'Crea nuovo piano con nuovo codice',
+                  message: `Vuoi creare un nuovo piano collegato a questo paziente con un codice generato automaticamente? Il piano attuale (${cur.codice}) resterà attivo e invariato.`,
+                  confirmText: 'Crea Nuovo Piano',
+                  cancelText: 'Annulla',
+                  onConfirm: onNewPlanForExisting,
+                });
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 12.5 }}>
+                📋 Nuovo Piano (nuovo codice)
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
-        <View style={s.nav}>
+      )}
+
+      {/* ─── BARRA SALVATAGGIO RAPIDO + 4 TAB PULITI ─────────────────────── */}
+      <View
+        style={[
+          s.card,
+          {
+            marginTop: 6,
+            marginBottom: 10,
+            padding: 10,
+            borderWidth: 1.5,
+            borderColor: '#CBD5E1',
+            backgroundColor: '#FFFFFF',
+          },
+          Platform.OS === 'web' ? { position: 'sticky', top: 6, zIndex: 30, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8 } : {},
+        ]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+              {cur.anagrafica?.nome || cur.anagrafica?.cognome
+                ? `${cur.anagrafica?.nome || ''} ${cur.anagrafica?.cognome || ''}`.trim()
+                : 'Scheda Clinica'}
+              {cur.codice ? ` • ${cur.codice}` : ''}
+            </Text>
+            {msg ? (
+              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: msg.includes('✅') ? '#16A34A' : '#DC2626', marginTop: 2 }}>
+                {msg}
+              </Text>
+            ) : (
+              <Text style={{ fontSize: 11, color: '#64748B' }}>
+                {metodo === 'BENESSERE' ? '🌱 Benessere' : metodo === 'FITNESS' ? '⚡ Fitness' : '🔥 Atleta'} • Salva in qualsiasi scheda
+              </Text>
+            )}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {onOpenPatientView ? (
+              <TouchableOpacity
+                style={{
+                  backgroundColor: '#E0F2FE',
+                  borderWidth: 1,
+                  borderColor: '#38BDF8',
+                  paddingHorizontal: 11,
+                  paddingVertical: 9,
+                  borderRadius: 8,
+                }}
+                onPress={() => onOpenPatientView(cur)}
+              >
+                <Text style={{ color: '#0369A1', fontWeight: '800', fontSize: 12.5 }}>
+                  👁️ App Paziente
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              style={{
+                backgroundColor: LIME_DARK,
+                paddingHorizontal: 14,
+                paddingVertical: 9,
+                borderRadius: 8,
+                opacity: loading ? 0.7 : 1,
+              }}
+              onPress={onSave}
+              disabled={loading}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 13 }}>
+                {loading ? 'Salvataggio...' : '💾 Salva Scheda Paziente'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {[
-            ['calc', t.tabPlan || '🥗 Il Tuo Piano'],
-            ['shop', t.tabShop || '📅 Menù Settimana'],
-            ['tips', t.tabTips || '💡 Consigli'],
-            ['profile', t.tabProfile || '👤 Profilo'],
-          ].map(([k, l]) => {
-            const isAct = k === 'calc';
+            { id: 'anagrafica', lbl: `👤 Anagrafica & Visite (${(cur.visite_antropometriche || []).length})` },
+            { id: 'piano', lbl: metodo === 'ATLETA' ? `📅 Piano & Macro (${(cur.piano_dati?.giorni_atleta || []).length}g)` : '📅 Piano & Macro' },
+            { id: 'note', lbl: `💊 Integratori & Note (${(cur.integratori || []).length})` },
+            { id: 'diario', lbl: `📊 Diario & Alimenti (${diary.length})` },
+          ].map((tb) => {
+            const active = adminTab === tb.id;
             return (
               <TouchableOpacity
-                key={k}
-                style={[s.nBtn, isAct && s.nAct]}
-                onPress={() => {
-                  setTab(k);
-                  if (k !== 'calc') {
-                    setQuizDone(true);
-                  }
+                key={tb.id}
+                onPress={() => setAdminTab(tb.id)}
+                style={{
+                  flexGrow: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  borderWidth: 1.5,
+                  borderColor: active ? LIME_DARK : '#E2E8F0',
+                  backgroundColor: active ? LIME_SOFT : '#F8FAFC',
+                  alignItems: 'center',
                 }}
               >
-                <Text style={[s.nTxt, isAct && s.nTxtAct, { fontSize: 11, textAlign: 'center' }]} numberOfLines={2}>
-                  {l}
+                <Text style={{ fontSize: 12, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#475569' }}>
+                  {tb.lbl}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </View>
-        <ScrollView style={{ flex: 1, minHeight: 0, backgroundColor: '#F8FAFC' }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 100 }]}>
-          <View style={s.wBox}>
-            <Text style={s.wTit}>
-              {patientName ? (lang === 'de' ? `Hallo ${patientName}! ${t.organizeDay || 'Lass uns deinen Tag planen 📋'}` : lang === 'fr' ? `Bonjour ${patientName} ! ${t.organizeDay || 'Organisons votre journée 📋'}` : lang === 'en' ? `Hi ${patientName}! ${t.organizeDay || 'Let’s organize your day 📋'}` : `Ciao ${patientName}! ${t.organizeDay || 'Organizziamo la tua giornata 📋'}`) : t.quizTitle}
+      </View>
+
+      {adminTab === 'anagrafica' ? (<>
+      {/* ─── 1. SELEZIONE MODELLO CLINICO (I 3 PROFILI) ─────────────────── */}
+      <View style={[s.card, { borderWidth: 2, borderColor: LIME_DARK }]}>
+        <Text style={[s.sec, { color: LIME_TEXT, marginBottom: 4 }]}>
+          1. Tipo di Profilo Paziente
+        </Text>
+        <Text style={[s.txt, { fontSize: 12, marginBottom: 10, color: '#64748B' }]}>
+          Tocca il modello clinico desiderato per configurare la scheda del paziente:
+        </Text>
+        <View style={{ gap: 8 }}>
+          {PROFILI_LIST.map((prof) => {
+            const active = metodo === prof.id;
+            return (
+              <TouchableOpacity
+                key={prof.id}
+                style={[
+                  s.card,
+                  {
+                    marginTop: 0,
+                    marginBottom: 0,
+                    padding: 12,
+                    borderWidth: 2,
+                    borderColor: active ? LIME_DARK : '#CBD5E1',
+                    backgroundColor: active ? LIME_SOFT : '#FFFFFF',
+                  },
+                ]}
+                onPress={() => handleSelectMetodo(prof.id)}
+              >
+                <View style={s.rowBet}>
+                  <Text style={{ fontSize: 15, fontWeight: 'bold', color: active ? LIME_TEXT : '#1E293B' }}>
+                    {prof.label}
+                  </Text>
+                  {active ? (
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: LIME_TEXT }}>● ATTIVO</Text>
+                  ) : null}
+                </View>
+                <Text style={{ fontSize: 12, color: active ? '#3F6212' : '#64748B', marginTop: 4 }}>
+                  {prof.desc}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+{/* ─── MODALITÀ D’USO PER IL PAZIENTE NELL’APP ────────────────────────── */}
+<View style={[s.card, { borderWidth: 1.5, borderColor: '#3B82F6', backgroundColor: '#F8FAFC' }]}>
+  <Text style={[s.sec, { color: '#1D4ED8', fontSize: 16, marginBottom: 4 }]}>
+    Modalità d’Uso per il Paziente nell’App
+  </Text>
+  <Text style={[s.txt, { fontSize: 12, marginBottom: 10, color: '#64748B' }]}>
+    Scegli se lasciare al paziente la libertà di navigare tra le modalità o fissarne una:
+  </Text>
+  <View style={{ gap: 8 }}>
+    {[
+      {
+        id: 'LIBERA',
+        label: '✨ Libera Scelta (Consigliata)',
+        desc: 'Il paziente sceglie liberamente tra Componi Piatto Semplice, Ricettario e Diario Libero.',
+      },
+      {
+        id: 'PIATTO',
+        label: '🍽️ Solo Componi Piatto Semplice',
+        desc: 'Visualizza solo le 4 alternative pulite con grammature crudo/cotto e misure pratiche. Zero distrazioni.',
+      },
+      {
+        id: 'RICETTE',
+        label: '🥗 Solo Ricettario B-sportlab',
+        desc: 'Visualizza solo i piatti bilanciati e le ricette con tempi di preparazione.',
+      },
+      {
+        id: 'DIARIO',
+        label: '🎯 Solo Diario Libero',
+        desc: 'Visualizza il tracciamento a bersaglio con barra di ricerca alimenti dal database CREA.',
+      },
+    ].map((mOpt) => {
+      const active = (cur.modalita_uso || cur.piano_dati?.modalita_uso || 'LIBERA') === mOpt.id;
+      return (
+        <TouchableOpacity
+          key={mOpt.id}
+          style={[
+            s.card,
+            {
+              marginTop: 0,
+              marginBottom: 0,
+              padding: 10,
+              borderWidth: 1.5,
+              borderColor: active ? '#2563EB' : '#CBD5E1',
+              backgroundColor: active ? '#EFF6FF' : '#FFFFFF',
+            },
+          ]}
+          onPress={() => {
+            setCur({
+              ...cur,
+              modalita_uso: mOpt.id,
+              piano_dati: {
+                ...(cur.piano_dati || {}),
+                modalita_uso: mOpt.id,
+              },
+            });
+          }}
+        >
+          <View style={s.rowBet}>
+            <Text style={{ fontSize: 13.5, fontWeight: 'bold', color: active ? '#1D4ED8' : '#1E293B' }}>
+              {mOpt.label}
             </Text>
-            <Text style={s.wSub}>{t.quizSub}</Text>
+            {active ? (
+              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#2563EB' }}>● ATTIVA</Text>
+            ) : null}
           </View>
+          <Text style={{ fontSize: 11.5, color: active ? '#1E40AF' : '#64748B', marginTop: 2 }}>
+            {mOpt.desc}
+          </Text>
+        </TouchableOpacity>
+      );
+    })}
+  </View>
+</View>
 
-          {/* Avviso piano scaduto (Atleta) */}
-          {normPaz?.metodo === 'ATLETA' && isPlanExpired ? (
-            <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 12 }]}>
-              <Text style={[s.wTit, { color: '#1E40AF' }]}>{t.microcycleEndedTitle || '📅 Microciclo Terminato'}</Text>
-              <Text style={[s.wSub, { color: '#1D4ED8' }]}>
-                {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo piano del dottore, puoi continuare selezionando una qualsiasi delle giornate:'}
-              </Text>
-            </View>
-          ) : null}
 
-          {/* DOMANDA 1 IN BASE AL PROFILO */}
-          {normPaz?.metodo === 'BENESSERE' ? (
-            <View style={s.card}>
-              <Text style={[s.bold, { fontSize: 14, color: '#166534', marginBottom: 4 }]}>
-                🌱 {t.q1Benessere || 'Piano Benessere & Salute'}
-              </Text>
-              <Text style={[s.txt, { fontSize: 12, marginBottom: 8 }]}>
-                {lang === 'de'
-                  ? 'Ein ausgewogener Standardtag, individuell abgestimmt auf deinen Lebensstil.'
-                  : lang === 'fr'
-                  ? 'Une journée standard équilibrée, personnalisée pour votre style de vie.'
-                  : lang === 'en'
-                  ? 'A balanced standard day, personalized for your lifestyle.'
-                  : 'Unica giornata standard equilibrata, personalizzata per il tuo stile di vita.'}
-              </Text>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <View style={{ flex: 1, backgroundColor: '#F0FDF4', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#86EFAC' }}>
-                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>🎯 {t.stepGoal?.toUpperCase() || 'OBIETTIVO PASSI'}</Text>
-                  <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#14532D', marginTop: 2 }}>{normPaz.passi_target} / {t.perDay || 'die'}</Text>
-                </View>
-                <View style={{ flex: 1, backgroundColor: '#EFF6FF', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#93C5FD' }}>
-                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1E40AF' }}>💧 {lang === 'de' ? 'FLÜSSIGKEIT' : lang === 'fr' ? 'HYDRATATION' : lang === 'en' ? 'HYDRATION' : 'IDRATAZIONE'}</Text>
-                  <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#1E3A8A', marginTop: 2 }}>{daily?.waterLiters || '2.2'} {t.liters || 'Litri'}</Text>
-                </View>
-              </View>
-            </View>
-          ) : normPaz?.metodo === 'FITNESS' ? (
-            <View style={s.card}>
-              <Text style={s.bold}>{t.q1Fitness || '1. Che giornata è oggi?'}</Text>
-              <View style={[s.row, { flexWrap: 'wrap', gap: 6, marginBottom: 4 }]}>
-                <TouchableOpacity
-                  style={[s.mBtn, !selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF' && s.mAct, { minWidth: 100 }]}
-                  onPress={() => { setSelfFitnessWorkout(null); setDayType('OFF'); setFitnessWorkoutId(null); }}
-                >
-                  <Text style={[s.mTxt, !selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF' && s.mTxtAct]}>🛌 {t.dayOff}</Text>
-                </TouchableOpacity>
-                {(normPaz.piano_dati?.workouts_fitness || []).map((w) => {
-                  const active = !selfFitnessWorkout?.active && (fitnessWorkoutId === w.id || (dayType === 'ON' && !fitnessWorkoutId && w.id === normPaz.piano_dati.workouts_fitness[0]?.id));
-                  return (
-                    <TouchableOpacity
-                      key={w.id}
-                      style={[s.mBtn, active && s.mAct, { minWidth: 120 }]}
-                      onPress={() => { setSelfFitnessWorkout(null); setDayType('ON'); setFitnessWorkoutId(w.id); }}
-                    >
-                      <Text style={[s.mTxt, active && s.mTxtAct]}>🔥 {w.nome}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+      {/* ─── 2. ANAGRAFICA & ACCESSO ──────────────────────────────────────── */}
+      <View style={s.card}>
+        <Text style={s.sec}>2. Anagrafica Paziente & Accesso</Text>
 
-              {normPaz?.allow_self_fitness_workout ? (
-                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#EDF2F7' }}>
+        <View style={s.row}>
+          <View style={{ flex: 1, marginRight: 6 }}>
+            <Text style={s.lbl}>Nome:</Text>
+            <TextInput
+              style={s.tInp}
+              placeholder="Nome"
+              value={cur.anagrafica?.nome || ''}
+              onChangeText={(v) => updAnagrafica('nome', v)}
+            />
+          </View>
+          <View style={{ flex: 1, marginLeft: 6 }}>
+            <Text style={s.lbl}>Cognome:</Text>
+            <TextInput
+              style={s.tInp}
+              placeholder="Cognome"
+              value={cur.anagrafica?.cognome || ''}
+              onChangeText={(v) => updAnagrafica('cognome', v)}
+            />
+          </View>
+        </View>
+
+        <View style={s.row}>
+          <View style={{ flex: 1, marginRight: 6 }}>
+            <Text style={s.lbl}>Sesso:</Text>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {[['M', '👨 Uomo'], ['F', '👩 Donna']].map(([sKey, sLbl]) => {
+                const isAct = (cur.anagrafica?.sesso || 'M') === sKey;
+                return (
                   <TouchableOpacity
-                    onPress={openFitnessBuilder}
-                    style={{
-                      backgroundColor: selfFitnessWorkout?.active ? '#E0F2FE' : '#F0F9FF',
-                      borderWidth: 1.5,
-                      borderColor: '#0284C7',
-                      borderRadius: 10,
-                      padding: 12,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
+                    key={sKey}
+                    style={[s.mBtn, isAct && s.mAct, { marginHorizontal: 0 }]}
+                    onPress={() => updAnagrafica('sesso', sKey)}
+                  >
+                    <Text style={[s.mTxt, isAct && s.mTxtAct]}>{sLbl}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+          <View style={{ flex: 1, marginLeft: 6 }}>
+            <Text style={s.lbl}>Data di Nascita:</Text>
+            <TextInput
+              style={s.tInp}
+              placeholder="GG/MM/AAAA"
+              value={cur.anagrafica?.data_nascita || ''}
+              onChangeText={(v) => updAnagrafica('data_nascita', v)}
+            />
+          </View>
+        </View>
+
+        <View style={s.row}>
+          <View style={{ flex: 1, marginRight: 6 }}>
+            <Text style={s.lbl}>Codice Fiscale:</Text>
+            <TextInput
+              style={s.tInp}
+              autoCapitalize="characters"
+              placeholder="Codice Fiscale"
+              value={cur.anagrafica?.codice_fiscale || ''}
+              onChangeText={(v) => updAnagrafica('codice_fiscale', v)}
+            />
+          </View>
+          <View style={{ flex: 1, marginLeft: 6 }}>
+            <Text style={s.lbl}>Cellulare:</Text>
+            <TextInput
+              style={s.tInp}
+              keyboardType="phone-pad"
+              placeholder="Cellulare"
+              value={cur.anagrafica?.telefono || ''}
+              onChangeText={(v) => updAnagrafica('telefono', v)}
+            />
+          </View>
+        </View>
+
+        <View style={s.row}>
+          <View style={{ flex: 1, marginRight: 6 }}>
+            <Text style={s.lbl}>Email:</Text>
+            <TextInput
+              style={s.tInp}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              placeholder="Email"
+              value={cur.anagrafica?.email || ''}
+              onChangeText={(v) => updAnagrafica('email', v)}
+            />
+          </View>
+          <View style={{ flex: 1, marginLeft: 6 }}>
+            <Text style={s.lbl}>Residenza / Città:</Text>
+            <TextInput
+              style={s.tInp}
+              placeholder="Città"
+              value={cur.anagrafica?.residenza || ''}
+              onChangeText={(v) => updAnagrafica('residenza', v)}
+            />
+          </View>
+        </View>
+
+        {/* Codice Paziente & Generazione Sicura */}
+        <View style={{ marginTop: 8, padding: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8 }}>
+          <View style={s.rowBet}>
+            <Text style={[s.lbl, { marginTop: 0 }]}>🔑 Codice Paziente (Accesso App):</Text>
+            <TouchableOpacity
+              onPress={() => {
+                const nuovoCod = generaCodiceSicuro(cur.anagrafica?.nome, cur.anagrafica?.cognome);
+                setCur({ ...cur, codice: nuovoCod });
+              }}
+              style={{ backgroundColor: LIME_SOFT, borderWidth: 1, borderColor: LIME_DARK, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: 'bold', color: LIME_TEXT }}>🎲 Genera Codice Sicuro</Text>
+            </TouchableOpacity>
+          </View>
+          <TextInput
+            style={[s.tInp, { marginTop: 6, fontWeight: 'bold', fontSize: 15, letterSpacing: 1 }, isDuplicateCode && { borderColor: '#EAB308', borderWidth: 2, backgroundColor: '#FEFCE8' }]}
+            autoCapitalize="characters"
+            placeholder="es. EP-8392"
+            value={cur.codice || ''}
+            onChangeText={(v) => setCur({ ...cur, codice: v })}
+          />
+          <Text style={{ fontSize: 11, color: '#64748B', fontStyle: 'italic' }}>
+            Codice con suffisso casuale sicuro: non deducibile dal solo nome per garantire la privacy del paziente.
+          </Text>
+        </View>
+
+        {/* Avviso Codice Già Esistente */}
+        {isDuplicateCode ? (
+          <View
+            style={{
+              backgroundColor: '#FEF3C7',
+              borderColor: '#F59E0B',
+              borderWidth: 1,
+              borderRadius: 8,
+              padding: 10,
+              marginTop: 8,
+              marginBottom: 10,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#92400E' }}>
+              ⚠️ ATTENZIONE: Il codice "{trimmedCode}" esiste già nel tuo elenco pazienti.
+            </Text>
+            <Text style={{ fontSize: 11, color: '#B45309', marginTop: 2 }}>
+              Se salvi questa scheda, sovrascriverai completamente i dati del paziente esistente.
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={[s.row, { marginTop: 10 }]}>
+          <View style={{ flex: 1, marginRight: 6 }}>
+            <Text style={s.lbl}>Peso Visita (kg):</Text>
+            <TextInput
+              style={s.inp}
+              keyboardType="numeric"
+              placeholder="kg"
+              value={cur.peso_visita !== undefined && cur.peso_visita !== null && cur.peso_visita !== '' ? String(cur.peso_visita) : ''}
+              onChangeText={(v) => setCur({ ...cur, peso_visita: v })}
+            />
+          </View>
+          <View style={{ flex: 1, marginLeft: 6 }}>
+            <Text style={s.lbl}>Altezza (cm):</Text>
+            <TextInput
+              style={s.inp}
+              keyboardType="numeric"
+              placeholder="cm"
+              value={cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : ''}
+              onChangeText={(v) => updAnagrafica('altezza', v)}
+            />
+          </View>
+        </View>
+
+        <Text style={[s.lbl, { marginTop: 10 }]}>Lingua predefinita paziente:</Text>
+        <View style={[s.row, { flexWrap: 'wrap', gap: 6 }]}>
+          {[['it', '🇮🇹 Italiano'], ['en', '🇬🇧 English'], ['fr', '🇫🇷 Français'], ['de', '🇩🇪 Deutsch']].map(([k, l]) => (
+            <TouchableOpacity
+              key={k}
+              style={[s.mBtn, (cur.piano_dati?.lingua || 'it') === k && s.mAct, { minWidth: 90 }]}
+              onPress={() => setCur({ ...cur, piano_dati: { ...(cur.piano_dati || {}), lingua: k } })}
+            >
+              <Text style={[s.mTxt, (cur.piano_dati?.lingua || 'it') === k && s.mTxtAct]}>{l}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <TouchableOpacity
+          style={[
+            s.sBtn,
+            { backgroundColor: showMacro ? LIME_SOFT : '#F8FAFC', borderColor: showMacro ? LIME_DARK : '#E2E8F0', marginTop: 10 },
+          ]}
+          onPress={() => setCur({ ...cur, piano_dati: { ...(cur.piano_dati || {}), mostra_macro: !showMacro } })}
+        >
+          <Text style={s.sBtnTxt}>
+            {showMacro ? '👁️ Macro e Kcal VISIBILI al paziente' : '🙈 Macro e Kcal NASCOSTI (solo dosi a crudo)'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            s.sBtn,
+            { backgroundColor: cur.attivo ? '#DCFCE7' : '#FEE2E2', borderColor: cur.attivo ? '#16A34A' : '#DC2626' },
+          ]}
+          onPress={() => setCur({ ...cur, attivo: !cur.attivo })}
+        >
+          <Text style={s.sBtnTxt}>
+            {cur.attivo ? '✅ ATTIVO (Tocca per bloccare)' : '⛔ BLOCCATO (Tocca per riattivare)'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            s.sBtn,
+            {
+              backgroundColor: (cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario) ? '#EFF6FF' : '#F8FAFC',
+              borderColor: (cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario) ? '#2563EB' : '#CBD5E1',
+              marginTop: 6,
+            },
+          ]}
+          onPress={() => {
+            const nextAi = !Boolean(cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario);
+            setCur({
+              ...cur,
+              allow_ai_diario: nextAi,
+              piano_dati: { ...(cur.piano_dati || {}), allow_ai_diario: nextAi },
+            });
+          }}
+        >
+          <Text style={[s.sBtnTxt, { color: (cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario) ? '#1D4ED8' : '#475569' }]}>
+            {(cur.allow_ai_diario || cur.piano_dati?.allow_ai_diario)
+              ? '🤖 AI Foto & Voce nel Diario Libero: ATTIVA'
+              : '🤖 AI Foto & Voce nel Diario Libero: DISATTIVATA'}
+          </Text>
+        </TouchableOpacity>
+
+        <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
+          <Text style={s.lbl}>Link App da inviare al paziente:</Text>
+          <TextInput style={s.tInp} value={appUrl} onChangeText={setAppUrl} placeholder="https://..." />
+          <TouchableOpacity
+            style={[s.sBtn, { backgroundColor: '#25D366', borderColor: '#16A34A' }]}
+            onPress={sendWhatsApp}
+          >
+            <Text style={[s.sBtnTxt, { color: '#FFF' }]}>📲 Invia Codice & Link su WhatsApp</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* ─── VISITE ANTROPOMETRICHE & PLICOMETRIA (FITCOMPX) ──────────────── */}
+      <View style={[s.card, { borderWidth: 1.5, borderColor: '#0284C7', backgroundColor: '#F0F9FF' }]}>
+        <View style={s.rowBet}>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={[s.sec, { color: '#0369A1', marginBottom: 2, fontSize: 16 }]}>
+              🩺 Visite Antropometriche & Plicometria
+            </Text>
+            <Text style={{ fontSize: 12, color: '#0284C7' }}>
+              Modello a 4 compartimenti (Grasso, Muscolo, Ossa, Liquidi - Stile FITcompX)
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            {(cur.visite_antropometriche || []).length >= 1 ? (
+              <TouchableOpacity
+                style={[
+                  s.btn,
+                  {
+                    marginTop: 0,
+                    paddingVertical: 8,
+                    paddingHorizontal: 12,
+                    backgroundColor: '#10B981',
+                    borderColor: '#059669',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                  },
+                ]}
+                onPress={() => setShowComparisonModal(true)}
+              >
+                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' }]}>
+                  🖥️ Mostra Confronto al Paziente
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              style={[s.btn, { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#0284C7', borderColor: '#0369A1' }]}
+              onPress={handleOpenAntropoModal}
+            >
+              <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 12 }]}>+ Nuova Visita</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Toggle Visibilità Referto al Paziente */}
+        <TouchableOpacity
+          onPress={() => {
+            const nextVal = !cur.ha_antropometria;
+            setCur({
+              ...cur,
+              ha_antropometria: nextVal,
+              piano_dati: { ...(cur.piano_dati || {}), ha_antropometria: nextVal },
+            });
+          }}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            backgroundColor: cur.ha_antropometria ? '#DCFCE7' : '#FFFFFF',
+            borderWidth: 1,
+            borderColor: cur.ha_antropometria ? '#86EFAC' : '#CBD5E1',
+            borderRadius: 8,
+            padding: 10,
+            marginTop: 10,
+          }}
+        >
+          <View
+            style={{
+              width: 18,
+              height: 18,
+              borderRadius: 4,
+              borderWidth: 1.5,
+              borderColor: cur.ha_antropometria ? '#15803D' : '#94A3B8',
+              backgroundColor: cur.ha_antropometria ? '#15803D' : '#FFFFFF',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {cur.ha_antropometria ? <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: 'bold' }}>✓</Text> : null}
+          </View>
+          <Text style={{ fontSize: 12, fontWeight: '600', color: cur.ha_antropometria ? '#166534' : '#64748B' }}>
+            {cur.ha_antropometria
+              ? '📊 Referto Composizione Corporea ATTIVO e visibile nell’app del paziente'
+              : (cur.visite_antropometriche || []).length > 0
+                ? '🙈 Referto Composizione Corporea NASCOSTO nell’app del paziente (attiva la spunta per mostrarlo)'
+                : '🙈 Referto Composizione Corporea NASCOSTO (nessuna visita registrata)'}
+          </Text>
+        </TouchableOpacity>
+
+        {/* Storico Visite Registrate */}
+        <View style={{ marginTop: 12 }}>
+          <Text style={[s.lbl, { color: '#0369A1' }]}>
+            Storico Visite ({(cur.visite_antropometriche || []).length}):
+          </Text>
+          {(cur.visite_antropometriche || []).length === 0 ? (
+            <Text style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', marginTop: 4 }}>
+              Nessuna visita antropometrica ancora registrata. Tocca "+ Nuova Visita" per inserire pliche, circonferenze e diametri.
+            </Text>
+          ) : (
+            (cur.visite_antropometriche || []).map((v, vIdx) => {
+              const r = v.risultati || {};
+              return (
+                <View
+                  key={v.id || vIdx}
+                  style={{
+                    backgroundColor: '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: '#BAE6FD',
+                    borderRadius: 8,
+                    padding: 10,
+                    marginTop: 6,
+                  }}
+                >
+                  <View style={s.rowBet}>
+                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>
+                      📅 Visita del {v.data} ({r.peso || cur.peso_visita} kg)
+                    </Text>
+                    <TouchableOpacity onPress={() => handleDeleteVisit(v.id)} style={{ padding: 2 }}>
+                      <Text style={{ fontSize: 12, color: '#EF4444', fontWeight: 'bold' }}>🗑️ Elimina</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={{ fontSize: 12, color: '#334155', marginTop: 4 }}>
+                    • Grasso: <Text style={{ fontWeight: 'bold' }}>{r.grasso?.pct ?? '-'}%</Text> ({r.grasso?.kg ?? '-'} kg) • Muscolo: <Text style={{ fontWeight: 'bold' }}>{r.muscolo?.pct ?? '-'}%</Text> ({r.muscolo?.kg ?? '-'} kg)
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: '#1E293B', marginTop: 2 }}>
+                    🔥 BMR FITcompX: <Text style={{ fontWeight: 'bold', color: '#166534' }}>{r.metabolismo?.bmrFITcompX ?? '-'} kcal</Text> • BMR Harris-Benedict: <Text style={{ fontWeight: 'bold', color: '#1D4ED8' }}>{r.metabolismo?.bmrHarrisBenedict ?? '-'} kcal</Text>
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    {r.metabolismo?.bmrFITcompX ? (
+                      <TouchableOpacity
+                        onPress={() => {
+                          const bmrVal = String(r.metabolismo.bmrFITcompX);
+                          updPianoRoot('bmr_base', bmrVal);
+                          setAntropoSuccessMsg(`✅ BMR FITcompX applicato al piano: ${bmrVal} kcal!`);
+                          setTimeout(() => setAntropoSuccessMsg(''), 2500);
+                        }}
+                        style={{ backgroundColor: '#F0FDF4', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#86EFAC' }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                          ⚡ Applica FITcompX ({r.metabolismo.bmrFITcompX} kcal)
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    {r.metabolismo?.bmrHarrisBenedict ? (
+                      <TouchableOpacity
+                        onPress={() => {
+                          const bmrVal = String(r.metabolismo.bmrHarrisBenedict);
+                          updPianoRoot('bmr_base', bmrVal);
+                          setAntropoSuccessMsg(`✅ BMR Harris-Benedict applicato al piano: ${bmrVal} kcal!`);
+                          setTimeout(() => setAntropoSuccessMsg(''), 2500);
+                        }}
+                        style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#93C5FD' }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1D4ED8' }}>
+                          📊 Applica Harris-Benedict ({r.metabolismo.bmrHarrisBenedict} kcal)
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        {antropoSuccessMsg ? (
+          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#15803D', textAlign: 'center', marginTop: 8 }}>
+            {antropoSuccessMsg}
+          </Text>
+        ) : null}
+      </View>
+      </>) : null}
+
+      {adminTab === 'piano' ? (<>
+      {/* ─── 3. PARAMETRI NUTRIZIONALI & BASALE ─────────────────────────── */}
+      <View style={s.card}>
+        <Text style={s.sec}>
+          3. Parametri: {metodo === 'BENESSERE' ? '🌱 Benessere' : metodo === 'FITNESS' ? '⚡ Fitness' : '🔥 Atleta'}
+        </Text>
+
+        {/* ─── FABBISOGNO BASALE (BMR & LAF) COMUNE A TUTTI I PROFILI ─────── */}
+        <View style={[s.wBox, { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', marginBottom: 14 }]}>
+          <Text style={[s.bold, { color: '#0F172A', fontSize: 13, marginBottom: 6 }]}>
+            ⚙️ Fabbisogno Basale & Livello di Attività (BMR & LAF):
+          </Text>
+          <View style={s.row}>
+            <View style={s.col}>
+              <Text style={s.lbl}>Basale / BMR (kcal):</Text>
+              <TextInput
+                style={s.inp}
+                keyboardType="numeric"
+                value={String(cur.piano_dati?.bmr_base ?? '1500')}
+                onChangeText={(v) => {
+                  setCur((prev) => {
+                    const prevPiano = prev?.piano_dati || {};
+                    const nextLaf = safeNum(prevPiano.coeff_laf) || 1.2;
+                    const nextBmr = safeNum(v) || 1500;
+                    const updatedGiorni =
+                      (prev?.metodo === 'ATLETA' || prevPiano.metodo === 'ATLETA') && Array.isArray(prevPiano.giorni_atleta)
+                        ? prevPiano.giorni_atleta.map((g) => {
+                            const calc = M.calcAthleteMacrosFromKj({
+                              peso: startWeight,
+                              bmr: nextBmr,
+                              coeffLaf: nextLaf,
+                              kj: (safeNum(g.kj) || 0) + (g.has_wo2 ? (safeNum(g.kj2) || 0) : 0),
+                            });
+                            return {
+                              ...g,
+                              target_macro: {
+                                ...(g.target_macro || {}),
+                                p: String(calc.p),
+                                f: String(calc.f),
+                                c: String(calc.c),
+                              },
+                            };
+                          })
+                        : prevPiano.giorni_atleta;
+                    return {
+                      ...prev,
+                      piano_dati: {
+                        ...prevPiano,
+                        bmr_base: v,
+                        ...(updatedGiorni ? { giorni_atleta: updatedGiorni } : {}),
+                      },
+                    };
+                  });
+                }}
+              />
+            </View>
+            <View style={s.col}>
+              <Text style={s.lbl}>Moltiplicatore LAF:</Text>
+              <TextInput
+                style={s.inp}
+                keyboardType="numeric"
+                value={String(cur.piano_dati?.coeff_laf ?? '1.2')}
+                onChangeText={(v) => {
+                  setCur((prev) => {
+                    const prevPiano = prev?.piano_dati || {};
+                    const nextBmr = safeNum(prevPiano.bmr_base) || 1500;
+                    const nextLaf = safeNum(v) || 1.2;
+                    const updatedGiorni =
+                      (prev?.metodo === 'ATLETA' || prevPiano.metodo === 'ATLETA') && Array.isArray(prevPiano.giorni_atleta)
+                        ? prevPiano.giorni_atleta.map((g) => {
+                            const calc = M.calcAthleteMacrosFromKj({
+                              peso: startWeight,
+                              bmr: nextBmr,
+                              coeffLaf: nextLaf,
+                              kj: (safeNum(g.kj) || 0) + (g.has_wo2 ? (safeNum(g.kj2) || 0) : 0),
+                            });
+                            return {
+                              ...g,
+                              target_macro: {
+                                ...(g.target_macro || {}),
+                                p: String(calc.p),
+                                f: String(calc.f),
+                                c: String(calc.c),
+                              },
+                            };
+                          })
+                        : prevPiano.giorni_atleta;
+                    return {
+                      ...prev,
+                      piano_dati: {
+                        ...prevPiano,
+                        coeff_laf: v,
+                        ...(updatedGiorni ? { giorni_atleta: updatedGiorni } : {}),
+                      },
+                    };
+                  });
+                }}
+              />
+            </View>
+          </View>
+          <Text style={[s.txt, { fontWeight: 'bold', color: LIME_TEXT, marginTop: 6 }]}>
+            Basale stimato: {curBmr} × {curLaf} = ~{bmrLafKcal} kcal/giorno
+          </Text>
+        </View>
+
+        {/* ─── CASO 1: BENESSERE ────────────────────────────────────────── */}
+        {metodo === 'BENESSERE' ? (
+          <View style={{ marginTop: 4 }}>
+            <Text style={[s.bold, { color: LIME_TEXT, marginBottom: 4 }]}>
+              🌱 Target Giornaliero Macro & Calorie:
+            </Text>
+
+            {(() => {
+              const p = safeNum(cur.piano_dati?.target_benessere?.p || 130);
+              const f = safeNum(cur.piano_dati?.target_benessere?.f || 55);
+              const c = safeNum(cur.piano_dati?.target_benessere?.c || 180);
+              const pKcal = Math.round(p * 4);
+              const fKcal = Math.round(f * 9);
+              const cKcal = Math.round(c * 4);
+              const totKcal = pKcal + fKcal + cKcal;
+              const pPct = totKcal > 0 ? Math.round((pKcal / totKcal) * 100) : 0;
+              const fPct = totKcal > 0 ? Math.round((fKcal / totKcal) * 100) : 0;
+              const cPct = totKcal > 0 ? Math.round((cKcal / totKcal) * 100) : 0;
+              const waterEst = ((startWeight * 32) / 1000).toFixed(1);
+              const deltaBmr = totKcal - bmrLafKcal;
+
+              return (
+                <View>
+                  <View style={s.row}>
+                    <View style={s.col}>
+                      <Text style={s.lbl}>Carbo C (g):</Text>
+                      <TextInput
+                        style={s.inp}
+                        keyboardType="numeric"
+                        value={String(cur.piano_dati?.target_benessere?.c ?? '180')}
+                        onChangeText={(v) => updPiano('target_benessere', 'c', v)}
+                      />
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                        {cKcal} kcal ({cPct}%)
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#64748B' }}>
+                        {M.calcGPerKg(c, startWeight)} g/kg
+                      </Text>
+                    </View>
+
+                    <View style={s.col}>
+                      <Text style={s.lbl}>Prot P (g):</Text>
+                      <TextInput
+                        style={s.inp}
+                        keyboardType="numeric"
+                        value={String(cur.piano_dati?.target_benessere?.p ?? '130')}
+                        onChangeText={(v) => updPiano('target_benessere', 'p', v)}
+                      />
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                        {pKcal} kcal ({pPct}%)
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#64748B' }}>
+                        {M.calcGPerKg(p, startWeight)} g/kg
+                      </Text>
+                    </View>
+
+                    <View style={s.col}>
+                      <Text style={s.lbl}>Grassi L (g):</Text>
+                      <TextInput
+                        style={s.inp}
+                        keyboardType="numeric"
+                        value={String(cur.piano_dati?.target_benessere?.f ?? '55')}
+                        onChangeText={(v) => updPiano('target_benessere', 'f', v)}
+                      />
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                        {fKcal} kcal ({fPct}%)
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#64748B' }}>
+                        {M.calcGPerKg(f, startWeight)} g/kg
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={[s.wBox, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0', marginTop: 10 }]}>
+                    <Text style={[s.bold, { fontSize: 14, color: '#166534' }]}>
+                      🔥 Totale: {totKcal} kcal/die (C: {cKcal} • P: {pKcal} • L: {fKcal} kcal)
+                    </Text>
+                    <Text style={[s.txt, { fontSize: 12, color: '#15803D', marginTop: 2 }]}>
+                      Bilancio vs Fabbisogno ({bmrLafKcal} kcal):{' '}
+                      {deltaBmr > 0 ? `+${deltaBmr} kcal (surplus)` : deltaBmr < 0 ? `${deltaBmr} kcal (deficit)` : 'In pareggio'}
+                    </Text>
+                    <Text style={[s.txt, { fontSize: 11, color: '#64748B', marginTop: 2 }]}>
+                      💧 Idratazione stimata: {waterEst} L/giorno
+                    </Text>
+                  </View>
+                </View>
+              );
+            })()}
+
+            <View style={{ marginTop: 12 }}>
+              <Text style={s.lbl}>Target Passi Giornalieri (NEAT):</Text>
+              <TextInput
+                style={s.tInp}
+                keyboardType="numeric"
+                placeholder="es. 8000 o 10000"
+                value={String(cur.passi_target ?? 8000)}
+                onChangeText={(v) => setCur({ ...cur, passi_target: parseInt(v, 10) || 0 })}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {/* ─── CASO 2: FITNESS / AMATORIALE ─────────────────────────────── */}
+        {metodo === 'FITNESS' ? (
+          <View style={{ marginTop: 4 }}>
+            <Text style={[s.bold, { color: LIME_TEXT, marginBottom: 4 }]}>
+              🛌 Giorno di Riposo (Base):
+            </Text>
+
+            {(() => {
+              const p = safeNum(cur.piano_dati?.riposo_fitness?.p || 135);
+              const f = safeNum(cur.piano_dati?.riposo_fitness?.f || 60);
+              const c = safeNum(cur.piano_dati?.riposo_fitness?.c || 180);
+              const pKcal = Math.round(p * 4);
+              const fKcal = Math.round(f * 9);
+              const cKcal = Math.round(c * 4);
+              const totKcal = pKcal + fKcal + cKcal;
+              const pPct = totKcal > 0 ? Math.round((pKcal / totKcal) * 100) : 0;
+              const fPct = totKcal > 0 ? Math.round((fKcal / totKcal) * 100) : 0;
+              const cPct = totKcal > 0 ? Math.round((cKcal / totKcal) * 100) : 0;
+
+              return (
+                <View>
+                  <View style={s.row}>
+                    <View style={s.col}>
+                      <Text style={s.lbl}>Carbo C (g):</Text>
+                      <TextInput
+                        style={s.inp}
+                        keyboardType="numeric"
+                        value={String(cur.piano_dati?.riposo_fitness?.c ?? '180')}
+                        onChangeText={(v) => updPiano('riposo_fitness', 'c', v)}
+                      />
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
+                    </View>
+                    <View style={s.col}>
+                      <Text style={s.lbl}>Prot P (g):</Text>
+                      <TextInput
+                        style={s.inp}
+                        keyboardType="numeric"
+                        value={String(cur.piano_dati?.riposo_fitness?.p ?? '135')}
+                        onChangeText={(v) => updPiano('riposo_fitness', 'p', v)}
+                      />
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{pKcal} kcal ({pPct}%)</Text>
+                    </View>
+                    <View style={s.col}>
+                      <Text style={s.lbl}>Grassi L (g):</Text>
+                      <TextInput
+                        style={s.inp}
+                        keyboardType="numeric"
+                        value={String(cur.piano_dati?.riposo_fitness?.f ?? '60')}
+                        onChangeText={(v) => updPiano('riposo_fitness', 'f', v)}
+                      />
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{fKcal} kcal ({fPct}%)</Text>
+                    </View>
+                  </View>
+
+                  <View style={[s.wBox, { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', marginTop: 6 }]}>
+                    <Text style={[s.bold, { color: '#0F172A', fontSize: 13 }]}>
+                      Riposo: {totKcal} kcal (C: {cKcal} • P: {pKcal} • L: {fKcal} kcal)
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                      C: {M.calcGPerKg(c, startWeight)} • P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} g/kg
+                    </Text>
+                  </View>
+
+                  <View style={{ marginTop: 8, marginBottom: 4 }}>
+                    <TouchableOpacity
+                      style={[
+                        s.sBtn,
+                        {
+                          backgroundColor: (cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout) ? '#ECFDF5' : '#F8FAFC',
+                          borderColor: (cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout) ? '#16A34A' : '#CBD5E1',
+                          marginTop: 0,
+                        },
+                      ]}
+                      onPress={() => {
+                        const nextVal = !Boolean(cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout);
+                        updPianoRoot('allow_self_fitness_workout', nextVal);
+                      }}
+                    >
+                      <Text style={[s.sBtnTxt, { color: (cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout) ? '#15803D' : '#475569' }]}>
+                        {(cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout)
+                          ? '⚡ Autogestione allenamento giornaliero: ATTIVA'
+                          : '⚡ Autogestione allenamento giornaliero: DISATTIVATA'}
+                      </Text>
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                      Permette all’amatore di inserire durata, intensità (4 livelli) e orario dell’allenamento di oggi (con dettatura vocale AI se abilitata sopra).
+                    </Text>
+
+                    {(cur.allow_self_fitness_workout || cur.piano_dati?.allow_self_fitness_workout) ? (
+                      <View style={{ marginTop: 8, padding: 8, backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8 }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534', marginBottom: 6 }}>
+                          🎯 % Reintegro kcal allenamento (su stima MET × peso):
+                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          {[60, 75, 85, 100].map((pctOpt) => {
+                            const curPct = safeNum(cur.piano_dati?.fitness_reintegro_pct ?? 85) || 85;
+                            const act = curPct === pctOpt;
+                            return (
+                              <TouchableOpacity
+                                key={pctOpt}
+                                onPress={() => updPianoRoot('fitness_reintegro_pct', pctOpt)}
+                                style={[s.chip, act && s.chipAct, { paddingVertical: 5, paddingHorizontal: 10 }]}
+                              >
+                                <Text style={[s.cTxt, act && s.cTxtAct]}>{pctOpt}%</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                          <TextInput
+                            style={[s.inp, { width: 58, textAlign: 'center', marginBottom: 0, paddingVertical: 4, backgroundColor: '#FFFFFF' }]}
+                            keyboardType="numeric"
+                            value={String(cur.piano_dati?.fitness_reintegro_pct ?? 85)}
+                            onChangeText={(v) => updPianoRoot('fitness_reintegro_pct', v.replace(/[^0-9]/g, ''))}
+                          />
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>%</Text>
+                        </View>
+                        <Text style={{ fontSize: 10, color: '#15803D', marginTop: 5, lineHeight: 14 }}>
+                          Formula: MET(sport, 4 livelli) × peso(kg) × ore × % scelta{'\n'}
+                          • 60–75%: dimagrimento / ricomposizione (reintegro parziale){'\n'}
+                          • 85%: standard amatore (compensa pause e stime teoriche) • 100%: reintegro pieno{'\n'}
+                          • Split surplus: Recupero = % riposo (default 40/30/30) • Leggera/Media = 60/20/20 • ≥ 90 min o Intensa = 75% C / 15% P / 10% G
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {/* Toggle Strava Amatore */}
+                    <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
+                      <TouchableOpacity
+                        style={[
+                          s.sBtn,
+                          {
+                            backgroundColor: (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore) ? '#FFF7ED' : '#F8FAFC',
+                            borderColor: (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore) ? '#EA580C' : '#CBD5E1',
+                            marginTop: 0,
+                          },
+                        ]}
+                        onPress={() => {
+                          const nextStrava = !Boolean(cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore);
+                          setCur((prev) => ({
+                            ...prev,
+                            allow_strava_amatore: nextStrava,
+                            piano_dati: { ...(prev?.piano_dati || {}), allow_strava_amatore: nextStrava },
+                          }));
+                        }}
+                      >
+                        <Text style={[s.sBtnTxt, { color: (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore) ? '#C2410C' : '#475569' }]}>
+                          {(cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore)
+                            ? '🟠 Collegamento Strava (Garmin/Watch): ATTIVO'
+                            : '🟠 Collegamento Strava (Garmin/Watch): DISATTIVATO'}
+                        </Text>
+                      </TouchableOpacity>
+                      <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                        Consente all’amatore di collegare Strava per importare in automatico durata, sport e intensità di oggi nella formula B-sportlab.
+                      </Text>
+
+                      {(cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore) && !isNew ? (
+                        <View style={{ marginTop: 6, padding: 8, borderRadius: 8, backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74' }}>
+                          {stravaDocSummary?.connected ? (
+                            <View>
+                              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#9A3412' }}>
+                                🟠 Strava collegato: {stravaDocSummary.athleteName || 'Atleta'}
+                              </Text>
+                              {stravaDocSummary.lastActivity ? (
+                                <Text style={{ fontSize: 11, color: '#7C2D12', marginTop: 2 }}>
+                                  Ultima sincronia ({stravaDocSummary.lastActivity.dateIso}): {stravaDocSummary.lastActivity.activityName} • {stravaDocSummary.lastActivity.durationMin}' ({stravaDocSummary.lastActivity.intensity})
+                                  {stravaDocSummary.lastActivity.averageHeartrate ? ` • FC ${stravaDocSummary.lastActivity.averageHeartrate}` : ''}
+                                  {stravaDocSummary.lastActivity.rawCalories ? ` • Stima orologio: ${stravaDocSummary.lastActivity.rawCalories} kcal` : ''}
+                                </Text>
+                              ) : (
+                                <Text style={{ fontSize: 11, color: '#9A3412', marginTop: 2 }}>Nessuna attività recente ancora importata.</Text>
+                              )}
+                            </View>
+                          ) : (
+                            <Text style={{ fontSize: 11, color: '#9A3412' }}>
+                              ⏳ In attesa che il paziente prema «Collega Strava» dal suo Profilo.
+                            </Text>
+                          )}
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+              );
+            })()}
+
+            <View style={{ marginTop: 14 }}>
+              <View style={s.rowBet}>
+                <Text style={[s.bold, { color: LIME_TEXT }]}>🔥 Tipologie Giorni di Allenamento (Fino a 10):</Text>
+                {(cur.piano_dati?.workouts_fitness || []).length < 10 ? (
+                  <TouchableOpacity onPress={handleAddWorkout}>
+                    <Text style={{ color: LIME_TEXT, fontWeight: 'bold', fontSize: 13 }}>+ Aggiungi Tipo (max 10)</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              {(cur.piano_dati?.workouts_fitness || []).map((w, idx) => {
+                const baseP = safeNum(cur.piano_dati?.riposo_fitness?.p || 135);
+                const baseF = safeNum(cur.piano_dati?.riposo_fitness?.f || 60);
+                const baseC = safeNum(cur.piano_dati?.riposo_fitness?.c || 180);
+                const restKcal = (baseP * 4) + (baseF * 9) + (baseC * 4);
+
+                let p = w.p !== undefined && w.p !== '' ? safeNum(w.p) : null;
+                let f = w.f !== undefined && w.f !== '' ? safeNum(w.f) : null;
+                let c = w.c !== undefined && w.c !== '' ? safeNum(w.c) : null;
+
+                if (p === null || f === null || c === null) {
+                  const deltaKcal = safeNum(w.delta_kcal) || 350;
+                  p = baseP + Math.round((deltaKcal * 0.20) / 4);
+                  f = baseF + Math.round((deltaKcal * 0.20) / 9);
+                  c = baseC + Math.round((deltaKcal * 0.60) / 4);
+                }
+
+                const pKcal = Math.round(p * 4);
+                const fKcal = Math.round(f * 9);
+                const cKcal = Math.round(c * 4);
+                const totKcal = pKcal + fKcal + cKcal;
+                const pPct = totKcal > 0 ? Math.round((pKcal / totKcal) * 100) : 0;
+                const fPct = totKcal > 0 ? Math.round((fKcal / totKcal) * 100) : 0;
+                const cPct = totKcal > 0 ? Math.round((cKcal / totKcal) * 100) : 0;
+                const diffKcal = totKcal - restKcal;
+
+                return (
+                  <View key={w.id || idx} style={[s.card, { marginTop: 10, padding: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1' }]}>
+                    <View style={s.rowBet}>
+                      <TextInput
+                        style={[s.bold, { flex: 1, fontSize: 14, color: '#0F172A', borderBottomWidth: 1, borderColor: '#E2E8F0', paddingBottom: 4 }]}
+                        value={w.nome}
+                        placeholder={`Allenamento ${idx + 1}`}
+                        onChangeText={(v) => handleUpdWorkout(w.id, 'nome', v)}
+                      />
+                      {(cur.piano_dati?.workouts_fitness || []).length > 1 ? (
+                        <TouchableOpacity onPress={() => handleRemoveWorkout(w.id)} style={{ paddingLeft: 8 }}>
+                          <Text style={{ color: '#E53E3E', fontWeight: 'bold' }}>✕ Rimuovi</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+
+                    {/* Macro Inputs per questo giorno di allenamento */}
+                    <View style={[s.row, { marginTop: 8 }]}>
+                      <View style={s.col}>
+                        <Text style={s.lbl}>Carbo C (g):</Text>
+                        <TextInput
+                          style={s.inp}
+                          keyboardType="numeric"
+                          value={String(w.c !== undefined ? w.c : c)}
+                          onChangeText={(v) => handleUpdWorkout(w.id, 'c', v)}
+                        />
+                        <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
+                      </View>
+                      <View style={s.col}>
+                        <Text style={s.lbl}>Prot P (g):</Text>
+                        <TextInput
+                          style={s.inp}
+                          keyboardType="numeric"
+                          value={String(w.p !== undefined ? w.p : p)}
+                          onChangeText={(v) => handleUpdWorkout(w.id, 'p', v)}
+                        />
+                        <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{pKcal} kcal ({pPct}%)</Text>
+                      </View>
+                      <View style={s.col}>
+                        <Text style={s.lbl}>Grassi L (g):</Text>
+                        <TextInput
+                          style={s.inp}
+                          keyboardType="numeric"
+                          value={String(w.f !== undefined ? w.f : f)}
+                          onChangeText={(v) => handleUpdWorkout(w.id, 'f', v)}
+                        />
+                        <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{fKcal} kcal ({fPct}%)</Text>
+                      </View>
+                    </View>
+
+                    {/* Box Riepilogo Calorie e Surplus rispetto al Riposo */}
+                    <View style={[s.wBox, { backgroundColor: '#F0FDF4', borderColor: '#86EFAC', marginTop: 4, marginBottom: 4, padding: 8 }]}>
+                      <View style={s.rowBet}>
+                        <Text style={[s.bold, { color: '#166534', fontSize: 12.5 }]}>
+                          Totale: ~{totKcal} kcal ({diffKcal >= 0 ? `+${diffKcal}` : diffKcal} kcal vs Riposo)
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            // Reimposta stima di default bilanciata (+15g P, +8g F, +55g C) in un unico aggiornamento
+                            handleUpdWorkout(w.id, {
+                              p: String(Math.round(baseP + 15)),
+                              f: String(Math.round(baseF + 8)),
+                              c: String(Math.round(baseC + 55)),
+                            });
+                          }}
+                          style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1, borderColor: '#86EFAC' }}
+                        >
+                          <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>⚡ Reset Stima (+350 kcal)</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 2 }}>
+                        C: {M.calcGPerKg(c, startWeight)} • P: {M.calcGPerKg(p, startWeight)} • L: {M.calcGPerKg(f, startWeight)} g/kg • Acqua: +500ml
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
+        {/* ─── CASO 3: ATLETA / PERFORMANCE ─────────────────────────────── */}
+        {metodo === 'ATLETA' ? (
+          <View style={{ marginTop: 4 }}>
+            <TouchableOpacity
+              onPress={() => {
+                const nextVal = !Boolean(cur.piano_dati?.allow_custom_intra_diario);
+                setCur((prev) => ({
+                  ...prev,
+                  allow_custom_intra_diario: nextVal,
+                  piano_dati: {
+                    ...(prev?.piano_dati || {}),
+                    allow_custom_intra_diario: nextVal,
+                  },
+                }));
+              }}
+              activeOpacity={0.8}
+              style={{
+                marginBottom: 10,
+                padding: 10,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: cur.piano_dati?.allow_custom_intra_diario ? '#F59E0B' : '#E2E8F0',
+                backgroundColor: cur.piano_dati?.allow_custom_intra_diario ? '#FFFBEB' : '#F8FAFC',
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: cur.piano_dati?.allow_custom_intra_diario ? '#92400E' : '#334155' }}>
+                  🚴 Carbo Intra-Workout modificabili nel Diario Libero
+                </Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                  Permette a questo atleta di modificare i grammi di carboidrati in bici nella giornata in corso.
+                </Text>
+              </View>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: cur.piano_dati?.allow_custom_intra_diario ? '#D97706' : '#CBD5E1' }}>
+                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#FFF' }}>
+                  {cur.piano_dati?.allow_custom_intra_diario ? '✅ ABILITATO' : '🔒 DISABILITATO'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => {
+                const nextVal = !Boolean(cur.piano_dati?.allow_self_kj_atleta);
+                setCur((prev) => ({
+                  ...prev,
+                  allow_self_kj_atleta: nextVal,
+                  piano_dati: {
+                    ...(prev?.piano_dati || {}),
+                    allow_self_kj_atleta: nextVal,
+                  },
+                }));
+              }}
+              activeOpacity={0.8}
+              style={{
+                marginBottom: 10,
+                padding: 10,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: cur.piano_dati?.allow_self_kj_atleta ? '#16A34A' : '#E2E8F0',
+                backgroundColor: cur.piano_dati?.allow_self_kj_atleta ? '#F0FDF4' : '#F8FAFC',
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: cur.piano_dati?.allow_self_kj_atleta ? '#166534' : '#334155' }}>
+                  ⚡ Consenti modifica kJ allenamento in autonomia (max 7000 kJ)
+                </Text>
+                <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                  L’atleta può inserire o correggere i kJ di ogni giornata (es. settimana Lun–Dom) ricalcolando calorie e carboidrati senza modificare la tua scheda.
+                </Text>
+              </View>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: cur.piano_dati?.allow_self_kj_atleta ? '#16A34A' : '#CBD5E1' }}>
+                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#FFF' }}>
+                  {cur.piano_dati?.allow_self_kj_atleta ? '✅ ABILITATO' : '🔒 DISABILITATO'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+            <View style={{ marginTop: 8 }}>
+              <Text style={[s.bold, { color: LIME_TEXT }]}>📅 Creazione Microciclo a Date Reali:</Text>
+              <View style={s.row}>
+                <View style={{ flex: 2 }}>
+                  <Text style={s.lbl}>Data Inizio (GG/MM/AAAA):</Text>
+                  <TextInput
+                    style={s.inp}
+                    placeholder="es. 26/11/2026"
+                    value={athStartDate}
+                    onChangeText={setAthStartDate}
+                  />
+                </View>
+                <View style={{ flex: 1, marginLeft: 8 }}>
+                  <Text style={s.lbl}>N° Giorni:</Text>
+                  <TextInput
+                    style={s.inp}
+                    keyboardType="numeric"
+                    value={athNumDays}
+                    onChangeText={setAthNumDays}
+                  />
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={[s.sBtn, { backgroundColor: LIME_SOFT, borderColor: LIME_DARK, marginTop: 8 }]}
+                onPress={handleRegenerateAthleteCycle}
+              >
+                <Text style={[s.sBtnTxt, { color: LIME_TEXT }]}>
+                  📅 Genera / Ricalcola Microciclo ({athNumDays} giorni)
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[s.sBtn, { backgroundColor: '#F0FDF4', borderColor: '#16A34A', marginTop: 6 }]}
+                onPress={() => {
+                  const weekLabels = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+                  const rawD = M.parseDMY(athStartDate || M.formatDateDMY(new Date()));
+                  const dow = rawD.getDay();
+                  const diffToMon = dow === 0 ? -6 : (1 - dow);
+                  const startD = new Date(rawD.getTime());
+                  startD.setDate(startD.getDate() + diffToMon);
+                  setAthStartDate(M.formatDateDMY(startD));
+                  const weekDays = weekLabels.map((lbl, idx) => {
+                    const d = new Date(startD.getTime());
+                    d.setDate(d.getDate() + idx);
+                    return {
+                      id: `ath_week_${idx + 1}_${Date.now()}`,
+                      data: M.formatDateDMY(d),
+                      nome: lbl,
+                      kj: '0',
+                      intra: { ore: '0', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
+                      recovery: { nome: 'Recovery Shake', p: '30', c: '40', f: '2' },
+                      nota_giorno: '',
+                      mostra_nota_giorno: true,
+                      pasti_custom: {},
+                    };
+                  });
+                  setCur((prev) => ({
+                    ...prev,
+                    piano_dati: {
+                      ...(prev?.piano_dati || {}),
+                      giorni_atleta: weekDays,
+                    },
+                  }));
+                }}
+              >
+                <Text style={[s.sBtnTxt, { color: '#166534' }]}>
+                  🗓️ Genera Settimana Lun–Dom (0 kJ, ideale per autonomia)
+                </Text>
+              </TouchableOpacity>
+
+              {/* CoachPeaking / Calendario: Import da Screenshot (AI) */}
+              <TouchableOpacity
+                disabled={screenshotLoading}
+                style={[s.sBtn, { backgroundColor: screenshotLoading ? '#E2E8F0' : '#EFF6FF', borderColor: '#2563EB', marginTop: 6 }]}
+                onPress={handleScanScheduleScreenshot}
+              >
+                <Text style={[s.sBtnTxt, { color: '#1D4ED8' }]}>
+                  {screenshotLoading
+                    ? '⏳ Lettura screenshot CoachPeaking / Piano in corso...'
+                    : '📷 Importa kJ da Screenshot CoachPeaking / Piano (AI)'}
+                </Text>
+              </TouchableOpacity>
+
+              {screenshotErr ? (
+                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#DC2626', marginTop: 6 }}>
+                  ⚠️ {screenshotErr}
+                </Text>
+              ) : null}
+
+              {screenshotPreview ? (
+                <View style={{ marginTop: 8, padding: 10, borderRadius: 8, backgroundColor: '#EFF6FF', borderWidth: 1.5, borderColor: '#3B82F6' }}>
+                  <View style={s.rowBet}>
+                    <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E3A8A' }}>
+                      📋 Anteprima giorni letti ({screenshotPreview.days.length}):
+                    </Text>
+                    <TouchableOpacity onPress={() => setScreenshotPreview(null)}>
+                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#64748B' }}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {screenshotPreview.summary ? (
+                    <Text style={{ fontSize: 11, color: '#1D4ED8', marginTop: 2, marginBottom: 6 }}>{screenshotPreview.summary}</Text>
+                  ) : null}
+                  {screenshotPreview.days.map((d, idx) => (
+                    <Text key={`scp_${idx}`} style={{ fontSize: 11.5, color: '#0F172A', marginTop: 2 }}>
+                      • <Text style={{ fontWeight: 'bold' }}>{d.dayName || d.date || `Giorno ${idx + 1}`}</Text>
+                      {d.date ? ` (${d.date})` : ''}: <Text style={{ fontWeight: 'bold', color: '#15803D' }}>{d.kj} kJ</Text>
+                      {d.durationMin ? ` (${d.durationMin}')` : ''}
+                      {d.workoutTitle ? ` — ${d.workoutTitle}` : ''}
+                    </Text>
+                  ))}
+                  <TouchableOpacity
+                    style={[s.sBtn, { backgroundColor: '#16A34A', borderColor: '#15803D', marginTop: 8 }]}
+                    onPress={() => {
+                      applyExtractedDaysToAthlete(screenshotPreview.days, 'Screenshot AI');
+                      setScreenshotPreview(null);
                     }}
                   >
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0369A1' }}>
-                        {selfFitnessWorkout?.active
-                          ? `⚡ ${selfFitnessWorkout.durationMin}' (+${selfFitnessWorkout.deltaKcal} kcal) • ${t.slots?.[selfFitnessWorkout.slot] || selfFitnessWorkout.slot}`
-                          : (lang === 'de' ? '⚡ Heutiges Training eingeben / diktieren' : lang === 'fr' ? '⚡ Déclarer / dicter ma séance du jour' : lang === 'en' ? '⚡ Set / dictate today’s workout' : '⚡ Imposta / detta allenamento di oggi')}
+                    <Text style={[s.sBtnTxt, { color: '#FFFFFF' }]}>✓ Applica alla Tabella Giornate</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {/* Intervals.icu (Solo Dottore — 100% invisibile al paziente) */}
+              <View style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: '#0F172A', borderWidth: 1, borderColor: '#334155' }}>
+                <View style={s.rowBet}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#38BDF8' }}>
+                      🔗 Intervals.icu (Solo Dottore • invisibile al paziente)
+                    </Text>
+                    <Text style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 2 }}>
+                      Importa i kJ programmati dal tuo profilo Coach e controlla gli scarti &gt; 10%.
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'flex-end' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#CBD5E1', marginBottom: 4 }}>
+                      Intervals.icu Athlete ID (es. i12345):
+                    </Text>
+                    <TextInput
+                      style={[s.inp, { backgroundColor: '#1E293B', color: '#FFFFFF', borderColor: '#475569', marginBottom: 0, textAlign: 'left', paddingHorizontal: 10 }]}
+                      placeholder="i12345"
+                      placeholderTextColor="#64748B"
+                      value={ivAthleteId}
+                      onChangeText={setIvAthleteId}
+                      autoCapitalize="none"
+                    />
+                  </View>
+                  <TouchableOpacity
+                    disabled={ivLoading}
+                    onPress={handleSaveIntervalsOnly}
+                    style={{ backgroundColor: '#334155', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8 }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: 'bold' }}>💾 Salva ID</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setIvAlertEnabled((v) => !v)}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: '#1E293B', borderWidth: 1, borderColor: ivAlertEnabled ? '#38BDF8' : '#334155' }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#E2E8F0', flex: 1 }}>
+                    🔔 Notifica Push sul tuo dispositivo se scarto &gt; 10%
+                  </Text>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: ivAlertEnabled ? '#4ADE80' : '#94A3B8' }}>
+                    {ivAlertEnabled ? 'ATTIVA' : 'OFF'}
+                  </Text>
+                </TouchableOpacity>
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                  <TouchableOpacity
+                    disabled={ivLoading || !ivAthleteId.trim()}
+                    onPress={handleImportWeekIntervals}
+                    style={{ flex: 1, backgroundColor: '#0284C7', paddingVertical: 9, paddingHorizontal: 8, borderRadius: 8, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: 'bold', textAlign: 'center' }}>
+                      {ivLoading ? '⏳ Attendi...' : '📥 Importa kJ Settimana'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={ivLoading || isNew}
+                    onPress={handleRefreshPatientIntervalsReport}
+                    style={{ flex: 1, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#475569', paddingVertical: 9, paddingHorizontal: 8, borderRadius: 8, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: '#A3E635', fontSize: 11.5, fontWeight: 'bold', textAlign: 'center' }}>
+                      📊 Report 14 gg
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {ivMsg ? (
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: ivMsg.startsWith('❌') ? '#FCA5A5' : '#4ADE80', marginTop: 8 }}>
+                    {ivMsg}
+                  </Text>
+                ) : null}
+
+                {ivReports.length > 0 ? (
+                  <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderColor: '#334155', gap: 6 }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#CBD5E1' }}>
+                      Confronto Previsto vs Svolto (ultimi {ivReports.length} allenamenti):
+                    </Text>
+                    {ivReports.map((r) => {
+                      const sign = Number(r.delta_pct) > 0 ? '+' : '';
+                      const isAlert = Boolean(r.exceeds_threshold);
+                      return (
+                        <View
+                          key={`ivd_${r.id}`}
+                          style={{ backgroundColor: '#1E293B', borderRadius: 7, padding: 8, borderWidth: 1, borderColor: isAlert ? '#EF4444' : '#334155' }}
+                        >
+                          <View style={s.rowBet}>
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF', flex: 1 }}>
+                              {r.activity_date.split('-').reverse().join('/')} • {r.activity_name}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: isAlert ? '#FCA5A5' : '#4ADE80' }}>
+                              {sign}{r.delta_pct}%
+                            </Text>
+                          </View>
+                          <View style={[s.rowBet, { marginTop: 3 }]}>
+                            <Text style={{ fontSize: 11, color: '#94A3B8' }}>
+                              Prev: {r.planned_kj} kJ → Svolti: <Text style={{ color: '#FFFFFF', fontWeight: 'bold' }}>{r.actual_kj} kJ</Text>
+                            </Text>
+                            {r.actual_kj > 0 ? (
+                              <TouchableOpacity
+                                onPress={() => applyExtractedDaysToAthlete([{ dateDMY: r.activity_date.split('-').reverse().join('/'), kj: r.actual_kj, workoutTitle: r.activity_name }], 'Report Intervals')}
+                                style={{ backgroundColor: '#0284C7', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5 }}
+                              >
+                                <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: 'bold' }}>↺ Usa {r.actual_kj} kJ</Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
+            </View>
+
+            {dupFeedback ? (
+              <View style={{ marginTop: 8, padding: 8, backgroundColor: '#DCFCE7', borderRadius: 6, borderWidth: 1, borderColor: '#86EFAC' }}>
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>{dupFeedback}</Text>
+              </View>
+            ) : null}
+
+            <View style={{ marginTop: 14 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
+                <Text style={[s.bold, { color: '#0F172A', marginBottom: 0 }]}>
+                  Tabella Giornate Microciclo ({(cur.piano_dati?.giorni_atleta || []).length} giorni):
+                </Text>
+                {(cur.piano_dati?.giorni_atleta || []).length > 0 ? (() => {
+                  const allList = cur.piano_dati?.giorni_atleta || [];
+                  const allCollapsed = allList.every((d, i) => collapsedAthleteDays[d.id || `idx_${i}`] !== false);
+                  return (
+                    <TouchableOpacity
+                      onPress={() => {
+                        const next = {};
+                        if (allCollapsed) {
+                          allList.forEach((d, i) => { next[d.id || `idx_${i}`] = false; });
+                        }
+                        setCollapsedAthleteDays(next);
+                      }}
+                      style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#334155' }}>
+                        {allCollapsed ? '📂 Apri tutti i giorni' : '📁 Chiudi tutti i giorni'}
                       </Text>
-                      <Text style={{ fontSize: 11, color: '#0284C7', marginTop: 2 }}>
-                        {selfFitnessWorkout?.active
-                          ? (lang === 'de' ? 'Tippen zum Bearbeiten oder Zurücksetzen' : lang === 'fr' ? 'Touchez pour modifier ou réinitialiser' : lang === 'en' ? 'Tap to edit or reset' : 'Tocca per modificare durata, intensità o orario')
-                          : (lang === 'de' ? 'Sportart, Dauer, 4 Intensitätsstufen und Uhrzeit (oder per KI-Sprache)' : lang === 'fr' ? 'Activité, durée, 4 niveaux d’intensité et horaire (ou dictée IA)' : lang === 'en' ? 'Choose sport, duration, 4 intensity levels & time (or AI voice)' : 'Inserisci attività, durata, intensità (4 livelli) e fascia oraria (o detta con AI)')}
+                    </TouchableOpacity>
+                  );
+                })() : null}
+              </View>
+
+              {(() => {
+                const isSelfAth = Boolean(cur.piano_dati?.allow_self_kj_atleta);
+                const liveSelfWeek = isSelfAth && M.getSelfManagedAthleteWeek
+                  ? M.getSelfManagedAthleteWeek(cur.piano_dati?.giorni_atleta || [])
+                  : [];
+                const selfKjWeek = cur.diario_alimentare?.__self_kj_week;
+                const selfDaysWithVal = (selfKjWeek?.days || []).filter((d) => d.kj !== null && d.kj !== undefined && d.kj !== '');
+                if (selfDaysWithVal.length === 0 && !isSelfAth) return null;
+                return (
+                  <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 8, padding: 10, marginBottom: 8 }}>
+                    {isSelfAth ? (
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#047857', marginBottom: selfDaysWithVal.length > 0 ? 6 : 0 }}>
+                        🔄 Autogestione attiva: date allineate alla settimana corrente ({liveSelfWeek[0]?.data || ''} → {liveSelfWeek[liveSelfWeek.length - 1]?.data || ''})
                       </Text>
-                      {selfFitnessWorkout?.active && M.toNum(selfFitnessWorkout.durationMin) >= 90 && selfFitnessWorkout.intensity === 'intensa' ? (
-                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E', backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, marginTop: 6 }}>
-                          {getFitnessIntraCarbAdvice(lang)}
+                    ) : null}
+                    {selfDaysWithVal.length > 0 ? (
+                      <>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#065F46', marginBottom: 4 }}>
+                          🏃 kJ inseriti dall’atleta in autogestione:
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          {selfDaysWithVal.map((sd, sIdx) => {
+                            const matchedLive = liveSelfWeek.find((lw) => (sd.id && lw.id === sd.id) || (sd.nome && lw.nome === sd.nome));
+                            const lblNome = matchedLive?.nome || sd.nome || '';
+                            const lblData = matchedLive?.data || sd.data || '';
+                            return (
+                              <View key={sd.id || sIdx} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#A7F3D0', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+                                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#047857' }}>
+                                  {lblNome}{lblData ? ` (${lblData})` : ''}: {sd.kj} kJ
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </>
+                    ) : null}
+                  </View>
+                );
+              })()}
+
+              {(() => {
+                const rawAthDays = cur.piano_dati?.giorni_atleta || [];
+                const isSelfAth = Boolean(cur.piano_dati?.allow_self_kj_atleta);
+                const orderedDays = isSelfAth && M.getSelfManagedAthleteWeek
+                  ? M.getSelfManagedAthleteWeek(rawAthDays)
+                  : rawAthDays.map((g, i) => ({ ...g, _origIdx: i }));
+                return orderedDays.map((g, displayIdx) => {
+                  const idx = g._origIdx !== undefined ? g._origIdx : displayIdx;
+                  const selfKjWeek = cur.diario_alimentare?.__self_kj_week;
+                  const hasSelfWeekSnap = Boolean(selfKjWeek && (selfKjWeek.map || (Array.isArray(selfKjWeek.days) && selfKjWeek.days.length > 0)));
+                  const gIso = g.data && String(g.data).includes('/') ? String(g.data).split('/').reverse().join('-') : null;
+                  const rawSelfFromMap = selfKjWeek?.map?.[g.id] ?? selfKjWeek?.map?.[g.data] ?? selfKjWeek?.days?.find((d) => (g.id && d.id === g.id) || (g.data && d.data === g.data))?.kj;
+                  const rawSelfFromDiary = (!hasSelfWeekSnap && gIso) ? cur.diario_alimentare?.[gIso]?.customKj : null;
+                  const athleteSelfKj = (rawSelfFromMap !== undefined && rawSelfFromMap !== null && rawSelfFromMap !== '')
+                    ? rawSelfFromMap
+                    : ((rawSelfFromDiary !== undefined && rawSelfFromDiary !== null && rawSelfFromDiary !== '') ? rawSelfFromDiary : null);
+                const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
+                const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
+                const kj1 = safeNum(g.kj) || 0;
+                const hasWo2 = Boolean(g.has_wo2);
+                const kj2 = hasWo2 ? (safeNum(g.kj2) || 0) : 0;
+                const kj = kj1 + kj2;
+                const totKcalEst = Math.round((b * c) + kj);
+                const hasWorkoutDay = kj > 0;
+                const hasWorkout2Day = hasWorkoutDay && hasWo2 && (kj2 > 0 || (safeNum(g.intra2?.ore) > 0 && safeNum(g.intra2?.gh_carbo) > 0));
+
+                const ore1 = safeNum(g.intra?.ore) || 0;
+                const gh1 = safeNum(g.intra?.gh_carbo) || 0;
+                const rawIntra1C = Math.round(ore1 * gh1);
+                const ore2 = hasWo2 ? (safeNum(g.intra2?.ore) || 0) : 0;
+                const gh2 = hasWo2 ? (safeNum(g.intra2?.gh_carbo) || 0) : 0;
+                const rawIntra2C = hasWo2 ? Math.round(ore2 * gh2) : 0;
+                const rawIntraC = rawIntra1C + rawIntra2C;
+                const rawIntraKcal = rawIntraC * 4;
+
+                // Calcolo post workout (1° + eventuale 2° allenamento)
+                const rawPost1P = (g.recovery?.p !== undefined && g.recovery?.p !== '') ? safeNum(g.recovery.p) : 0;
+                const rawPost1C = (g.recovery?.c !== undefined && g.recovery?.c !== '') ? safeNum(g.recovery.c) : 0;
+                const rawPost1F = (g.recovery?.f !== undefined && g.recovery?.f !== '') ? safeNum(g.recovery.f) : 0;
+                const rawPost2P = hasWo2 && (g.recovery2?.p !== undefined && g.recovery2?.p !== '') ? safeNum(g.recovery2.p) : 0;
+                const rawPost2C = hasWo2 && (g.recovery2?.c !== undefined && g.recovery2?.c !== '') ? safeNum(g.recovery2.c) : 0;
+                const rawPost2F = hasWo2 && (g.recovery2?.f !== undefined && g.recovery2?.f !== '') ? safeNum(g.recovery2.f) : 0;
+                const rawPostP = rawPost1P + rawPost2P;
+                const rawPostC = rawPost1C + rawPost2C;
+                const rawPostF = rawPost1F + rawPost2F;
+                const rawPostKcal = Math.round((rawPostP * 4) + (rawPostC * 4) + (rawPostF * 9));
+
+                // In motore.js Intra & Post si applicano nei giorni di allenamento (kJ > 0)
+                const intra1C = hasWorkoutDay ? rawIntra1C : 0;
+                const intra2C = hasWorkout2Day ? rawIntra2C : 0;
+                const intraC = intra1C + intra2C;
+                const intraKcal = intraC * 4;
+                const post1P = hasWorkoutDay ? rawPost1P : 0;
+                const post1C = hasWorkoutDay ? rawPost1C : 0;
+                const post1F = hasWorkoutDay ? rawPost1F : 0;
+                const post2P = hasWorkout2Day ? rawPost2P : 0;
+                const post2C = hasWorkout2Day ? rawPost2C : 0;
+                const post2F = hasWorkout2Day ? rawPost2F : 0;
+                const postP = post1P + post2P;
+                const postC = post1C + post2C;
+                const postF = post1F + post2F;
+                const postKcal = Math.round((postP * 4) + (postC * 4) + (postF * 9));
+
+                // Macro target giornata (0.8 g/kg grassi a kj=0)
+                const totP = safeNum(g.target_macro?.p) || Math.round(startWeight * 1.8);
+                const totF = safeNum(g.target_macro?.f) || Math.round(startWeight * 0.8);
+                const totC = safeNum(g.target_macro?.c) || Math.max(100, Math.round((totKcalEst - (totP * 4) - (totF * 9)) / 4));
+                const pKcal = Math.round(totP * 4);
+                const fKcal = Math.round(totF * 9);
+                const cKcal = Math.round(totC * 4);
+                const totKcalMacro = pKcal + fKcal + cKcal;
+                const pPct = totKcalMacro > 0 ? Math.round((pKcal / totKcalMacro) * 100) : 0;
+                const fPct = totKcalMacro > 0 ? Math.round((fKcal / totKcalMacro) * 100) : 0;
+                const cPct = totKcalMacro > 0 ? Math.round((cKcal / totKcalMacro) * 100) : 0;
+
+                // Ripartizione automatica esatta per ciascun pasto (allineata al 100% a motore.js)
+                const pnCust = g.pasti_custom?.['Pre-nanna'];
+                const pnC = pnCust?.c !== undefined && pnCust?.c !== '' ? safeNum(pnCust.c) : 7;
+                const pnP = pnCust?.p !== undefined && pnCust?.p !== '' ? safeNum(pnCust.p) : 0;
+                const pnF = pnCust?.f !== undefined && pnCust?.f !== '' ? safeNum(pnCust.f) : 0;
+
+                const remAutoP = Math.max(0, totP - postP - pnP);
+                const remAutoF = Math.max(0, totF - postF - pnF);
+                const remAutoC = Math.max(0, totC - intraC - postC - pnC);
+                const mealCarbs = M.calcAthleteMealCarbs({ peso: startWeight, remC: remAutoC, kjOggi: kj });
+
+                const autoWeightsP = hasWorkoutDay
+                  ? { Colazione: 0.22, Pranzo: 0.33, Merenda: 0.15, Cena: 0.30 }
+                  : { Colazione: 0.20, 'Spuntino mattina': 0.10, Pranzo: 0.30, Merenda: 0.12, Cena: 0.28 };
+                const autoWeightsF = hasWorkoutDay
+                  ? { Colazione: 0.20, Pranzo: 0.35, Merenda: 0.15, Cena: 0.30 }
+                  : { Colazione: 0.18, 'Spuntino mattina': 0.10, Pranzo: 0.32, Merenda: 0.12, Cena: 0.28 };
+                const dayMealsOrder = hasWorkoutDay ? M.MEALS : M.COMPONI_MEALS_WITH_SNACK;
+
+                const dayAutoMealTargets = {};
+                dayMealsOrder.forEach((m) => {
+                  const pVal = Math.round(remAutoP * (autoWeightsP[m] || 0));
+                  const fVal = Math.round(remAutoF * (autoWeightsF[m] || 0));
+                  const cVal = mealCarbs[m] !== undefined ? mealCarbs[m] : 0;
+                  const kcalVal = (pVal * 4) + (fVal * 9) + (cVal * 4);
+                  dayAutoMealTargets[m] = { p: pVal, f: fVal, c: cVal, kcal: kcalVal };
+                });
+                dayAutoMealTargets['Pre-nanna'] = { p: pnP, f: pnF, c: pnC, kcal: (pnP * 4) + (pnF * 9) + (pnC * 4) };
+
+                const hasAnyCustomInDay = Object.keys(g.pasti_custom || {}).some(
+                  (k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f
+                );
+
+                // Somma macro dei 5 pasti solidi + Bici (Intra) + Post-Workout vs Target Giornata
+                const athleteMealsList = M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
+                const effMealsMap = {};
+                let sumMealsC = 0;
+                let sumMealsP = 0;
+                let sumMealsF = 0;
+                athleteMealsList.forEach((mName) => {
+                  const at = dayAutoMealTargets[mName] || { p: 0, c: 0, f: 0 };
+                  const cm = g.pasti_custom?.[mName] || {};
+                  const mC = (cm.c !== undefined && cm.c !== null && cm.c !== '') ? safeNum(cm.c) : at.c;
+                  const mP = (cm.p !== undefined && cm.p !== null && cm.p !== '') ? safeNum(cm.p) : at.p;
+                  const mF = (cm.f !== undefined && cm.f !== null && cm.f !== '') ? safeNum(cm.f) : at.f;
+                  effMealsMap[mName] = { c: mC, p: mP, f: mF, kcal: (mP * 4) + (mC * 4) + (mF * 9), isCustom: Boolean(cm.c || cm.p || cm.f) };
+                  sumMealsC += mC;
+                  sumMealsP += mP;
+                  sumMealsF += mF;
+                });
+                const sumMealsKcal = (sumMealsP * 4) + (sumMealsC * 4) + (sumMealsF * 9);
+
+                const effDayC = sumMealsC + intraC + postC;
+                const effDayP = sumMealsP + postP;
+                const effDayF = sumMealsF + postF;
+                const effDayKcal = sumMealsKcal + intraKcal + postKcal;
+
+                const diffC = effDayC - totC;
+                const diffP = effDayP - totP;
+                const diffF = effDayF - totF;
+                const diffKcal = effDayKcal - totKcalMacro;
+                const hasPeriSupplements = (intraC > 0 || postC > 0 || postP > 0 || postF > 0);
+                const isCloseToTarget = Math.abs(diffC) <= 5 && Math.abs(diffP) <= 3 && Math.abs(diffF) <= 3;
+                const isPeriCarboOverflow = (intraC + postC + pnC) > totC;
+
+                const isDupOpen = dupSourceIdx === idx;
+                const dayCollapseKey = g.id || `idx_${idx}`;
+                const isDayCollapsed = collapsedAthleteDays[dayCollapseKey] !== false;
+
+                return (
+                  <View key={g.id || idx} style={[s.card, { marginTop: 10, padding: 12, backgroundColor: '#F8FAFC' }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+                      <TextInput
+                        style={[s.bold, { flex: 1, minWidth: 140, fontSize: 15, color: LIME_TEXT, paddingVertical: 4 }]}
+                        value={g.nome}
+                        onChangeText={(v) => handleUpdAthleteDay(idx, 'nome', v)}
+                      />
+                      <TouchableOpacity
+                        onPress={() => setCollapsedAthleteDays((prev) => ({ ...prev, [dayCollapseKey]: isDayCollapsed ? false : true }))}
+                        style={{ flexShrink: 0, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: isDayCollapsed ? '#DCFCE7' : '#F1F5F9', borderRadius: 6, borderWidth: 1, borderColor: isDayCollapsed ? '#16A34A' : '#CBD5E1' }}
+                      >
+                        <Text style={{ color: isDayCollapsed ? '#166534' : '#334155', fontSize: 12, fontWeight: 'bold' }}>
+                          {isDayCollapsed ? '▸ Apri' : '▾ Chiudi'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => setDupSourceIdx(isDupOpen ? null : idx)}
+                        style={{ flexShrink: 0, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: isDupOpen ? '#DBEAFE' : '#FFFFFF', borderRadius: 6, borderWidth: 1, borderColor: '#3B82F6' }}
+                      >
+                        <Text style={{ color: '#1D4ED8', fontSize: 12, fontWeight: 'bold' }}>
+                          {isDupOpen ? '✕ Chiudi' : '📋 Duplica'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {isDayCollapsed ? (
+                      <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                        📅 {g.data} • ⚡ {kj} kJ{athleteSelfKj !== null ? ` (🏃 Atleta: ${athleteSelfKj} kJ)` : ''} • 🔥 {totKcalEst} kcal (P:{totP}g • C:{totC}g • G:{totF}g)
+                      </Text>
+                    ) : (
+                      <>
+                    {athleteSelfKj !== null ? (
+                      <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5, marginTop: 4, marginBottom: 4 }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#065F46' }}>
+                          🏃 kJ inseriti dall’atleta in autonomia: {athleteSelfKj} kJ (piano: {kj} kJ)
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {/* SELETTORE DESTINAZIONE DUPLICAZIONE (Mantiene nome e data del giorno scelto) */}
+                    {isDupOpen ? (
+                      <View style={{ backgroundColor: '#EFF6FF', borderColor: '#3B82F6', borderWidth: 1.5, borderRadius: 8, padding: 10, marginVertical: 8 }}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1E40AF', marginBottom: 4 }}>
+                          📋 Duplica parametri di "{g.nome}" in:
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#1E3A8A', marginBottom: 8 }}>
+                          Tocca il giorno di destinazione (il nome e la data del giorno scelto non cambieranno):
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          {(cur.piano_dati?.giorni_atleta || []).map((targetDay, tIdx) => {
+                            if (tIdx === idx) return null;
+                            return (
+                              <TouchableOpacity
+                                key={targetDay.id || tIdx}
+                                style={{ backgroundColor: '#FFFFFF', borderColor: '#3B82F6', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5 }}
+                                onPress={() => handleCopyParamsToDay(idx, tIdx)}
+                              >
+                                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>
+                                  👉 {targetDay.nome}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                          <TouchableOpacity
+                            style={{ backgroundColor: '#1E40AF', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5 }}
+                            onPress={() => handleCopyParamsToAllDays(idx)}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}>
+                              🌟 Tutti gli altri giorni
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : null}
+
+                    <Text style={[s.lbl, { marginTop: 4 }]}>Data: {g.data}</Text>
+
+                    {/* 1. Spesa Energetica & Fabbisogno Stimato */}
+                    <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, marginTop: 6 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                          ⚡ Spesa Energetica & Fabbisogno Stimato:
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => handleToggleSecondWorkout(idx)}
+                          style={{
+                            backgroundColor: hasWo2 ? '#FEE2E2' : '#EFF6FF',
+                            borderColor: hasWo2 ? '#FCA5A5' : '#93C5FD',
+                            borderWidth: 1,
+                            borderRadius: 6,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                          }}
+                        >
+                          <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: hasWo2 ? '#DC2626' : '#1D4ED8' }}>
+                            {hasWo2 ? '✕ Rimuovi 2° Allenamento' : '+ Aggiungi 2° Allenamento'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      <View style={s.row}>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>{hasWo2 ? '1° Allenamento (kJ):' : 'Spesa Energetica (kJ):'}</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.kj ?? 0)}
+                            onChangeText={(v) => handleUpdAthleteKj(idx, v)}
+                          />
+                        </View>
+                        {hasWo2 ? (
+                          <View style={s.col}>
+                            <Text style={s.lbl}>2° Allenamento (kJ):</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.kj2 ?? 0)}
+                              onChangeText={(v) => handleUpdAthleteKj2(idx, v)}
+                            />
+                          </View>
+                        ) : null}
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Fabbisogno Stimato:</Text>
+                          <Text style={[s.bold, { fontSize: 15, color: '#0F172A', marginTop: 8 }]}>
+                            ~{totKcalEst} kcal
+                          </Text>
+                          <Text style={{ fontSize: 10, color: '#16A34A', fontWeight: 'bold' }}>
+                            ⚡ {hasWo2 ? `Tot ${kj} kJ • ` : ''}Macro auto su kJ
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Intestazione Strategia Bici & Recovery con Tasto Azzeramento / Stato Riposo */}
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 4, flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                        ⚡ Strategia in Bici &amp; Post-Workout:
+                      </Text>
+                      {hasWorkoutDay ? (
+                        <TouchableOpacity
+                          style={{
+                            backgroundColor: '#FEF2F2',
+                            borderColor: '#FCA5A5',
+                            borderWidth: 1,
+                            borderRadius: 6,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                          }}
+                          onPress={() => handleResetPeriWorkout(idx)}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626' }}>
+                            🔄 Azzera Intra &amp; Post
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View style={{ backgroundColor: '#F1F5F9', borderColor: '#CBD5E1', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#64748B' }}>
+                            🛌 Riposo (kJ = 0): Bici/Recovery esclusi
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* 2. Intra-Workout (in bici) */}
+                    <View style={{ backgroundColor: hasWorkoutDay ? '#FFFBEB' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkoutDay ? '#FCD34D' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 4, opacity: hasWorkoutDay ? 1 : 0.72 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309' }}>
+                          {hasWo2 ? '🚴 Intra 1° Allenamento (borraccia / gel):' : '🚴 Intra-Workout (in bici / borraccia):'}
+                        </Text>
+                        <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#FDE68A' }}>
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>
+                            {intra1C}g C • {intra1C * 4} kcal {hasWorkoutDay ? `(${M.calcGPerKg(intra1C, startWeight)} g/kg)` : '(inattivo)'}
+                          </Text>
+                        </View>
+                      </View>
+                      {hasWo2 ? (
+                        <TextInput
+                          style={[s.tInp, { marginBottom: 6, backgroundColor: '#FFFFFF' }]}
+                          placeholder="Nome Intra 1° WO (es. Borraccia Bici / Maltodestrine)"
+                          value={g.intra?.nome || ''}
+                          onChangeText={(v) => handleUpdAthleteNested(idx, 'intra', 'nome', v)}
+                        />
+                      ) : null}
+                      <View style={s.row}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.lbl}>Ore allenamento:</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.intra?.ore ?? 0)}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'intra', 'ore', v)}
+                          />
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 8 }}>
+                          <Text style={s.lbl}>g/h Carboidrati:</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.intra?.gh_carbo ?? 0)}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'intra', 'gh_carbo', v)}
+                          />
+                        </View>
+                      </View>
+                      {rawIntra1C > 0 ? (
+                        <Text style={{ fontSize: 11, color: hasWorkoutDay ? '#92400E' : '#64748B', fontWeight: 'bold', marginTop: 4 }}>
+                          🍶 Borraccia 1: {rawIntra1C}g Carbo ({rawIntra1C * 4} kcal) — {g.intra?.nome || 'Maltodestrine/Gel'}{!hasWorkoutDay ? ' (⚠️ imposta kJ > 0 per conteggiarlo)' : ''}
                         </Text>
                       ) : null}
                     </View>
-                    <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#0369A1' }}>
-                      {selfFitnessWorkout?.active ? '✏️' : '👉'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : !selfFitnessWorkout?.active && (dayType === 'ON' || Boolean(fitnessWorkoutId)) ? (
-                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#EDF2F7' }}>
-                  <Text style={s.bold}>{lang === 'de' ? '2. Wann trainierst du heute?' : lang === 'fr' ? '2. Quand vous entraînez-vous aujourd’hui ?' : lang === 'en' ? '2. When are you training today?' : '2. Quando ti alleni oggi?'}</Text>
-                  <View style={s.chips}>
-                    {M.WORKOUT_SLOTS.map(([k]) => (
-                      <TouchableOpacity key={k} style={[s.chip, slot1 === k && s.chipAct]} onPress={() => setSlot1(k)}>
-                        <Text style={[s.cTxt, slot1 === k && s.cTxtAct]}>{t.slots[k]}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
-            </View>
-          ) : normPaz?.metodo === 'ATLETA' ? (
-            <View style={s.card}>
-              <Text style={s.bold}>{t.q1Atleta || '1. Seleziona la giornata del tuo microciclo:'}</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                {athleteDays.map((g) => {
-                  const active = g.id === activeAthleteDay?.id;
-                  return (
-                    <TouchableOpacity
-                      key={g.id}
-                      style={[
-                        s.chip,
-                        active && s.chipAct,
-                        {
-                          paddingVertical: 8,
-                          paddingHorizontal: 12,
-                          borderWidth: active ? 2 : 1,
-                          borderColor: active ? '#4D7C0F' : '#CBD5E1',
-                        },
-                      ]}
-                      onPress={() => setAthleteDayId(g.id)}
-                    >
-                      <Text style={[s.cTxt, active && s.cTxtAct, { fontWeight: 'bold' }]}>
-                        📅 {g.data} • {trDayLabel(g.nome, lang)}
-                        {normPaz?.allow_self_kj_atleta
-                          ? ` (${customAthleteKjMap[g.id || g.data] !== undefined && customAthleteKjMap[g.id || g.data] !== '' ? customAthleteKjMap[g.id || g.data] : (g.kj || 0)} kJ)`
-                          : ''}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
 
-              {/* Modifica kJ in autonomia per Atleta (max 7000 kJ) */}
-              {normPaz?.allow_self_kj_atleta && activeAthleteDay ? (
-                <View style={{ marginTop: 12, padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1' }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
-                      ⚡ {lang === 'de' ? 'Trainings-kJ' : lang === 'fr' ? 'kJ entraînement' : lang === 'en' ? 'Training kJ' : 'kJ allenamento'} ({trDayLabel(activeAthleteDay.nome || activeAthleteDay.data, lang)}) — max 7000
-                    </Text>
-                    {activeOverrideKj !== null ? (
-                      <TouchableOpacity
-                        onPress={() => handleChangeAthleteKj(activeAthleteDayKey, null)}
-                        style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: '#E2E8F0' }}
-                      >
-                        <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#334155' }}>
-                          ↺ {lang === 'de' ? 'Plan' : lang === 'fr' ? 'Plan' : lang === 'en' ? 'Plan' : 'Piano'} ({M.toNum(activeAthleteDay.kj) || 0} kJ)
+                    {/* 2B. Secondo Intra-Workout (solo se 2° allenamento attivo) */}
+                    {hasWo2 ? (
+                      <View style={{ backgroundColor: hasWorkout2Day ? '#FFFBEB' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkout2Day ? '#F59E0B' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 6, opacity: hasWorkout2Day ? 1 : 0.72 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309' }}>
+                            🏃‍♂️ Intra 2° Allenamento:
+                          </Text>
+                          <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#FDE68A' }}>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>
+                              {intra2C}g C • {intra2C * 4} kcal {hasWorkout2Day ? `(${M.calcGPerKg(intra2C, startWeight)} g/kg)` : '(inattivo)'}
+                            </Text>
+                          </View>
+                        </View>
+                        <TextInput
+                          style={[s.tInp, { marginBottom: 6, backgroundColor: '#FFFFFF' }]}
+                          placeholder="Nome Intra 2° WO (es. Gel Corsa / Palestra)"
+                          value={g.intra2?.nome || ''}
+                          onChangeText={(v) => handleUpdAthleteNested(idx, 'intra2', 'nome', v)}
+                        />
+                        <View style={s.row}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={s.lbl}>Ore 2° WO:</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.intra2?.ore ?? 0)}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'intra2', 'ore', v)}
+                            />
+                          </View>
+                          <View style={{ flex: 1, marginLeft: 8 }}>
+                            <Text style={s.lbl}>g/h Carboidrati:</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.intra2?.gh_carbo ?? 0)}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'intra2', 'gh_carbo', v)}
+                            />
+                          </View>
+                        </View>
+                        {rawIntra2C > 0 ? (
+                          <Text style={{ fontSize: 11, color: hasWorkout2Day ? '#92400E' : '#64748B', fontWeight: 'bold', marginTop: 4 }}>
+                            🍶 Borraccia/Gel 2: {rawIntra2C}g Carbo ({rawIntra2C * 4} kcal) — {g.intra2?.nome || 'Gel / Maltodestrine'}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+
+                    {/* 3. Post-Workout Recovery Shake */}
+                    <View style={{ backgroundColor: hasWorkoutDay ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkoutDay ? '#86EFAC' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 8, opacity: hasWorkoutDay ? 1 : 0.72 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                          {hasWo2 ? '🥤 Recovery 1° Allenamento:' : '🥤 Post-Workout Recovery:'}
                         </Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                  <TextInput
-                    nativeID="athlete-self-kj-prequiz"
-                    keyboardType="numeric"
-                    placeholder={String(M.toNum(activeAthleteDay.kj) || 0)}
-                    value={activeOverrideKj !== null ? String(activeOverrideKj) : String(M.toNum(activeAthleteDay.kj) || 0)}
-                    onChangeText={(v) => handleChangeAthleteKj(activeAthleteDayKey, v)}
-                    style={[s.inp, { backgroundColor: '#FFFFFF', borderColor: '#94A3B8', fontSize: 15, paddingVertical: 7 }]}
-                  />
-                  <Text style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>
-                    {Number(activeOverrideKj !== null && activeOverrideKj !== '' ? activeOverrideKj : (M.toNum(activeAthleteDay.kj) || 0)) > 0
-                      ? (lang === 'de' ? 'Trainingstag: Tagesziele und Mahlzeiten werden automatisch angepasst.' : lang === 'fr' ? 'Journée d’entraînement : cibles et repas mis à jour automatiquement.' : lang === 'en' ? 'Training day: targets and meals updated automatically.' : 'Giornata con allenamento: target e pasti aggiornati automaticamente.')
-                      : (lang === 'de' ? 'Ruhetag (0 kJ): Vormittags-Snack ist enthalten.' : lang === 'fr' ? 'Journée de repos (0 kJ) : collation du matin incluse.' : lang === 'en' ? 'Rest day (0 kJ): morning snack included.' : 'Giornata di riposo (0 kJ): incluso Spuntino mattina.')}
-                  </Text>
-                </View>
-              ) : null}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                              {post1C}C • {post1P}P • {post1F}L (~{Math.round((post1P * 4) + (post1C * 4) + (post1F * 9))} kcal){!hasWorkoutDay && (rawPost1P + rawPost1C > 0) ? ' [inattivo]' : ''}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => handleResetRecovery(idx, false)}
+                            style={{ backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 2 }}
+                          >
+                            <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#DC2626' }}>
+                              🔄 Azzera Recovery
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
 
-              {/* Banner Promemoria Rinnovo Microciclo (mostrato solo qui all'apertura del giorno) */}
-              {isPenultimateDay && penultimateDay ? (
-                <View style={[s.wBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706', marginTop: 12, marginBottom: 4 }]}>
-                  <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Microciclo'}</Text>
-                  <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
-                    {lang === 'de'
-                      ? `Dein Ernährungsplan endet morgen (${trDayLabel(penultimateDay.nome, lang)}). Schreib Dr. Baldassarre auf WhatsApp für den nächsten Zyklus:`
-                      : lang === 'fr'
-                      ? `Votre programme nutritionnel se termine demain (${trDayLabel(penultimateDay.nome, lang)}). Prévenez le Dr Baldassarre sur WhatsApp pour préparer le prochain cycle :`
-                      : lang === 'en'
-                      ? `Your nutrition plan ends tomorrow (${trDayLabel(penultimateDay.nome, lang)}). Message Dr. Baldassarre on WhatsApp to prepare the next cycle:`
-                      : `Domani finisce il tuo piano nutrizionale (${penultimateDay.nome}). Avvisa il Dott. Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
-                  </Text>
-                  <TouchableOpacity
-                    style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 8, marginTop: 0 }]}
-                    onPress={() => {
-                      const msg = t?.penultimateWaMsg || 'Ciao Federico Baldassarre, domani finisce il mio piano nutrizionale per B-sportlab. Vorrei accordarmi per il prossimo ciclo.';
-                      Linking.openURL(`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(msg)}`);
-                    }}
-                  >
-                    <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 13 }]}>
-                      {t?.notifyWaBtn || '📲 Avvisa il Dottore su WhatsApp'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
+                      {/* Preset rapidi per il recovery */}
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 4 }}>
+                        {M.POST_WORKOUT_PRESETS.map((pst, pIdx) => (
+                          <TouchableOpacity
+                            key={pIdx}
+                            style={{ backgroundColor: '#DCFCE7', borderColor: '#4ADE80', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}
+                            onPress={() => handleApplyPostWorkoutPreset(idx, pst)}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#14532D' }}>{pst.label}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
 
-          {/* SELEZIONE MODALITÀ D'USO E TEMPO PREPARAZIONE */}
-          {!isFixedMode ? (
-            <View style={{ marginTop: 10 }}>
-              <Text style={[s.bold, { fontSize: 13.5, marginBottom: 4 }]}>
-                {normPaz?.metodo === 'FITNESS'
-                  ? (lang === 'de' ? '3. Wie möchtest du deine Mahlzeiten heute verwalten?' : lang === 'fr' ? '3. Comment souhaitez-vous gérer vos repas aujourd’hui ?' : lang === 'en' ? '3. How do you want to manage your meals today?' : '3. Come vuoi gestire i tuoi pasti oggi?')
-                  : (lang === 'de' ? '2. Wie möchtest du deine Mahlzeiten heute verwalten?' : lang === 'fr' ? '2. Comment souhaitez-vous gérer vos repas aujourd’hui ?' : lang === 'en' ? '2. How do you want to manage your meals today?' : '2. Come vuoi gestire i tuoi pasti oggi?')}
-              </Text>
-              <Text style={[s.txt, { fontSize: 11.5, color: '#64748B', marginBottom: 8 }]}>
-                {lang === 'de' ? 'Wähle den Modus, der heute am besten zu dir passt.' : lang === 'fr' ? 'Choisissez la modalité que vous préférez pour votre journée.' : lang === 'en' ? 'Choose the mode you prefer for your day.' : 'Scegli la modalità che preferisci per la tua giornata di oggi.'}
-              </Text>
+                      <TextInput
+                        style={[s.tInp, { marginTop: 2, backgroundColor: '#FFFFFF' }]}
+                        placeholder="Shake post-workout (es. Recovery Shake 40C/30P)"
+                        value={g.recovery?.nome || ''}
+                        onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery', 'nome', v)}
+                        autoComplete="one-time-code"
+                        textContentType="none"
+                        autoCorrect={false}
+                        spellCheck={false}
+                        importantForAutofill="no"
+                        inputMode="search"
+                      />
 
-              {/* Opzione 1: Componi Piatto Semplice */}
-              <TouchableOpacity
-                style={[
-                  s.card,
-                  {
-                    borderLeftWidth: 4,
-                    borderColor: '#0F172A',
-                    marginBottom: 8,
-                    backgroundColor: dietMode === 'PIATTO' ? '#F8FAFC' : '#FFFFFF',
-                  },
-                ]}
-                onPress={() => {
-                  setDietMode('PIATTO');
-                  setQuizDone(true);
-                }}
-              >
-                <View style={s.rowBet}>
-                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
-                    🍽️ {t.modePlate || 'Componi Piatto Semplice'}
-                  </Text>
-                  <Text style={{ fontSize: 13 }}>👉</Text>
-                </View>
-                <Text style={[s.txt, { fontSize: 11.5 }]}>
-                  {t.modePlateDesc || '«Scegli tra gli ingredienti semplici e le alternative pesate per te»'}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Opzione 2: Diario Libero */}
-              <TouchableOpacity
-                style={[
-                  s.card,
-                  {
-                    borderLeftWidth: 4,
-                    borderColor: '#475569',
-                    marginBottom: 8,
-                    backgroundColor: dietMode === 'DIARIO' ? '#F8FAFC' : '#FFFFFF',
-                  },
-                ]}
-                onPress={() => {
-                  setDietMode('DIARIO');
-                  setQuizDone(true);
-                }}
-              >
-                <View style={s.rowBet}>
-                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
-                    🎯 {t.modeDiary || (lang === 'de' ? 'Freies Ernährungstagebuch' : lang === 'fr' ? 'Journal Libre' : lang === 'en' ? 'Free Food Diary' : 'Diario Libero')}
-                  </Text>
-                  <Text style={{ fontSize: 13 }}>👉</Text>
-                </View>
-                <Text style={[s.txt, { fontSize: 11.5 }]}>
-                  {t.modeDiaryDesc || '«Registra liberamente i tuoi pasti con ricerca alimenti, foto del piatto o dettatura AI (se attiva) e centra il target»'}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Opzione 3: Ricettario B-sportlab */}
-              <TouchableOpacity
-                style={[
-                  s.card,
-                  {
-                    borderLeftWidth: 4,
-                    borderColor: LIME_DARK,
-                    marginBottom: 8,
-                    backgroundColor: dietMode === 'RICETTE' ? '#F7FEE7' : '#FFFFFF',
-                  },
-                ]}
-                onPress={() => setDietMode('RICETTE')}
-              >
-                <View style={s.rowBet}>
-                  <Text style={[s.rTitle, { marginBottom: 2, fontSize: 13.5 }]}>
-                    🥗 {t.modeRecipes || 'Ricettario B-sportlab'}
-                  </Text>
-                  <Text style={{ fontSize: 13 }}>👉</Text>
-                </View>
-                <Text style={[s.txt, { fontSize: 11.5 }]}>
-                  {t.modeRecipesDesc || '«Scegli piatti e ricette bilanciate con tempo di preparazione»'}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Sotto-domanda: Tempo preparazione se scelto Ricettario */}
-              {dietMode === 'RICETTE' ? (
-                <View style={{ marginLeft: 8, paddingLeft: 10, borderLeftWidth: 2, borderColor: LIME_DARK, marginBottom: 10 }}>
-                  <Text style={[s.bold, { fontSize: 12.5, color: TEXT_DARK, marginBottom: 4, marginTop: 4 }]}>
-                    {t.howMuchTimeToCook || '⏱️ Quanto tempo hai per cucinare oggi?'}
-                  </Text>
-                  {M.MOODS.map(([k]) => (
-                    <TouchableOpacity
-                      key={k}
-                      style={[s.card, { borderLeftWidth: 3, borderColor: LIME_DARK, marginTop: 4, paddingVertical: 8 }]}
-                      onPress={() => startWithQuiz(k)}
-                    >
-                      <Text style={[s.rTitle, { marginBottom: 2, fontSize: 12.5 }]}>{t.moods[k]?.at(0)}</Text>
-                      <Text style={[s.txt, { fontSize: 11 }]}>{t.moods[k]?.at(1)}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ) : null}
-            </View>
-          ) : (
-            /* Modalità Fissa impostata dal Dottore */
-            <View style={{ marginTop: 12 }}>
-              {normPaz?.modalita_uso === 'RICETTE' ? (
-                <View>
-                  <Text style={[s.bold, { fontSize: 13.5, marginBottom: 6 }]}>
-                    {t.q3Title || 'Quanto tempo hai per preparare i pasti oggi?'}
-                  </Text>
-                  {M.MOODS.map(([k]) => (
-                    <TouchableOpacity
-                      key={k}
-                      style={[s.card, { borderLeftWidth: 4, borderColor: LIME_DARK, marginTop: 6 }]}
-                      onPress={() => startWithQuiz(k)}
-                    >
-                      <Text style={[s.rTitle, { marginBottom: 4 }]}>{t.moods[k]?.at(0)}</Text>
-                      <Text style={s.txt}>{t.moods[k]?.at(1)}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ) : (
-                <TouchableOpacity
-                  style={[s.btn, { backgroundColor: '#1E293B', marginTop: 8 }]}
-                  onPress={() => setQuizDone(true)}
-                >
-                  <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 14 }]}>
-                    👉 {t.loginBtn || 'Accedi al Piano'} ({normPaz?.modalita_uso === 'PIATTO' ? (t.modePlate || 'Componi Piatto') : (t.modeDiary || 'Diario Libero')})
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-        </ScrollView>
-      </SafeAreaView>
-    );
-  } else {
-    const curTarget = daily?.mealTargets?.[meal] || { p: 30, f: 15, c: 50 };
-    const shuffleMeal = () =>
-      setResults((p) =>
-        M.appendMoreRecipes(RECIPES, p, meal, { daily, prepMode, mealKinds, flt, season, bad, pantry })
-      );
-
-    screenContent = (
-    <SafeAreaView style={[s.bg, { backgroundColor: '#F8FAFC', flex: 1, minHeight: 0 }]}>
-      {doctorBanner}
-      <View style={[s.top, { backgroundColor: '#0F172A', borderBottomColor: '#1E293B' }]}>
-        <Image
-          source={require('./assets/logo.png')}
-          style={s.topLogo}
-          resizeMode="contain"
-        />
-        <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-            <Text style={[s.brand, { color: '#FFFFFF' }]}>B-sportlab</Text>
-            <View style={{ backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#A3E635', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-              <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#A3E635' }}>{profileBadge.lbl}</Text>
-            </View>
-          </View>
-          <Text style={[s.doc, { color: '#94A3B8' }]} numberOfLines={1}>
-            {patientName ? `${patientName} • ${paziente.codice}` : `${t.patientLbl}: ${paziente.codice}`}
-          </Text>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-          <TouchableOpacity
-            onPress={() => setQuizDone(false)}
-            activeOpacity={0.8}
-            style={{
-              backgroundColor: '#1E293B',
-              borderWidth: 1.5,
-              borderColor: '#A3E635',
-              borderRadius: 8,
-              paddingHorizontal: 9,
-              paddingVertical: 5,
-            }}
-          >
-            <Text style={{ color: '#A3E635', fontWeight: '800', fontSize: 11 }}>
-              {!isFixedMode
-                ? (normPaz?.metodo === 'BENESSERE'
-                    ? (lang === 'de' ? '✨ Heute planen' : lang === 'fr' ? '✨ Organiser' : lang === 'en' ? '✨ Plan Today' : '✨ Organizza oggi')
-                    : (lang === 'de' ? '📅 Tag / Plan' : lang === 'fr' ? '📅 Jour / Choix' : lang === 'en' ? '📅 Day / Plan' : '📅 Giorno / Oggi'))
-                : (normPaz?.metodo === 'BENESSERE'
-                    ? (lang === 'de' ? '⚙︎ Setup' : lang === 'fr' ? '⚙︎ Réglages' : lang === 'en' ? '⚙︎ Setup' : '⚙︎ Impostazioni')
-                    : (lang === 'de' ? '📅 Tag ändern' : lang === 'fr' ? '📅 Changer Jour' : lang === 'en' ? '📅 Change Day' : '📅 Cambia Giorno'))}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleLogout}>
-            <Text style={[s.saveBadge, { color: '#0F172A', backgroundColor: '#A3E635', borderColor: '#A3E635', paddingHorizontal: 8, paddingVertical: 5, fontSize: 11 }]}>{t.exitBtn}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={s.nav}>
-        {[
-          ['calc', t.tabPlan || '🥗 Il Tuo Piano'],
-          ['shop', t.tabShop || '📅 Menù Settimana'],
-          ['tips', t.tabTips || '💡 Consigli'],
-          ['profile', t.tabProfile || '👤 Profilo'],
-        ].map(([k, l]) => (
-          <TouchableOpacity key={k} style={[s.nBtn, tab === k && s.nAct]} onPress={() => setTab(k)}>
-            <Text style={[s.nTxt, tab === k && s.nTxtAct, { fontSize: 11, textAlign: 'center' }]} numberOfLines={2}>
-              {l}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <ScrollView style={{ flex: 1, minHeight: 0, backgroundColor: '#F8FAFC' }} contentContainerStyle={[s.pad, { flexGrow: 1, paddingBottom: 120 }]}>
-        {tab === 'calc' ? (
-          <View>
-            {paziente.note_dottore && normPaz?.mostra_note_dottore !== false ? (
-              <View style={[s.wBox, { backgroundColor: '#FEFCBF', borderColor: '#D69E2E' }]}>
-                <Text style={[s.wTit, { color: '#744210' }]}>{t.notesTitle}</Text>
-                <Text style={[s.wSub, { color: '#744210' }]}>{paziente.note_dottore}</Text>
-              </View>
-            ) : null}
-
-            {/* Avviso piano scaduto (Atleta) */}
-            {normPaz?.metodo === 'ATLETA' && isPlanExpired ? (
-              <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 10 }]}>
-                <Text style={[s.wTit, { color: '#1E40AF' }]}>{t.microcycleEndedTitle || '📅 Microciclo Terminato'}</Text>
-                <Text style={[s.wSub, { color: '#1D4ED8' }]}>
-                  {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo piano del dottore, puoi continuare selezionando una qualsiasi delle giornate:'}
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Card Unica Compatta: Saluto + Giornata + Idratazione (+ Passi / kJ autonomi / Cambio Rapido) */}
-            <View style={[s.card, { borderLeftWidth: 4, borderLeftColor: '#0F172A', paddingVertical: 13, paddingHorizontal: 15, marginBottom: 14 }]}>
-              <View style={[s.rowBet, { alignItems: 'center', marginBottom: 4 }]}>
-                <Text style={[s.bold, { fontSize: 15.5, color: '#0F172A', marginTop: 0, marginBottom: 0, flex: 1, marginRight: 8 }]}>
-                  {patientName
-                    ? (lang === 'de' ? `Hallo ${patientName}` : lang === 'fr' ? `Bonjour ${patientName}` : lang === 'en' ? `Hi ${patientName}` : `Ciao ${patientName}`)
-                    : (lang === 'de' ? 'Dein Plan' : lang === 'fr' ? 'Votre programme' : lang === 'en' ? 'Your plan' : 'Il tuo piano')}
-                </Text>
-                <View style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>
-                    💧 {daily?.waterLiters || '2.2'} {t.liters}
-                  </Text>
-                </View>
-              </View>
-
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginTop: 2 }}>
-                {lang === 'de' ? 'Tag:' : lang === 'fr' ? 'Journée :' : lang === 'en' ? 'Day:' : 'Giornata:'} {trDayLabel(currentDayLabel, lang)}
-              </Text>
-
-              {normPaz?.metodo === 'ATLETA' ? (
-                <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                  {daily?.hasWorkout ? (t.workoutPeriNotice || 'Allenamento con strategia peri-workout') : (t.restDayMuscleNotice || 'Giornata di riposo muscolare')}
-                  {` • ${daily?.kjOggi || 0} kJ`}
-                </Text>
-              ) : normPaz?.metodo === 'FITNESS' ? (
-                <View>
-                  <Text style={{ fontSize: 12, color: daily?.hasWorkout ? LIME_TEXT : TEXT_MUTED, marginTop: 2 }}>
-                    {daily?.hasWorkout ? (t.activeWorkoutNotice || 'Giornata di allenamento attiva') : (t.restDayNotice || 'Giornata di riposo')}
-                  </Text>
-                  {selfFitnessWorkout?.active && M.toNum(selfFitnessWorkout.durationMin) >= 90 && selfFitnessWorkout.intensity === 'intensa' ? (
-                    <View style={{ marginTop: 6, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 }}>
-                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#92400E', lineHeight: 16 }}>
-                        {getFitnessIntraCarbAdvice(lang)}
-                      </Text>
+                      <View style={s.row}>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Carbo C (g):</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.recovery?.c ?? '0')}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery', 'c', v)}
+                          />
+                        </View>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Prot P (g):</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.recovery?.p ?? '0')}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery', 'p', v)}
+                          />
+                        </View>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Grassi L (g):</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.recovery?.f ?? '0')}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery', 'f', v)}
+                          />
+                        </View>
+                      </View>
                     </View>
-                  ) : null}
-                </View>
-              ) : normPaz?.metodo === 'BENESSERE' ? (
-                <Text style={{ fontSize: 12, color: '#166534', fontWeight: '600', marginTop: 3 }}>
-                  {t.stepGoal || 'Obiettivo'}: {normPaz.passi_target} {t.perDay || 'passi al giorno'}
-                </Text>
-              ) : null}
 
-              {/* Modifica rapida kJ in autonomia per Atleta (max 7000 kJ) */}
-              {normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta && activeAthleteDay ? (
-                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>
-                    ⚡ {lang === 'de' ? 'Heutige kJ (max. 7000):' : lang === 'fr' ? 'kJ du jour (max 7000) :' : lang === 'en' ? 'Today’s kJ (max 7000):' : 'kJ oggi (max 7000):'}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TextInput
-                      nativeID="athlete-self-kj-plan"
-                      keyboardType="numeric"
-                      value={activeOverrideKj !== null ? String(activeOverrideKj) : String(M.toNum(activeAthleteDay.kj) || 0)}
-                      onChangeText={(v) => handleChangeAthleteKj(activeAthleteDayKey, v)}
-                      style={{
-                        width: 82,
-                        paddingVertical: 5,
-                        paddingHorizontal: 8,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: '#94A3B8',
-                        backgroundColor: '#F8FAFC',
-                        fontSize: 13,
-                        fontWeight: 'bold',
-                        color: '#0F172A',
-                        textAlign: 'center',
-                      }}
-                    />
-                    {activeOverrideKj !== null ? (
-                      <TouchableOpacity
-                        onPress={() => handleChangeAthleteKj(activeAthleteDayKey, null)}
-                        style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: '#E2E8F0' }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#334155' }}>↺ {lang === 'de' ? 'Plan' : lang === 'fr' ? 'Plan' : lang === 'en' ? 'Plan' : 'Piano'}</Text>
-                      </TouchableOpacity>
+                    {/* 3B. Post-Workout Recovery 2° Allenamento */}
+                    {hasWo2 ? (
+                      <View style={{ backgroundColor: hasWorkout2Day ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkout2Day ? '#4ADE80' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 6, opacity: hasWorkout2Day ? 1 : 0.72 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                            🥤 Recovery 2° Allenamento:
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                                {post2C}C • {post2P}P • {post2F}L (~{Math.round((post2P * 4) + (post2C * 4) + (post2F * 9))} kcal)
+                              </Text>
+                            </View>
+                            <TouchableOpacity
+                              onPress={() => handleResetRecovery(idx, true)}
+                              style={{ backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 2 }}
+                            >
+                              <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#DC2626' }}>
+                                🔄 Azzera Recovery 2
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                        <TextInput
+                          style={[s.tInp, { marginTop: 2, backgroundColor: '#FFFFFF' }]}
+                          placeholder="Shake post 2° allenamento (es. Recovery Shake 2)"
+                          value={g.recovery2?.nome || ''}
+                          onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery2', 'nome', v)}
+                        />
+                        <View style={s.row}>
+                          <View style={s.col}>
+                            <Text style={s.lbl}>Carbo C (g):</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.recovery2?.c ?? '0')}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery2', 'c', v)}
+                            />
+                          </View>
+                          <View style={s.col}>
+                            <Text style={s.lbl}>Prot P (g):</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.recovery2?.p ?? '0')}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery2', 'p', v)}
+                            />
+                          </View>
+                          <View style={s.col}>
+                            <Text style={s.lbl}>Grassi L (g):</Text>
+                            <TextInput
+                              style={s.inp}
+                              keyboardType="numeric"
+                              value={String(g.recovery2?.f ?? '0')}
+                              onChangeText={(v) => handleUpdAthleteNested(idx, 'recovery2', 'f', v)}
+                            />
+                          </View>
+                        </View>
+                      </View>
                     ) : null}
-                  </View>
-                </View>
-              ) : null}
 
-              {/* Nota Specifica Giornaliera per Atleta */}
-              {normPaz?.metodo === 'ATLETA' && daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
-                <View style={{ marginTop: 10, padding: 9, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }}>
-                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', marginBottom: 2 }}>
-                    {t.doctorDayNotesFor || 'Indicazioni del Dottore per'} {trDayLabel(currentDayLabel, lang)}:
-                  </Text>
-                  <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
-                    {daily.curAthleteDay.nota_giorno}
-                  </Text>
-                </View>
-              ) : null}
+                    {/* 4. Cruscotto Unificato: Target Giornata + Bilancio Completo (Pasti + Bici + Post-WO) */}
+                    <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1.5, borderColor: '#93C5FD', borderRadius: 8, padding: 10, marginTop: 8 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1D4ED8' }}>
+                          🎯 Target &amp; Conteggio Completo Giornata:
+                        </Text>
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1E40AF' }}>
+                          Target: {totKcalMacro} kcal (Stimato kJ: ~{totKcalEst} kcal)
+                        </Text>
+                      </View>
 
-              {/* Barra Rapida Inline: Cambio Giorno (Atleta) & Cambio Modalità */}
-              {normPaz?.metodo === 'ATLETA' && athleteDays.length > 0 ? (
-                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                    {athleteDays.map((g) => {
-                      const active = g.id === activeAthleteDay?.id;
-                      return (
+                      <View style={s.row}>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Carbo C (g):</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.target_macro?.c ?? totC)}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'target_macro', 'c', v)}
+                          />
+                          <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                            {cKcal} kcal ({cPct}%)
+                          </Text>
+                          <Text style={{ fontSize: 10, color: '#64748B' }}>
+                            {M.calcGPerKg(totC, startWeight)} g/kg
+                          </Text>
+                        </View>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Prot P (g):</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.target_macro?.p ?? totP)}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'target_macro', 'p', v)}
+                          />
+                          <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                            {pKcal} kcal ({pPct}%)
+                          </Text>
+                          <Text style={{ fontSize: 10, color: '#64748B' }}>
+                            {M.calcGPerKg(totP, startWeight)} g/kg
+                          </Text>
+                        </View>
+                        <View style={s.col}>
+                          <Text style={s.lbl}>Grassi L (g):</Text>
+                          <TextInput
+                            style={s.inp}
+                            keyboardType="numeric"
+                            value={String(g.target_macro?.f ?? totF)}
+                            onChangeText={(v) => handleUpdAthleteNested(idx, 'target_macro', 'f', v)}
+                          />
+                          <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                            {fKcal} kcal ({fPct}%)
+                          </Text>
+                          <Text style={{ fontSize: 10, color: '#64748B' }}>
+                            {M.calcGPerKg(totF, startWeight)} g/kg
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Tabella Bilancio Sempre Visibile: 5 Pasti + Bici + Recovery = Totale vs Target */}
+                      <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: (diffC === 0 && diffP === 0 && diffF === 0) ? '#22C55E' : isCloseToTarget ? '#86EFAC' : '#F59E0B', borderRadius: 8, padding: 9, marginTop: 8 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 4 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A' }}>
+                            📊 Ripartizione Grammi &amp; Kcal (Pasti + Bici + Post-WO):
+                          </Text>
+                          <View style={{ backgroundColor: isCloseToTarget ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                            <Text style={{ fontSize: 10, fontWeight: 'bold', color: isCloseToTarget ? '#166534' : '#92400E' }}>
+                              {(diffC === 0 && diffP === 0 && diffF === 0) ? '✅ 100% In Target' : isCloseToTarget ? '✅ In Target' : `⚠️ Δ ${diffC >= 0 ? '+' : ''}${diffC}C • ${diffP >= 0 ? '+' : ''}${diffP}P • ${diffF >= 0 ? '+' : ''}${diffF}L`}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Righe Tabella Compatta */}
+                        <View style={{ borderTopWidth: 1, borderColor: '#E2E8F0', paddingTop: 4, gap: 4 }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text style={{ fontSize: 11, fontWeight: '600', color: '#334155', flex: 1.4 }}>🍽️ 5 Pasti Solidi</Text>
+                            <Text style={{ fontSize: 11, color: '#0F172A', flex: 1.5, textAlign: 'right' }}>
+                              {sumMealsC}C • {sumMealsP}P • {sumMealsF}L
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#0369A1', width: 68, textAlign: 'right' }}>
+                              {sumMealsKcal} kcal
+                            </Text>
+                          </View>
+
+                          {hasWorkoutDay || rawIntraC > 0 ? (
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: '#B45309', flex: 1.4 }}>🚴 In Bici (Intra)</Text>
+                              <Text style={{ fontSize: 11, color: '#92400E', flex: 1.5, textAlign: 'right' }}>
+                                {intraC}C • 0P • 0L
+                              </Text>
+                              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309', width: 68, textAlign: 'right' }}>
+                                {intraKcal} kcal
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          {hasWorkoutDay || rawPostP + rawPostC > 0 ? (
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: '#15803D', flex: 1.4 }}>🥤 Post-Workout</Text>
+                              <Text style={{ fontSize: 11, color: '#166534', flex: 1.5, textAlign: 'right' }}>
+                                {postC}C • {postP}P • {postF}L
+                              </Text>
+                              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D', width: 68, textAlign: 'right' }}>
+                                {postKcal} kcal
+                              </Text>
+                            </View>
+                          ) : null}
+
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderColor: '#CBD5E1', paddingTop: 4, marginTop: 2 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A', flex: 1.4 }}>Totale vs Target</Text>
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: isCloseToTarget ? '#166534' : '#B45309', flex: 1.5, textAlign: 'right' }}>
+                              {effDayC}/{totC}C • {effDayP}/{totP}P • {effDayF}/{totF}L
+                            </Text>
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1D4ED8', width: 68, textAlign: 'right' }}>
+                              {effDayKcal} kcal
+                            </Text>
+                          </View>
+                        </View>
+
+                        {isPeriCarboOverflow ? (
+                          <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 6, padding: 6, marginTop: 6 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#B91C1C' }}>
+                              ⚠️ Attenzione: Bici ({intraC}g) + Post ({postC}g) + Pre-nanna ({pnC}g) = {intraC + postC + pnC}g superano il Target Carbo ({totC}g)! Aumenta il Target Carbo C o riduci Intra/Post.
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {/* Pillole rapide per ogni pasto (Grammi + Kcal insieme) */}
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+                          {athleteMealsList.map((mName) => {
+                            const em = effMealsMap[mName];
+                            return (
+                              <View key={mName} style={{ backgroundColor: em.isCustom ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: em.isCustom ? '#86EFAC' : '#E2E8F0', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 3 }}>
+                                <Text style={{ fontSize: 10, color: '#0F172A' }}>
+                                  <Text style={{ fontWeight: 'bold' }}>{mName}:</Text> {em.c}C • {em.p}P • {em.f}L <Text style={{ color: '#0369A1', fontWeight: 'bold' }}>({em.kcal} kcal)</Text>
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+
+                        {/* Tasto unico per modificare subito i grammi di macro nei pasti */}
+                        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
+                          <TouchableOpacity
+                            onPress={() => {
+                              if (openMealCustomDayIdx === idx) {
+                                setOpenMealCustomDayIdx(null);
+                              } else {
+                                if (!hasAnyCustomInDay) {
+                                  handlePrefillAllMeals(idx, dayAutoMealTargets);
+                                }
+                                setOpenMealCustomDayIdx(idx);
+                              }
+                            }}
+                            style={{
+                              backgroundColor: openMealCustomDayIdx === idx ? '#334155' : '#0284C7',
+                              paddingHorizontal: 12,
+                              paddingVertical: 7,
+                              borderRadius: 6,
+                            }}
+                          >
+                            <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: 'bold' }}>
+                              {openMealCustomDayIdx === idx ? '✓ Chiudi modifica macro pasti' : '✏️ Modifica Macro Pasti'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+
+                      {/* 5. Tendina / Dropdown Macro per Singolo Pasto */}
+                      <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, marginTop: 8, overflow: 'hidden' }}>
                         <TouchableOpacity
-                          key={g.id}
-                          onPress={() => setAthleteDayId(g.id)}
                           style={{
-                            paddingHorizontal: 10,
-                            paddingVertical: 5,
-                            borderRadius: 8,
-                            borderWidth: active ? 1.5 : 1,
-                            borderColor: active ? LIME_DARK : '#CBD5E1',
-                            backgroundColor: active ? '#F7FEE7' : '#F8FAFC',
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: 10,
+                            backgroundColor: openMealCustomDayIdx === idx ? '#F1F5F9' : '#FFFFFF',
                           }}
+                          onPress={() => setOpenMealCustomDayIdx(openMealCustomDayIdx === idx ? null : idx)}
                         >
-                          <Text style={{ fontSize: 11, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
-                            {trDayLabel(g.nome, lang)} ({g.data})
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                              🍽️ Personalizza Macro per Pasto (Opzionale)
+                            </Text>
+                            {hasAnyCustomInDay ? (
+                              <View style={{ backgroundColor: isCloseToTarget ? '#DCFCE7' : '#FEF3C7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                <Text style={{ fontSize: 10, fontWeight: 'bold', color: isCloseToTarget ? '#166534' : '#92400E' }}>
+                                  ✏️ Personalizzato ({effDayC}C • {effDayP}P • {effDayF}F {diffC === 0 && diffP === 0 && diffF === 0 ? '• ✅ In target' : `• Δ: ${diffC >= 0 ? '+' : ''}${diffC}C`})
+                                </Text>
+                              </View>
+                            ) : (
+                              <View style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#0369A1' }}>Valori Auto (✅ In target)</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#64748B' }}>
+                            {openMealCustomDayIdx === idx ? '▲ Chiudi' : '▼ Apri'}
                           </Text>
                         </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              ) : null}
 
-              {!isFixedMode ? (
-                <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0', flexDirection: 'row', gap: 6 }}>
-                  {[
-                    ['PIATTO', `🍽️ ${t.modePlate || 'Componi Piatto'}`],
-                    ['DIARIO', `🎯 ${t.modeDiary || 'Diario Libero'}`],
-                    ['RICETTE', `🥗 ${t.modeRecipes || 'Ricettario'}`],
-                  ].map(([mId, mLbl]) => {
-                    const active = dietMode === mId;
+                        {openMealCustomDayIdx === idx ? (
+                          <View style={{ padding: 10, borderTopWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
+                            {/* Azioni rapide precompilazione/ripristino */}
+                            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E40AF', marginBottom: 4 }}>
+                                💡 Ripartizione Automatica Calcolata per {g.nome} (al netto di {intraC}g C in bici e {postC}C/{postP}P recovery):
+                              </Text>
+                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                                {athleteMealsList.map((mName) => {
+                                      const at = dayAutoMealTargets[mName];
+                                      const isCust = Boolean(g.pasti_custom?.[mName]?.c || g.pasti_custom?.[mName]?.p || g.pasti_custom?.[mName]?.f);
+                                      return (
+                                        <View
+                                          key={mName}
+                                          style={{
+                                            backgroundColor: '#FFFFFF',
+                                            borderWidth: 1,
+                                            borderColor: isCust ? '#86EFAC' : '#DBEAFE',
+                                            borderRadius: 6,
+                                            paddingHorizontal: 7,
+                                            paddingVertical: 3,
+                                          }}
+                                        >
+                                          <Text style={{ fontSize: 11, color: '#0F172A' }}>
+                                            <Text style={{ fontWeight: 'bold' }}>{mName}:</Text> {at.c}C • {at.p}P • {at.f}F (~{at.kcal} kcal)
+                                            {isCust ? <Text style={{ color: '#166534', fontWeight: 'bold' }}> (✏️)</Text> : null}
+                                          </Text>
+                                        </View>
+                                      );
+                                    })}
+                                  </View>
+                                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                                    <TouchableOpacity
+                                      style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
+                                      onPress={() => handlePrefillAllMeals(idx, dayAutoMealTargets)}
+                                    >
+                                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: 'bold' }}>
+                                        ⚡ Precompila tutti i pasti con i valori calcolati
+                                      </Text>
+                                    </TouchableOpacity>
+                                    {hasAnyCustomInDay ? (
+                                      <TouchableOpacity
+                                        style={{ backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FCA5A5', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
+                                        onPress={() => handleResetAthleteCustomMeals(idx)}
+                                      >
+                                        <Text style={{ color: '#991B1B', fontSize: 11, fontWeight: 'bold' }}>
+                                          🔄 Ripristina tutti i pasti su Auto
+                                        </Text>
+                                      </TouchableOpacity>
+                                    ) : null}
+                                  </View>
+                                </View>
+
+                                {/* CARD CONTROLLO LIVE: Somma Macro Pasti vs Target Giornata */}
+                                <View
+                                  style={{
+                                    backgroundColor: '#FFFFFF',
+                                    borderWidth: 2,
+                                    borderColor: (diffC === 0 && diffP === 0 && diffF === 0) ? '#22C55E' : isCloseToTarget ? '#86EFAC' : '#F59E0B',
+                                    borderRadius: 8,
+                                    padding: 10,
+                                    marginBottom: 10,
+                                    shadowColor: '#000',
+                                    shadowOpacity: 0.04,
+                                    shadowRadius: 3,
+                                    elevation: 2,
+                                  }}
+                                >
+                                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, borderBottomWidth: 1, borderColor: '#F1F5F9', paddingBottom: 6 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                      <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>
+                                        📊 Somma Macro Pasti vs Target Giornata
+                                      </Text>
+                                      {hasAnyCustomInDay ? (
+                                        <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                          <Text style={{ fontSize: 9.5, fontWeight: 'bold', color: '#166534' }}>Modifiche Attive</Text>
+                                        </View>
+                                      ) : null}
+                                    </View>
+                                    <View style={{
+                                      backgroundColor: (diffC === 0 && diffP === 0 && diffF === 0)
+                                        ? '#DCFCE7'
+                                        : isCloseToTarget
+                                          ? '#ECFDF5'
+                                          : '#FEF3C7',
+                                      paddingHorizontal: 8,
+                                      paddingVertical: 3,
+                                      borderRadius: 6,
+                                    }}>
+                                      <Text style={{
+                                        fontSize: 11,
+                                        fontWeight: 'bold',
+                                        color: isCloseToTarget ? '#166534' : '#92400E',
+                                      }}>
+                                        {(diffC === 0 && diffP === 0 && diffF === 0)
+                                          ? '✅ 100% In Target'
+                                          : isCloseToTarget
+                                            ? '✅ In Target (± tolleranza)'
+                                            : '⚠️ Disallineato dal target'}
+                                      </Text>
+                                    </View>
+                                  </View>
+
+                                  {/* Griglia 4 macro: C, P, F, Kcal */}
+                                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                                    {/* Carboidrati */}
+                                    <View style={{
+                                      flex: 1,
+                                      minWidth: 105,
+                                      backgroundColor: diffC === 0 ? '#F0FDF4' : Math.abs(diffC) <= 5 ? '#F8FAFC' : '#FFFBEB',
+                                      borderWidth: 1,
+                                      borderColor: diffC === 0 ? '#86EFAC' : Math.abs(diffC) <= 5 ? '#CBD5E1' : '#FCD34D',
+                                      borderRadius: 6,
+                                      padding: 6,
+                                    }}>
+                                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#475569' }}>CARBO (C)</Text>
+                                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A', marginTop: 2 }}>
+                                        {effDayC}g <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>/ {totC}g</Text>
+                                      </Text>
+                                      <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: 'bold',
+                                        marginTop: 2,
+                                        color: diffC === 0 ? '#166534' : diffC > 0 ? '#B45309' : '#B91C1C',
+                                      }}>
+                                        {diffC === 0 ? '✅ In target' : `${diffC > 0 ? '+' : ''}${diffC}g vs target`}
+                                      </Text>
+                                      {hasPeriSupplements && (intraC + postC > 0) ? (
+                                        <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
+                                          Pasti {sumMealsC}g{intraC > 0 ? ` + Bici ${intraC}g` : ''}{postC > 0 ? ` + Post ${postC}g` : ''}
+                                        </Text>
+                                      ) : null}
+                                    </View>
+
+                                    {/* Proteine */}
+                                    <View style={{
+                                      flex: 1,
+                                      minWidth: 105,
+                                      backgroundColor: diffP === 0 ? '#F0FDF4' : Math.abs(diffP) <= 3 ? '#F8FAFC' : '#FFFBEB',
+                                      borderWidth: 1,
+                                      borderColor: diffP === 0 ? '#86EFAC' : Math.abs(diffP) <= 3 ? '#CBD5E1' : '#FCD34D',
+                                      borderRadius: 6,
+                                      padding: 6,
+                                    }}>
+                                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#475569' }}>PROTEINE (P)</Text>
+                                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A', marginTop: 2 }}>
+                                        {effDayP}g <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>/ {totP}g</Text>
+                                      </Text>
+                                      <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: 'bold',
+                                        marginTop: 2,
+                                        color: diffP === 0 ? '#166534' : diffP > 0 ? '#B45309' : '#B91C1C',
+                                      }}>
+                                        {diffP === 0 ? '✅ In target' : `${diffP > 0 ? '+' : ''}${diffP}g vs target`}
+                                      </Text>
+                                      {hasPeriSupplements && postP > 0 ? (
+                                        <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
+                                          Pasti {sumMealsP}g + Post {postP}g
+                                        </Text>
+                                      ) : null}
+                                    </View>
+
+                                    {/* Grassi */}
+                                    <View style={{
+                                      flex: 1,
+                                      minWidth: 105,
+                                      backgroundColor: diffF === 0 ? '#F0FDF4' : Math.abs(diffF) <= 3 ? '#F8FAFC' : '#FFFBEB',
+                                      borderWidth: 1,
+                                      borderColor: diffF === 0 ? '#86EFAC' : Math.abs(diffF) <= 3 ? '#CBD5E1' : '#FCD34D',
+                                      borderRadius: 6,
+                                      padding: 6,
+                                    }}>
+                                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#475569' }}>GRASSI (F)</Text>
+                                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A', marginTop: 2 }}>
+                                        {effDayF}g <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>/ {totF}g</Text>
+                                      </Text>
+                                      <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: 'bold',
+                                        marginTop: 2,
+                                        color: diffF === 0 ? '#166534' : diffF > 0 ? '#B45309' : '#B91C1C',
+                                      }}>
+                                        {diffF === 0 ? '✅ In target' : `${diffF > 0 ? '+' : ''}${diffF}g vs target`}
+                                      </Text>
+                                      {hasPeriSupplements && postF > 0 ? (
+                                        <Text style={{ fontSize: 9, color: '#64748B', marginTop: 1 }}>
+                                          Pasti {sumMealsF}g + Post {postF}g
+                                        </Text>
+                                      ) : null}
+                                    </View>
+
+                                    {/* Calorie Totali */}
+                                    <View style={{
+                                      flex: 1,
+                                      minWidth: 105,
+                                      backgroundColor: Math.abs(diffKcal) <= 15 ? '#F0FDF4' : '#FFFBEB',
+                                      borderWidth: 1,
+                                      borderColor: Math.abs(diffKcal) <= 15 ? '#86EFAC' : '#FCD34D',
+                                      borderRadius: 6,
+                                      padding: 6,
+                                    }}>
+                                      <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#475569' }}>CALORIE TOTALI</Text>
+                                      <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0F172A', marginTop: 2 }}>
+                                        ~{effDayKcal} <Text style={{ fontSize: 10.5, fontWeight: 'normal', color: '#64748B' }}>/ {totKcalMacro} kcal</Text>
+                                      </Text>
+                                      <Text style={{
+                                        fontSize: 10,
+                                        fontWeight: 'bold',
+                                        marginTop: 2,
+                                        color: Math.abs(diffKcal) <= 15 ? '#166534' : diffKcal > 0 ? '#B45309' : '#B91C1C',
+                                      }}>
+                                        {diffKcal === 0 ? '✅ In target' : `${diffKcal > 0 ? '+' : ''}${diffKcal} kcal`}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                </View>
+
+                                <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 8 }}>
+                                  I campi mostrano i grammi esatti calcolati. Per modificare un pasto puoi toccare <Text style={{ fontWeight: 'bold', color: '#1D4ED8' }}>"✏️ Modifica"</Text> oppure digitare direttamente i grammi desiderati.
+                                </Text>
+
+                                {(M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']).map((meal) => {
+                                  const autoM = dayAutoMealTargets[meal] || { p: 0, c: 0, f: 0, kcal: 0 };
+                                  const customMeal = g.pasti_custom?.[meal] || {};
+                                  const mP = customMeal.p;
+                                  const mC = customMeal.c;
+                                  const mF = customMeal.f;
+                                  const hasCustomP = mP !== undefined && mP !== null && mP !== '';
+                                  const hasCustomC = mC !== undefined && mC !== null && mC !== '';
+                                  const hasCustomF = mF !== undefined && mF !== null && mF !== '';
+                                  const hasAnyCustom = hasCustomP || hasCustomC || hasCustomF;
+
+                                  const effP = hasCustomP ? safeNum(mP) : autoM.p;
+                                  const effC = hasCustomC ? safeNum(mC) : autoM.c;
+                                  const effF = hasCustomF ? safeNum(mF) : autoM.f;
+                                  const effKcal = (effP * 4) + (effC * 4) + (effF * 9);
+
+                                  return (
+                                    <View
+                                      key={meal}
+                                      style={{
+                                        marginBottom: 8,
+                                        padding: 8,
+                                        backgroundColor: '#FFFFFF',
+                                        borderRadius: 6,
+                                        borderWidth: 1,
+                                        borderColor: hasAnyCustom ? '#86EFAC' : '#E2E8F0',
+                                      }}
+                                    >
+                                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                          <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>{meal}</Text>
+                                          {meal === 'Pre-nanna' ? (
+                                            <View style={{ backgroundColor: '#FAF5FF', borderWidth: 1, borderColor: '#E9D5FF', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                                              <Text style={{ fontSize: 9.5, color: '#7E22CE', fontWeight: 'bold' }}>🫐 60g Mirtilli / Frutti rossi</Text>
+                                            </View>
+                                          ) : null}
+                                          <View style={{ backgroundColor: hasAnyCustom ? '#DCFCE7' : '#F1F5F9', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                            <Text style={{ fontSize: 10, fontWeight: 'bold', color: hasAnyCustom ? '#166534' : '#64748B' }}>
+                                              {hasAnyCustom ? '✏️ Personalizzato' : '💡 Valori Auto'}
+                                            </Text>
+                                          </View>
+                                        </View>
+
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: hasAnyCustom ? '#15803D' : '#0369A1' }}>
+                                            ~{effKcal} kcal
+                                          </Text>
+                                          {hasAnyCustom ? (
+                                            <TouchableOpacity
+                                              onPress={() => handleResetSingleMeal(idx, meal)}
+                                              style={{ paddingHorizontal: 6, paddingVertical: 2, backgroundColor: '#FEE2E2', borderRadius: 4 }}
+                                            >
+                                              <Text style={{ fontSize: 10, color: '#991B1B', fontWeight: 'bold' }}>↩️ Reimposta Auto</Text>
+                                            </TouchableOpacity>
+                                          ) : (
+                                            <TouchableOpacity
+                                              onPress={() => handlePrefillSingleMeal(idx, meal, autoM)}
+                                              style={{ paddingHorizontal: 6, paddingVertical: 2, backgroundColor: '#EFF6FF', borderRadius: 4 }}
+                                            >
+                                              <Text style={{ fontSize: 10, color: '#1D4ED8', fontWeight: 'bold' }}>✏️ Modifica</Text>
+                                            </TouchableOpacity>
+                                          )}
+                                        </View>
+                                      </View>
+
+                                      <View style={s.row}>
+                                        <View style={s.col}>
+                                          <Text style={[s.lbl, { fontSize: 10, marginBottom: 2 }]}>
+                                            Carbo C (g): <Text style={{ color: hasCustomC ? '#15803D' : '#0284C7', fontWeight: 'bold' }}>{effC}g</Text>
+                                          </Text>
+                                          <TextInput
+                                            style={[
+                                              s.inp,
+                                              {
+                                                paddingVertical: 4,
+                                                fontSize: 12,
+                                                backgroundColor: hasCustomC ? '#F0FDF4' : '#FFFFFF',
+                                                borderColor: hasCustomC ? '#86EFAC' : '#CBD5E1',
+                                                fontWeight: hasCustomC ? 'bold' : 'normal',
+                                              },
+                                            ]}
+                                            keyboardType="numeric"
+                                            placeholder={String(autoM.c)}
+                                            value={hasCustomC ? String(mC) : ''}
+                                            onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'c', v)}
+                                          />
+                                        </View>
+
+                                        <View style={s.col}>
+                                          <Text style={[s.lbl, { fontSize: 10, marginBottom: 2 }]}>
+                                            Prot P (g): <Text style={{ color: hasCustomP ? '#15803D' : '#0284C7', fontWeight: 'bold' }}>{effP}g</Text>
+                                          </Text>
+                                          <TextInput
+                                            style={[
+                                              s.inp,
+                                              {
+                                                paddingVertical: 4,
+                                                fontSize: 12,
+                                                backgroundColor: hasCustomP ? '#F0FDF4' : '#FFFFFF',
+                                                borderColor: hasCustomP ? '#86EFAC' : '#CBD5E1',
+                                                fontWeight: hasCustomP ? 'bold' : 'normal',
+                                              },
+                                            ]}
+                                            keyboardType="numeric"
+                                            placeholder={String(autoM.p)}
+                                            value={hasCustomP ? String(mP) : ''}
+                                            onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'p', v)}
+                                          />
+                                        </View>
+
+                                        <View style={s.col}>
+                                          <Text style={[s.lbl, { fontSize: 10, marginBottom: 2 }]}>
+                                            Grassi L (g): <Text style={{ color: hasCustomF ? '#15803D' : '#0284C7', fontWeight: 'bold' }}>{effF}g</Text>
+                                          </Text>
+                                          <TextInput
+                                            style={[
+                                              s.inp,
+                                              {
+                                                paddingVertical: 4,
+                                                fontSize: 12,
+                                                backgroundColor: hasCustomF ? '#F0FDF4' : '#FFFFFF',
+                                                borderColor: hasCustomF ? '#86EFAC' : '#CBD5E1',
+                                                fontWeight: hasCustomF ? 'bold' : 'normal',
+                                              },
+                                            ]}
+                                            keyboardType="numeric"
+                                            placeholder={String(autoM.f)}
+                                            value={hasCustomF ? String(mF) : ''}
+                                            onChangeText={(v) => handleUpdAthleteCustomMeal(idx, meal, 'f', v)}
+                                          />
+                                        </View>
+                                      </View>
+                                    </View>
+                                  );
+                                })}
+
+                                {/* Barra di Controllo Rapido a Fondo Lista Pasti */}
+                                <View style={{ backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 6, padding: 8, marginTop: 4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#334155' }}>
+                                    Totale Giornata: {effDayC}g C • {effDayP}g P • {effDayF}g F (~{effDayKcal} kcal)
+                                  </Text>
+                                  <Text style={{
+                                    fontSize: 11,
+                                    fontWeight: 'bold',
+                                    color: isCloseToTarget ? '#166534' : '#B45309',
+                                  }}>
+                                    {(diffC === 0 && diffP === 0 && diffF === 0)
+                                      ? '✅ Somma 100% In Target'
+                                      : `Delta: ${(diffC >= 0 ? '+' : '')}${diffC}C • ${(diffP >= 0 ? '+' : '')}${diffP}P • ${(diffF >= 0 ? '+' : '')}${diffF}F`}
+                                  </Text>
+                                </View>
+
+                                {hasAnyCustomInDay ? (
+                                  <TouchableOpacity
+                                    style={{ alignSelf: 'flex-end', marginTop: 4, paddingVertical: 4, paddingHorizontal: 8 }}
+                                    onPress={() => handleResetAthleteCustomMeals(idx)}
+                                  >
+                                    <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: 'bold' }}>
+                                      🔄 Ripristina ripartizione automatica per tutti i pasti
+                                    </Text>
+                                  </TouchableOpacity>
+                                ) : null}
+                              </View>
+                            ) : null}
+                          </View>
+
+                      {/* 6. Nota Giornaliera al Paziente (Specifica per questo giorno) */}
+                      <View style={{ backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 8, padding: 10, marginTop: 8 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0369A1' }}>
+                            📝 Nota al Paziente per {g.nome}:
+                          </Text>
+                          <TouchableOpacity
+                            style={{
+                              backgroundColor: g.mostra_nota_giorno !== false ? '#E0F2FE' : '#F1F5F9',
+                              borderColor: g.mostra_nota_giorno !== false ? '#38BDF8' : '#CBD5E1',
+                              borderWidth: 1,
+                              borderRadius: 6,
+                              paddingHorizontal: 8,
+                              paddingVertical: 3,
+                            }}
+                            onPress={() => handleUpdAthleteDay(idx, 'mostra_nota_giorno', !(g.mostra_nota_giorno !== false))}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: g.mostra_nota_giorno !== false ? '#0284C7' : '#64748B' }}>
+                              {g.mostra_nota_giorno !== false ? '👁️ Visibile al paziente' : '🙈 Nascosta'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                        <TextInput
+                          style={[s.tInp, { minHeight: 46, backgroundColor: '#FFFFFF', fontSize: 12 }]}
+                          placeholder="Indicazioni specifiche per questo giorno (es. borraccia con 45g carbo in palestra, riso a pranzo, ecc.)..."
+                          multiline
+                          value={g.nota_giorno || ''}
+                          onChangeText={(v) => handleUpdAthleteDay(idx, 'nota_giorno', v)}
+                        />
+                        <Text style={{ fontSize: 10, color: '#0284C7', marginTop: 3 }}>
+                          💡 Questa nota è specifica per {g.nome}. La Nota Generale del dottore resterà comunque visibile su tutte le giornate.
+                        </Text>
+                      </View>
+                    </View>
+                      </>
+                    )}
+                  </View>
+                );
+              });
+              })()}
+            </View>
+          </View>
+        ) : null}
+      </View>
+      </>) : null}
+
+      {adminTab === 'note' ? (<>
+      {/* ─── 4. NOTE CLINICHE DEL NUTRIZIONISTA ──────────────────────────── */}
+      <View style={s.card}>
+        <View style={s.rowBet}>
+          <Text style={s.sec}>4. Note Nutrizionali per il Paziente</Text>
+          <TouchableOpacity
+            onPress={() => setCur({ ...cur, mostra_note_dottore: cur.mostra_note_dottore === false ? true : false })}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              backgroundColor: cur.mostra_note_dottore !== false ? '#DCFCE7' : '#F1F5F9',
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              borderRadius: 6,
+              borderWidth: 1,
+              borderColor: cur.mostra_note_dottore !== false ? '#86EFAC' : '#CBD5E1',
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: 'bold', color: cur.mostra_note_dottore !== false ? '#166534' : '#64748B' }}>
+              {cur.mostra_note_dottore !== false ? '👁️ VISIBILI NEL PIANO' : '🙈 NASCOSTE NEL PIANO'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <TextInput
+          style={[s.tInp, { minHeight: 70, textAlignVertical: 'top' }]}
+          multiline
+          placeholder="Indicazioni generali, idratazione, orari pasti, raccomandazioni..."
+          value={cur.note_dottore || ''}
+          onChangeText={(v) => setCur({ ...cur, note_dottore: v })}
+        />
+
+        {/* ─── NOTE PRIVATE RISERVATE DEL DOTTORE ─── */}
+        <View style={{ marginTop: 12, padding: 12, backgroundColor: '#FEFCE8', borderWidth: 1.5, borderColor: '#F59E0B', borderRadius: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+            <Text style={{ fontSize: 14 }}>🔒</Text>
+            <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#92400E' }}>
+              Note Private Cliniche (Riservate a te - MAI visibili al paziente)
+            </Text>
+          </View>
+          <Text style={{ fontSize: 11, color: '#B45309', marginBottom: 6 }}>
+            Scrivi qui anamnesi, patologie, impressioni, obiettivi e promemoria per i controlli futuri. Restano sempre visibili quando prepari o aggiorni il piano.
+          </Text>
+          <TextInput
+            style={[s.tInp, { minHeight: 70, textAlignVertical: 'top', backgroundColor: '#FFFFFF', borderColor: '#FDE68A' }]}
+            multiline
+            placeholder="Es. Riferisce gonfiore coi legumi, monitorare aderenza, esami tiroidei da richiedere..."
+            value={cur.note_private_dottore || ''}
+            onChangeText={(v) => setCur({ ...cur, note_private_dottore: v })}
+          />
+        </View>
+      </View>
+
+      {/* ─── 5. PROTOCOLLO INTEGRATORI CON MEMORIA FREQUENTI ────────────── */}
+      <View style={s.card}>
+        <Text style={s.sec}>5. Protocollo Integratori</Text>
+
+        {/* Memoria integratori frequenti del dottore */}
+        <Text style={[s.lbl, { fontWeight: 'bold', color: LIME_TEXT }]}>
+          ⭐ I tuoi Integratori Frequenti (Tocca per compilare rapido, ✕ per rimuovere):
+        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 6 }}>
+          {docSuppLibrary.map((pst, idx) => (
+            <View
+              key={idx}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: '#F0FDF4',
+                borderColor: '#86EFAC',
+                borderWidth: 1,
+                borderRadius: 20,
+                paddingLeft: 10,
+                paddingRight: 6,
+                paddingVertical: 4,
+              }}
+            >
+              <TouchableOpacity onPress={() => handleSelectSuppPreset(pst)}>
+                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                  +{pst.nome} ({pst.dose})
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handleDeleteFromLibrary(pst.nome)}
+                style={{ marginLeft: 6, padding: 2 }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={{ fontSize: 12, color: '#EF4444', fontWeight: 'bold' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </ScrollView>
+
+        <View style={{ gap: 6, marginTop: 4 }}>
+          <TextInput
+            style={s.tInp}
+            placeholder="Cerca integratore (es. Creatina, Omega 3, Vitamina D)"
+            value={newIntNome}
+            onChangeText={setNewIntNome}
+            autoComplete="one-time-code"
+            textContentType="none"
+            autoCorrect={false}
+            spellCheck={false}
+            importantForAutofill="no"
+            inputMode="search"
+            name="search_supplements"
+            id="search_supplements"
+          />
+
+          {/* Suggerimenti reattivi mentre il dottore digita */}
+          {filteredSuppSuggestions.length > 0 && (
+            <View
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderWidth: 1,
+                borderColor: '#CBD5E1',
+                borderRadius: 8,
+                padding: 4,
+                marginTop: -2,
+                marginBottom: 4,
+                shadowColor: '#000',
+                shadowOpacity: 0.06,
+                shadowRadius: 4,
+                elevation: 3,
+              }}
+            >
+              <Text style={{ fontSize: 10, color: '#64748B', fontWeight: 'bold', paddingHorizontal: 6, paddingVertical: 2 }}>
+                SUGGERIMENTI DALLA TUA MEMORIA (TOCCA PER SELEZIONARE):
+              </Text>
+              {filteredSuppSuggestions.slice(0, 5).map((sug, sIdx) => (
+                <TouchableOpacity
+                  key={sIdx}
+                  style={{
+                    paddingVertical: 6,
+                    paddingHorizontal: 8,
+                    borderBottomWidth: sIdx === Math.min(filteredSuppSuggestions.length, 5) - 1 ? 0 : 1,
+                    borderColor: '#F1F5F9',
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                  onPress={() => handleSelectSuppPreset(sug)}
+                >
+                  <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '600' }}>
+                    🔍 {sug.nome} <Text style={{ color: '#64748B', fontWeight: 'normal' }}>({sug.dose})</Text>
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#16A34A', fontWeight: 'bold' }}>Seleziona</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          <View style={{ marginTop: 6 }}>
+            <TextInput
+              style={s.tInp}
+              placeholder="Dose (es. 5g, 2 cps)"
+              value={newIntDose}
+              onChangeText={setNewIntDose}
+            />
+          </View>
+
+          <View style={{ marginTop: 6, marginBottom: 6 }}>
+            <Text style={[s.lbl, { marginBottom: 4, fontSize: 11 }]}>Momento di assunzione:</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {M.MOMENTI_INTEGRATORI.map((m) => {
+                const mId = Array.isArray(m) ? m[0] : m.id;
+                const mLabel = Array.isArray(m) ? m[1] : m.label;
+                const sel = newIntMomento === mId;
+                return (
+                  <TouchableOpacity
+                    key={mId}
+                    style={[
+                      s.chip,
+                      sel && s.chipAct,
+                      { paddingVertical: 5, paddingHorizontal: 8 },
+                      (mId === 'dopo_allenamento' || mId === 'post_wo') && !sel && { backgroundColor: '#F0FDF4', borderColor: '#86EFAC' },
+                    ]}
+                    onPress={() => setNewIntMomento(mId)}
+                  >
+                    <Text style={[s.cTxt, sel && s.cTxtAct, { fontSize: 11, fontWeight: sel ? 'bold' : '600' }]}>
+                      {mLabel}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={[s.sBtn, { backgroundColor: LIME_SOFT, borderColor: LIME_DARK, marginTop: 4 }]}
+            onPress={handleAddIntegratore}
+          >
+            <Text style={[s.sBtnTxt, { color: LIME_TEXT }]}>+ Aggiungi Integratore alla Scheda</Text>
+          </TouchableOpacity>
+        </View>
+
+        {(cur.integratori || []).length > 0 ? (
+          <View style={{ marginTop: 10 }}>
+            {cur.integratori.map((it) => {
+              const mEntry = M.MOMENTI_INTEGRATORI.find((m) => (Array.isArray(m) ? m[0] === it.momento : m.id === it.momento));
+              const mLabel = Array.isArray(mEntry) ? mEntry[1] : (mEntry?.label || it.momento);
+              return (
+                <View
+                  key={it.id}
+                  style={[s.rowBet, { paddingVertical: 6, borderBottomWidth: 1, borderColor: '#F1F5F9' }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.bold, { fontSize: 13 }]}>{it.nome} ({it.dose || it.dosaggio || 'standard'})</Text>
+                    <Text style={{ fontSize: 11, color: '#64748B' }}>Momento: {mLabel}</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => handleRemoveIntegratore(it.id)}>
+                    <Text style={{ color: '#E53E3E', fontWeight: 'bold', fontSize: 14, paddingHorizontal: 8 }}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <Text style={[s.txt, { fontStyle: 'italic', marginTop: 6, color: '#94A3B8' }]}>
+            Nessun integratore prescritto.
+          </Text>
+        )}
+      </View>
+      </>) : null}
+
+      {adminTab === 'diario' ? (<>
+      {/* ─── 6. DIARIO PESO DEL PAZIENTE ─────────────────────────────────── */}
+      <View style={s.card}>
+        <Text style={s.sec}>6. Diario Peso ({diary.length} pesate)</Text>
+        {diary.length > 0 ? (
+          <View>
+            <Text style={[s.txt, { fontWeight: 'bold', marginBottom: 8 }]}>
+              Visita: {startWeight} kg • Ultimo: {lastWeight} kg ({Number(diffWeight) > 0 ? `+${diffWeight}` : diffWeight} kg)
+            </Text>
+            {diary.map((e, idx) => (
+              <View key={idx} style={[s.rowBet, { paddingVertical: 4, borderBottomWidth: 1, borderColor: '#F1F5F9' }]}>
+                <Text style={s.txt}>{e.data}</Text>
+                <Text style={[s.bold, { color: '#0F172A' }]}>{e.peso} kg</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={[s.txt, { fontStyle: 'italic', color: '#94A3B8' }]}>
+            Nessuna pesata registrata dal paziente.
+          </Text>
+        )}
+      </View>
+
+      {/* ─── 7. DIARIO ALIMENTARE & ALIMENTI PERSONALI DEL PAZIENTE ──────── */}
+      {(() => {
+        const diaryMap = cur.diario_alimentare && typeof cur.diario_alimentare === 'object' ? cur.diario_alimentare : {};
+        const foodDiaryDates = Object.keys(diaryMap).filter((k) => !k.startsWith('__')).sort().reverse();
+        const activeDiaryDate = (selectedFoodDiaryDate && diaryMap[selectedFoodDiaryDate]) ? selectedFoodDiaryDate : (foodDiaryDates[0] || null);
+        const dayLog = activeDiaryDate ? diaryMap[activeDiaryDate] : null;
+        const personalFoods = Array.isArray(cur.alimenti_personali) ? cur.alimenti_personali : [];
+
+        let consKcal = 0, consC = 0, consP = 0, consF = 0;
+        const mealsOrder = ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
+        if (dayLog) {
+          Object.values(dayLog.diaryEntries || {}).forEach((arr) => {
+            (arr || []).forEach((e) => {
+              consKcal += Number(e?.kcal || 0);
+              consC += Number(e?.c || 0);
+              consP += Number(e?.p || 0);
+              consF += Number(e?.f || 0);
+            });
+          });
+          Object.values(dayLog.consumedPlateItems || {}).forEach((it) => {
+            if (it) {
+              consKcal += Number(it.kcal || 0);
+              consC += Number(it.c || 0);
+              consP += Number(it.p || 0);
+              consF += Number(it.f || 0);
+            }
+          });
+          const baseIntra = Number(dayLog.target?.baseIntraC || 0);
+          const customIntra = (dayLog.customIntraC !== undefined && dayLog.customIntraC !== null && dayLog.customIntraC !== '')
+            ? (parseFloat(String(dayLog.customIntraC).replace(',', '.')) || 0)
+            : baseIntra;
+          if (dayLog.periConsumed?.intra && customIntra > 0) {
+            consC += customIntra;
+            consKcal += customIntra * 4;
+          }
+          if (dayLog.periConsumed?.post) {
+            const pC = Number(dayLog.target?.postC || 0);
+            const pP = Number(dayLog.target?.postP || 0);
+            const pF = Number(dayLog.target?.postF || 0);
+            consC += pC;
+            consP += pP;
+            consF += pF;
+            consKcal += (pC * 4) + (pP * 4) + (pF * 9);
+          }
+        }
+
+        const baseIntraTarget = Number(dayLog?.target?.baseIntraC || 0);
+        const effIntraVal = (dayLog?.customIntraC !== undefined && dayLog?.customIntraC !== null && dayLog?.customIntraC !== '')
+          ? Math.round(parseFloat(String(dayLog.customIntraC).replace(',', '.')) || 0)
+          : baseIntraTarget;
+        const effIntraDelta = effIntraVal - baseIntraTarget;
+        const effIntraAdjust = (dayLog?.periConsumed?.intra && dayLog?.intraAdjustMode === 'duration_changed' && dayLog?.customIntraC !== null && effIntraDelta !== 0)
+          ? effIntraDelta
+          : 0;
+        const dayTargetC = Math.max(0, Math.round((dayLog?.target?.c || 0) + effIntraAdjust));
+        const dayTargetKcal = Math.max(0, Math.round((dayLog?.target?.kcal || 0) + (effIntraAdjust * 4)));
+
+        return (
+          <View style={s.card}>
+            <Text style={s.sec}>7. Diario Alimentare Cloud ({foodDiaryDates.length} giorni)</Text>
+            {foodDiaryDates.length > 0 && dayLog ? (
+              <View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                  {foodDiaryDates.slice(0, 14).map((dKey) => {
+                    const active = dKey === activeDiaryDate;
                     return (
                       <TouchableOpacity
-                        key={mId}
-                        onPress={() => {
-                          setDietMode(mId);
-                          if (mId === 'RICETTE' && daily && (!results.Colazione || results.Colazione.length === 0)) {
-                            setResults(M.generateAllMeals(RECIPES, { daily, prepMode, mealKinds, flt, season, bad, pantry }));
-                          }
-                        }}
+                        key={dKey}
+                        onPress={() => setSelectedFoodDiaryDate(dKey)}
                         style={{
-                          flex: 1,
-                          paddingVertical: 6,
-                          paddingHorizontal: 6,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
                           borderRadius: 8,
-                          borderWidth: active ? 1.5 : 1,
-                          borderColor: active ? '#0F172A' : '#CBD5E1',
-                          backgroundColor: active ? '#0F172A' : '#F8FAFC',
-                          alignItems: 'center',
+                          borderWidth: 1,
+                          borderColor: active ? '#4D7C0F' : '#CBD5E1',
+                          backgroundColor: active ? '#ECFCCB' : '#F8FAFC',
                         }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#A3E635' : '#334155', textAlign: 'center' }} numberOfLines={1}>
-                          {mLbl}
-                        </Text>
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: active ? '#3F6212' : '#475569' }}>{dKey}</Text>
                       </TouchableOpacity>
                     );
                   })}
                 </View>
-              ) : null}
-            </View>
 
-            {/* Card Peri-Workout per Atleta */}
-            <PeriWorkoutCard
-              daily={daily}
-              lang={lang}
-              allowSelfRecovery={Boolean(normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta)}
-              customRecovery={customRecovery}
-              onChangeCustomRecovery={setCustomRecovery}
-              allowCustomIntra={Boolean(normPaz?.allow_custom_intra_diario && normPaz?.metodo === 'ATLETA')}
-              customIntraC={customIntraC}
-              onChangeCustomIntra={handleChangeCustomIntra}
-            />
+                {/* Riepilogo Consumato vs Target (ordine C -> P -> G) */}
+                <View style={{ backgroundColor: '#0F172A', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#A3E635' }}>
+                      📅 {activeDiaryDate} • {dayLog.dietMode || 'DIARIO'}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#CBD5E1', fontWeight: 'bold' }}>
+                      {Math.round(consKcal)} / {dayTargetKcal} kcal
+                    </Text>
+                  </View>
+                  {dayLog.selfFitnessWorkout?.active ? (
+                    <Text style={{ fontSize: 11, color: '#38BDF8', fontWeight: 'bold', marginBottom: 6 }}>
+                      ⚡ Allenamento dichiarato: {dayLog.selfFitnessWorkout.activity} • {dayLog.selfFitnessWorkout.durationMin} min • {dayLog.selfFitnessWorkout.intensity} • {dayLog.selfFitnessWorkout.slot} (+{dayLog.selfFitnessWorkout.deltaKcal} kcal)
+                    </Text>
+                  ) : null}
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
+                      <Text style={{ fontSize: 10, color: '#FBBF24', fontWeight: 'bold' }}>CARBO</Text>
+                      <Text style={{ fontSize: 12, color: '#FFF', fontWeight: 'bold' }}>
+                        {Math.round(consC)}g / {dayTargetC}g
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
+                      <Text style={{ fontSize: 10, color: '#60A5FA', fontWeight: 'bold' }}>PROTEINE</Text>
+                      <Text style={{ fontSize: 12, color: '#FFF', fontWeight: 'bold' }}>
+                        {Math.round(consP)}g / {Math.round(dayLog.target?.p || 0)}g
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, backgroundColor: '#1E293B', borderRadius: 6, padding: 6 }}>
+                      <Text style={{ fontSize: 10, color: '#34D399', fontWeight: 'bold' }}>GRASSI</Text>
+                      <Text style={{ fontSize: 12, color: '#FFF', fontWeight: 'bold' }}>
+                        {Math.round(consF)}g / {Math.round(dayLog.target?.f || 0)}g
+                      </Text>
+                    </View>
+                  </View>
+                </View>
 
-            {/* Protocollo Integratori (richiudibile) */}
-            <SupplementsPanel paziente={normPaz} daily={daily} lang={lang} />
+                {/* kJ modificati in autonomia dall'atleta */}
+                {dayLog?.customKj !== undefined && dayLog?.customKj !== null && dayLog?.customKj !== '' ? (
+                  <View style={{ backgroundColor: '#ECFCCB', borderWidth: 1, borderColor: '#84CC16', borderRadius: 8, padding: 8, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 11.5, color: '#3F6212', fontWeight: 'bold' }}>
+                      ⚡ kJ allenamento modificati dall’atleta: {dayLog.customKj} kJ{dayLog.baseKj !== undefined ? ` (piano: ${dayLog.baseKj} kJ)` : ''}
+                    </Text>
+                  </View>
+                ) : null}
 
-{/* Modalità 1: Componi Piatto Semplice */}
-{dietMode === 'PIATTO' ? (
-  <ComponiPiattoView
-    daily={daily}
-    flt={flt}
-    bad={bad ? bad.split(',').map((x) => x.trim()) : []}
-    isFixedMode={isFixedMode}
-    consumedItems={consumedPlateItems}
-    onToggleConsumed={handleToggleConsumedPlate}
-    diaryEntries={diaryEntries}
-    onRemoveDiaryEntry={handleRemoveDiaryEntry}
-    consumedRecipes={consumedRecipes}
-    onRemoveConsumedRecipe={handleRemoveConsumedRecipe}
-    skippedMeals={skippedPlateMeals}
-    onToggleSkipMeal={handleToggleSkipPlateMeal}
-    todayDayKey={todayMenuDayKey}
-    onSaveDayToMenu={isFixedMode && normPaz?.modalita_uso === 'PIATTO' ? (dayMealsPayload) => {
-      setWeekPlan((prev) => ({
-        ...prev,
-        [todayMenuDayKey]: dayMealsPayload,
-      }));
-    } : null}
-    lang={lang}
-  />
-) : null}
+                {dayLog?.customRecovery ? (
+                  <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 8, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: 'bold' }}>
+                      🥤 Recovery Shake personalizzato dall’atleta: {dayLog.customRecovery.p || 0}P • {dayLog.customRecovery.c || 0}C • {dayLog.customRecovery.f || 0}G
+                    </Text>
+                  </View>
+                ) : null}
 
-{/* Modalità 2: Ricettario B-sportlab */}
-{dietMode === 'RICETTE' ? (
-  <View>
-    {/* Selezione chiara del tempo di preparazione (senza scorrimento nascosto su mobile) */}
-    <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 10, marginBottom: 10 }}>
-      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#475569', marginBottom: 6 }}>
-        ⏱️ {lang === 'de' ? 'Wie viel Zeit hast du zum Kochen?' : lang === 'fr' ? 'Temps disponible pour cuisiner :' : lang === 'en' ? 'Time available to cook:' : 'Quanto tempo hai per cucinare?'}
-      </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {M.MOODS.map(([k]) => {
-          const active = prepMode === k;
-          return (
-            <TouchableOpacity
-              key={k}
-              onPress={() => startWithQuiz(k)}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 7,
-                borderRadius: 8,
-                borderWidth: active ? 1.5 : 1,
-                borderColor: active ? LIME_DARK : '#CBD5E1',
-                backgroundColor: active ? '#F7FEE7' : '#FFFFFF',
-              }}
-            >
-              <Text style={{ fontSize: 11.5, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
-                {t.moods[k]?.at(0) || k}
+                {/* Peri-Workout del giorno */}
+                {(baseIntraTarget > 0 || dayLog.customIntraC !== null || dayLog.periConsumed?.intra || dayLog.periConsumed?.post) ? (
+                  <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 8, padding: 8, marginBottom: 10, gap: 4 }}>
+                    <Text style={{ fontSize: 11.5, color: '#92400E', fontWeight: '600' }}>
+                      {dayLog.periConsumed?.intra ? '☑️' : '⚪'} 🚴 Intra-Workout: {effIntraVal}g C {dayLog.customIntraC !== null && effIntraDelta !== 0 ? `(piano: ${baseIntraTarget}g)` : ''}
+                    </Text>
+                    {dayLog.customIntraC !== null && effIntraDelta !== 0 && dayLog.intraAdjustMode ? (
+                      <Text style={{ fontSize: 10.5, color: '#0F766E', fontWeight: 'bold' }}>
+                        {dayLog.intraAdjustMode === 'duration_changed'
+                          ? (effIntraDelta < 0 ? '⏱️ Allenamento accorciato (target ridotto)' : '⏱️ Allenamento più lungo del previsto (target aumentato)')
+                          : '🚴 Durata uguale (target invariato)'}
+                      </Text>
+                    ) : null}
+                    {(dayLog.target?.postC > 0 || dayLog.target?.postP > 0 || dayLog.periConsumed?.post) ? (
+                      <Text style={{ fontSize: 11.5, color: '#166534', fontWeight: '600' }}>
+                        {dayLog.periConsumed?.post ? '☑️' : '⚪'} 🥤 Post-Workout: {dayLog.target?.postC || 0}C • {dayLog.target?.postP || 0}P • {dayLog.target?.postF || 0}G
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {/* Dettaglio pasti compilati */}
+                {mealsOrder.map((mealKey) => {
+                  const entries = dayLog.diaryEntries?.[mealKey] || [];
+                  const plateItems = Object.values(dayLog.consumedPlateItems || {}).filter((x) => x && x.meal === mealKey);
+                  if (entries.length === 0 && plateItems.length === 0) return null;
+                  return (
+                    <View key={mealKey} style={{ marginBottom: 8, padding: 8, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A', marginBottom: 4 }}>🍽️ {mealKey}</Text>
+                      {plateItems.map((it, i) => (
+                        <Text key={`pl_${i}`} style={{ fontSize: 11, color: '#166534', marginBottom: 2 }}>
+                          • ☑️ {it.nome} ({it.gCrudo}g crudo) — {it.kcal} kcal | C {it.c}g • P {it.p}g • G {it.f}g
+                        </Text>
+                      ))}
+                      {entries.map((en, i) => (
+                        <Text key={`en_${i}`} style={{ fontSize: 11, color: '#334155', marginBottom: 2 }}>
+                          • {en.nome} ({en.grams}g {en.isCooked ? 'cotto' : 'crudo'}) — {en.kcal} kcal | C {en.c}g • P {en.p}g • G {en.f}g
+                        </Text>
+                      ))}
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <Text style={[s.txt, { fontStyle: 'italic', color: '#94A3B8' }]}>
+                Nessuna giornata registrata nel Diario Alimentare Cloud.
               </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    </View>
+            )}
 
-    {shopDay && shopDay !== initialDay ? (
-      <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E3A8A', flex: 1 }}>
-          📅 {lang === 'de' ? `Wochenplan-Auswahl für: ${t.days?.[shopDay] || shopDay}` : lang === 'fr' ? `Sélection menu pour : ${t.days?.[shopDay] || shopDay}` : lang === 'en' ? `Picking meal for: ${t.days?.[shopDay] || shopDay}` : `Stai scegliendo il piatto per: ${t.days?.[shopDay] || shopDay}`}
+            {/* Alimenti Personali creati dal paziente */}
+            <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1D4ED8', marginBottom: 6 }}>
+                ⭐ Alimenti Personali del Paziente ({personalFoods.length})
+              </Text>
+              {personalFoods.length > 0 ? (
+                <View style={{ gap: 4 }}>
+                  {personalFoods.map((pf, idx) => (
+                    <View key={pf.id || idx} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, borderBottomWidth: 1, borderColor: '#F1F5F9' }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#0F172A', flex: 1, marginRight: 8 }}>{pf.nome}</Text>
+                      <Text style={{ fontSize: 11, color: '#475569' }}>
+                        100g: {pf.kcal} kcal | C {pf.c}g • P {pf.p}g • G {pf.f}g
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={{ fontSize: 11.5, fontStyle: 'italic', color: '#94A3B8' }}>
+                  Nessun alimento personale aggiunto dal paziente.
+                </Text>
+              )}
+            </View>
+          </View>
+        );
+      })()}
+      </>) : null}
+
+      {/* ─── SALVATAGGIO & ELIMINAZIONE ─────────────────────────────────── */}
+      <TouchableOpacity
+        style={[s.btn, { backgroundColor: LIME_DARK, marginTop: 12, paddingVertical: 14 }]}
+        onPress={onSave}
+        disabled={loading}
+      >
+        <Text style={[s.btnTxt, { fontSize: 16 }]}>
+          {loading ? 'Salvataggio in corso...' : '💾 Salva Scheda Paziente'}
         </Text>
-        <TouchableOpacity onPress={() => setTab('shop')}>
-          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#2563EB' }}>
-            ← {t.tabShop || 'Menù'}
+      </TouchableOpacity>
+
+      {!isNew && onDelete ? (
+        <TouchableOpacity
+          style={[
+            s.sBtn,
+            { backgroundColor: '#FEF2F2', borderColor: '#EF4444', marginTop: 10, paddingVertical: 12 },
+          ]}
+          onPress={onDelete}
+          disabled={loading}
+        >
+          <Text style={[s.sBtnTxt, { color: '#DC2626', fontWeight: 'bold', fontSize: 14 }]}>
+            🗑️ Elimina Paziente dall’Elenco
           </Text>
         </TouchableOpacity>
-      </View>
-    ) : null}
+      ) : null}
 
-    {/* Selezione Pasti del Giorno */}
-    <View style={s.row}>
-      {M.MEALS.map((m) => (
-        <TouchableOpacity key={m} style={[s.mBtn, meal === m && s.mAct]} onPress={() => setMeal(m)}>
-          <Text style={[s.mTxt, meal === m && s.mTxtAct]}>{t.meals[m] || m}</Text>
-        </TouchableOpacity>
-      ))}
-    </View>
-
-    <View style={s.card}>
-      {showMacro && curTarget ? (
-        <Text style={s.rTag}>
-          {t.meals[meal] || meal}: {macroLetters(lang).p} {curTarget.p}g | {macroLetters(lang).f} {curTarget.f}g | {macroLetters(lang).c} {curTarget.c}g
+      {msg ? (
+        <Text style={[s.txt, { color: msg.includes('✅') ? '#16A34A' : '#DC2626', fontWeight: 'bold', textAlign: 'center', marginTop: 10 }]}>
+          {msg}
         </Text>
       ) : null}
-      {(meal === 'Colazione' || meal === 'Merenda') ? (
-        <View style={s.row}>
-          {M.SWEET_SAVORY.map(([k]) => (
-            <TouchableOpacity
-              key={k}
-              style={[s.mBtn, mealKinds[meal] === k && s.mAct]}
-              onPress={() => setMealKinds((p) => ({ ...p, [meal]: k }))}
-            >
-              <Text style={[s.mTxt, mealKinds[meal] === k && s.mTxtAct]}>{t.kinds[k]}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      ) : null}
-      <Text style={s.lbl}>{t.pantryLbl} {(t.meals[meal] || meal).toLowerCase()}?</Text>
-      <TextInput
-        style={s.tInp}
-        placeholder={t.pantryPh}
-        value={pantry[meal]}
-        onChangeText={(v) => setPantry((p) => ({ ...p, [meal]: v }))}
-      />
-      {normPaz?.allow_ai_diario ? (
-        <View style={{ marginTop: 8 }}>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            <TouchableOpacity
-              disabled={pantryAiLoading}
-              onPress={() => handleGeneratePantryRecipe(curTarget)}
-              style={[s.btn, { flex: 2, backgroundColor: pantryAiLoading ? '#94A3B8' : '#0F172A', marginTop: 0 }]}
-            >
-              <Text style={[s.btnTxt, { color: '#A3E635', fontSize: 12 }]}>
-                {pantryAiLoading
-                  ? (lang === 'de' ? '⏳ KI erstellt Rezept...' : lang === 'fr' ? '⏳ Recette IA...' : lang === 'en' ? '⏳ Creating AI recipe...' : '⏳ Creazione ricetta AI...')
-                  : (lang === 'de' ? '✨ KI-Rezept aus Vorrat' : lang === 'fr' ? '✨ Créer recette IA' : lang === 'en' ? '✨ Create AI recipe' : '✨ Crea ricetta AI con ciò che ho')}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              disabled={pantryAiLoading}
-              onPress={() => handlePickPantryPhoto(true)}
-              style={{
-                flex: 1,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: pantryPhotoData ? '#16A34A' : '#94A3B8',
-                backgroundColor: pantryPhotoData ? '#DCFCE7' : '#F8FAFC',
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingHorizontal: 6,
-              }}
-            >
-              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: pantryPhotoData ? '#166534' : '#334155', textAlign: 'center' }}>
-                {pantryPhotoData ? '📷 OK ✓' : (lang === 'de' ? '📷 Kühlschrank' : lang === 'fr' ? '📷 Frigo' : lang === 'en' ? '📷 Fridge' : '📷 Foto frigo')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          {pantryPhotoData?.previewUrl ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, backgroundColor: '#F8FAFC', padding: 6, borderRadius: 6, borderWidth: 1, borderColor: '#CBD5E1' }}>
-              <Image source={{ uri: pantryPhotoData.previewUrl }} style={{ width: 42, height: 42, borderRadius: 4 }} />
-              <Text style={{ flex: 1, fontSize: 11, color: '#334155', marginLeft: 8 }}>
-                {lang === 'de' ? 'Kühlschrank-Foto bereit' : lang === 'fr' ? 'Photo frigo prête' : lang === 'en' ? 'Fridge photo ready' : 'Foto del frigo pronta per la ricetta AI'}
-              </Text>
-              <TouchableOpacity onPress={() => setPantryPhotoData(null)}>
-                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#DC2626', padding: 4 }}>✕</Text>
+
+      {/* ─── MODAL COMPILAZIONE VISITA ANTROPOMETRICA (FITCOMPX) ─────────── */}
+      <Modal visible={showAntropoModal} transparent animationType="slide" onRequestClose={() => setShowAntropoModal(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.75)', justifyContent: 'center', alignItems: 'center', padding: 12 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, padding: 18, width: '100%', maxWidth: 560, maxHeight: '92%', borderWidth: 1, borderColor: '#CBD5E1' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <View>
+                <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#0F172A' }}>
+                  {lastVisit ? `🩺 Visita di Controllo (Visita #${(cur.visite_antropometriche || []).length + 1})` : '🩺 Nuova Visita Antropometrica (Prima Visita)'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#64748B' }}>
+                  {cur.anagrafica?.nome ? `${cur.anagrafica.nome} ${cur.anagrafica.cognome || ''}` : cur.codice}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowAntropoModal(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Text style={{ fontSize: 14, color: '#94A3B8', fontWeight: 'bold' }}>✕ Chiudi</Text>
               </TouchableOpacity>
             </View>
-          ) : null}
-          {pantryAiErr ? (
-            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626', marginTop: 6 }}>⚠️ {pantryAiErr}</Text>
-          ) : null}
-        </View>
-      ) : null}
-    </View>
 
-    {pantryAiResults[meal] ? (() => {
-      const aiRec = pantryAiResults[meal];
-      const isAiConsumed = consumedRecipes?.[meal]?.id === aiRec.id;
-      return (
-        <View style={[s.rCard, { borderLeftColor: '#0284C7', borderLeftWidth: 4, backgroundColor: '#F0F9FF' }]}>
-          <Text style={[s.badge, { backgroundColor: '#0284C7', color: '#FFFFFF', alignSelf: 'flex-start', marginBottom: 4 }]}>
-            ✨ {lang === 'de' ? 'KI-SPEZIALREZEPT FÜR DICH' : lang === 'fr' ? 'RECETTE IA SUR MESURE' : lang === 'en' ? 'AI CUSTOM RECIPE' : 'RICETTA AI SU MISURA'}
-          </Text>
-          <Text style={s.rTitle}>{aiRec.title}</Text>
-          <Text style={[s.txt, { marginBottom: 6 }]}>
-            <Text style={s.bTxt}>{t.useWord} </Text>{aiRec.ingredientsLabel}.
-          </Text>
-          <Text style={s.txt}>{aiRec.steps}</Text>
-          {aiRec.warning ? (
-            <Text style={{ fontSize: 10.5, color: '#B45309', marginTop: 4 }}>⚠️ {aiRec.warning}</Text>
-          ) : null}
-          <TouchableOpacity
-            style={{
-              marginTop: 8,
-              paddingVertical: 8,
-              paddingHorizontal: 10,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: isAiConsumed ? '#16A34A' : '#0284C7',
-              backgroundColor: isAiConsumed ? '#DCFCE7' : '#FFFFFF',
-              alignItems: 'center',
-            }}
-            onPress={() => handleToggleConsumedRecipe(aiRec, meal)}
-          >
-            <Text style={{ fontSize: 12, fontWeight: 'bold', color: isAiConsumed ? '#166534' : '#0369A1' }}>
-              {isAiConsumed
-                ? (lang === 'de' ? '☑️ Heute gegessen (in Tagebuch & Teller)' : lang === 'fr' ? '☑️ Mangée aujourd’hui (Journal & Assiette)' : lang === 'en' ? '☑️ Eaten today (in Diary & Plate)' : '☑️ Ho mangiato questa ricetta (sincronizzata)')
-                : (lang === 'de' ? '🍽️ Als gegessen markieren' : lang === 'fr' ? '🍽️ J’ai mangé cette recette' : lang === 'en' ? '🍽️ I ate this recipe' : '🍽️ Ho mangiato questa ricetta')}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      );
-    })() : null}
-
-    {(results[meal] || []).map((it, i) => (
-          <RecipeCard
-            key={it.id}
-            it={it}
-            isBest={i === 0}
-            isPeriWorkout={curTarget.isPeriWorkout}
-            isAdded={weekPlan[shopDay]?.[it.m]?.id === it.id}
-            isFav={favs.includes(it.id)}
-            isConsumed={consumedRecipes?.[it.m || meal]?.id === it.id}
-            shopDay={shopDay}
-            flt={flt}
-            showMacro={showMacro}
-            lang={lang}
-            onToggleFav={() => setFavs((p) => (p.includes(it.id) ? p.filter((x) => x !== it.id) : [...p, it.id]))}
-            onAdd={() => {
-              setWeekPlan((p) => ({ ...p, [shopDay]: { ...p[shopDay], [it.m]: it } }));
-              if (pickingFromShop) {
-                setPickingFromShop(false);
-                setTab('shop');
-              }
-            }}
-            onToggleConsumed={(recWithDosi) => handleToggleConsumedRecipe(recWithDosi, it.m || meal)}
-          />
-        ))}
-        <TouchableOpacity
-          style={[s.btn, { backgroundColor: LIME_ACCENT, borderWidth: 1, borderColor: LIME_DARK, marginTop: 6, marginBottom: 12 }]}
-          onPress={shuffleMeal}
-        >
-          <Text style={[s.btnTxt, { color: TEXT_DARK }]}>{t.shuffleBtn} ({t.meals[meal] || meal})</Text>
-        </TouchableOpacity>
-      </View>
-) : null}
-
-{/* Modalità 3: Diario Libero */}
-{dietMode === 'DIARIO' ? (
-  <DiarioLiberoView
-    daily={daily}
-    diaryEntries={diaryEntries}
-    prevDiaryEntries={prevDiaryEntries}
-    onAddEntry={handleAddDiaryEntry}
-    onRemoveEntry={handleRemoveDiaryEntry}
-    consumedPlateItems={consumedPlateItems}
-    periConsumed={periConsumed}
-    onTogglePeri={handleTogglePeriConsumed}
-    allowCustomIntra={Boolean(normPaz?.allow_custom_intra_diario && normPaz?.metodo === 'ATLETA')}
-    customIntraC={customIntraC}
-    onChangeCustomIntra={handleChangeCustomIntra}
-    intraAdjustMode={intraAdjustMode}
-    onChangeIntraAdjustMode={setIntraAdjustMode}
-    allowSelfRecovery={Boolean(normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta)}
-    allowAiDiario={Boolean(normPaz?.allow_ai_diario)}
-    patientCode={paziente?.codice || ''}
-    customRecovery={customRecovery}
-    onChangeCustomRecovery={setCustomRecovery}
-    customFoods={customFoods}
-    onAddCustomFood={handleAddCustomFood}
-    onRemoveCustomFood={handleRemoveCustomFood}
-    weekPlan={weekPlan}
-    shopDay={shopDay}
-    todayDayKey={todayMenuDayKey}
-    hideMacros={hideMacros}
-    consumedRecipes={consumedRecipes}
-    onRemoveConsumedRecipe={handleRemoveConsumedRecipe}
-    onLoadPlannedRecipe={(mKey, rec) => {
-      if (rec && daily?.mealTargets?.[mKey]) {
-        const tm = daily.mealTargets[mKey];
-        handleToggleConsumedRecipe(M.calcOne(rec, tm.c, tm.p, tm.f), mKey);
-      } else if (rec) {
-        handleToggleConsumedRecipe(rec, mKey);
-      }
-    }}
-    onSaveDayToMenu={(dayMealsPayload) => {
-      setWeekPlan((prev) => ({
-        ...prev,
-        [todayMenuDayKey]: dayMealsPayload,
-      }));
-    }}
-    onRemovePlateItem={(mKey, itemId) => handleToggleConsumedPlate(mKey, itemId, {})}
-    flt={flt}
-    bad={bad ? bad.split(',').map((x) => x.trim()) : []}
-    lang={lang}
-  />
-) : null}
-          </View>
-        ) : null}
-
-        {tab === 'tips' ? (
-          <TipsTab lang={lang} />
-        ) : null}
-
-        {tab === 'prefs' ? (
-          <PrefsTab
-            season={season}
-            setSeason={setSeason}
-            flt={flt}
-            setFlt={setFlt}
-            bad={bad}
-            setBad={setBad}
-            lang={lang}
-          />
-        ) : null}
-
-        {tab === 'favs' ? (
-          <FavsTab
-            recipes={RECIPES}
-            favs={favs}
-            setFavs={setFavs}
-            meal={meal}
-            setMeal={setMeal}
-            daily={daily}
-            shopDay={shopDay}
-            weekPlan={weekPlan}
-            setWeekPlan={setWeekPlan}
-            flt={flt}
-            bad={bad}
-            showMacro={showMacro}
-            lang={lang}
-          />
-        ) : null}
-
-        {tab === 'shop' ? (
-          <ShopTab
-            targetDays={allTargetDays}
-            shopDay={shopDay}
-            setShopDay={setShopDay}
-            weekPlan={weekPlan}
-            setWeekPlan={setWeekPlan}
-            flt={flt}
-            bad={bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : []}
-            allowAiDiario={Boolean(normPaz?.allow_ai_diario)}
-            patientCode={paziente?.codice || ''}
-            daily={daily}
-            customFoods={customFoods}
-            hideMacros={hideMacros}
-            lang={lang}
-            onSelectMealToPick={(m) => {
-              setPickingFromShop(true);
-              setMeal(m);
-              setDietMode('RICETTE');
-              setQuizDone(true);
-              if (daily && (!results[m] || results[m].length === 0)) {
-                setResults(M.generateAllMeals(RECIPES, { daily, prepMode, mealKinds, flt, season, bad, pantry }));
-              }
-              setTab('calc');
-            }}
-            onFillDay={(targetDay, overwrite) => {
-              setWeekPlan((prev) =>
-                M.fillDayMeals(
-                  prev,
-                  targetDay,
-                  RECIPES,
-                  { daily, prepMode, mealKinds, flt, season, bad, pantry },
-                  overwrite
-                )
-              );
-            }}
-          />
-        ) : null}
-
-        {tab === 'profile' ? (
-          <ProfileTab
-            paziente={normPaz}
-            daily={daily}
-            results={results}
-            weekPlan={weekPlan}
-            setWeekPlan={setWeekPlan}
-            shopDay={shopDay}
-            flt={flt}
-            setFlt={setFlt}
-            season={season}
-            setSeason={setSeason}
-            bad={bad}
-            setBad={setBad}
-            favs={favs}
-            setFavs={setFavs}
-            recipes={RECIPES}
-            meal={meal}
-            setMeal={setMeal}
-            showMacro={showMacro}
-            onLogout={handleLogout}
-            lang={lang}
-            setLang={setLang}
-            pesoOggi={pesoOggi}
-            setPesoOggi={setPesoOggi}
-            handleSaveWeight={handleSaveWeight}
-            onDeleteWeight={handleDeleteWeight}
-            pesoMsg={pesoMsg}
-            onOpenTour={() => setShowTour(true)}
-            onManualSync={() => checkSilentUpdate(true)}
-            stravaStatus={stravaStatus}
-            stravaLoading={stravaLoading}
-            stravaErr={stravaErr}
-            onConnectStrava={handleConnectStrava}
-            onSyncStrava={handleSyncStravaToday}
-            onDisconnectStrava={handleDisconnectStrava}
-          />
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
-  );
-  }
-
-  const rootBg = (!role && !paziente) || (role !== 'doctor' && !paziente && !loading) ? '#050505' : '#F8FAFC';
-
-  return (
-    <ErrorBoundary>
-      <View style={{ flex: 1, minHeight: 0, width: '100%', backgroundColor: rootBg }}>
-        {screenContent}
-        {silentUpdateMsg ? (
-          <View
-            style={{
-              position: 'absolute',
-              top: 20,
-              left: 20,
-              right: 20,
-              zIndex: 99999,
-              backgroundColor: '#0F172A',
-              borderColor: LIME_ACCENT,
-              borderWidth: 1.5,
-              borderRadius: 12,
-              paddingVertical: 12,
-              paddingHorizontal: 16,
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.35,
-              shadowRadius: 8,
-              elevation: 8,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-            }}
-          >
-            <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 13, textAlign: 'center' }}>
-              {silentUpdateMsg}
-            </Text>
-          </View>
-        ) : null}
-        {showTour ? (
-          <TourGuidatoModal
-            visible={showTour}
-            onClose={() => setShowTour(false)}
-            paziente={normPaz}
-            lang={lang}
-          />
-        ) : null}
-        {showFitnessBuilder && normPaz?.metodo === 'FITNESS' ? (
-          <Modal visible={true} transparent animationType="fade" onRequestClose={closeFitnessBuilder}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.72)', justifyContent: 'center', alignItems: 'center', padding: 14 }}>
-              <View style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, width: '100%', maxWidth: 460, maxHeight: '92%' }}>
-                <View style={s.rowBet}>
-                  <Text style={[s.bold, { fontSize: 15, color: '#0F172A' }]}>
-                    ⚡ {lang === 'de' ? 'Heutiges Training anpassen' : lang === 'fr' ? 'Séance d’entraînement du jour' : lang === 'en' ? 'Set Today’s Workout' : 'Allenamento libero di oggi'}
-                  </Text>
-                  <TouchableOpacity onPress={closeFitnessBuilder}>
-                    <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#64748B', padding: 4 }}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <ScrollView style={{ maxHeight: 510, marginTop: 8 }} showsVerticalScrollIndicator={false}>
-                  {/* Sincronia Strava se abilitata dal Dottore */}
-                  {normPaz?.allow_strava_amatore ? (
-                    <View style={{ backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FDBA74', borderRadius: 10, padding: 10, marginBottom: 10 }}>
-                      <View style={s.rowBet}>
-                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#9A3412', flex: 1 }}>
-                          🟠 Strava {stravaStatus?.connected ? `(${stravaStatus.athleteName || 'OK'})` : ''}
-                        </Text>
-                        <TouchableOpacity
-                          disabled={stravaLoading}
-                          onPress={async () => {
-                            if (!stravaStatus?.connected) {
-                              handleConnectStrava();
-                              return;
-                            }
-                            const res = await handleSyncStravaToday();
-                            const w = res?.todayWorkout;
-                            if (w) {
-                              setFitDraft({
-                                activity: w.activity || 'cycling',
-                                durationMin: String(w.durationMin || 60),
-                                intensity: w.intensity || 'leggera',
-                                slot: w.slot || 'lunch',
-                                summary: w.activityName || '',
-                                transcript: '',
-                              });
-                            }
-                          }}
-                          style={{ backgroundColor: '#EA580C', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 }}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#FFFFFF' }}>
-                            {stravaLoading
-                              ? '⏳...'
-                              : stravaStatus?.connected
-                              ? (lang === 'de' ? '🔄 Von Strava laden' : lang === 'fr' ? '🔄 Charger de Strava' : lang === 'en' ? '🔄 Sync from Strava' : '🔄 Carica da Strava')
-                              : (lang === 'de' ? 'Mit Strava verbinden' : lang === 'fr' ? 'Connecter Strava' : lang === 'en' ? 'Connect Strava' : 'Collega Strava')}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                      {stravaErr ? (
-                        <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#DC2626', marginTop: 4 }}>⚠️ {stravaErr}</Text>
-                      ) : null}
-                    </View>
-                  ) : null}
-
-                  {/* Dettatura AI (se allow_ai_diario attivo) */}
-                  {normPaz?.allow_ai_diario ? (
-                    <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 10, padding: 10, marginBottom: 12 }}>
-                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#065F46', marginBottom: 6 }}>
-                        🎙️ {lang === 'de' ? 'Training diktieren oder beschreiben (KI)' : lang === 'fr' ? 'Dicter ou décrire la séance (IA)' : lang === 'en' ? 'Dictate or describe your workout (AI)' : 'Detta o scrivi l’allenamento (AI)'}
-                      </Text>
-                      <TouchableOpacity
-                        disabled={fitAiLoading}
-                        onPress={handleToggleFitVoice}
-                        style={{
-                          backgroundColor: fitAiRecording ? '#DC2626' : '#047857',
-                          borderRadius: 8,
-                          paddingVertical: 10,
-                          alignItems: 'center',
-                          marginBottom: 8,
-                        }}
-                      >
-                        <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#FFFFFF' }}>
-                          {fitAiRecording
-                            ? (lang === 'de' ? '⏹️ Stoppen & ausfüllen' : lang === 'fr' ? '⏹️ Arrêter & préremplir' : lang === 'en' ? '⏹️ Stop & fill preview' : '⏹️ Ferma e compila riepilogo')
-                            : fitAiLoading
-                            ? (lang === 'de' ? '⏳ KI analysiert...' : lang === 'fr' ? '⏳ Analyse IA...' : lang === 'en' ? '⏳ Analyzing...' : '⏳ Analisi AI...')
-                            : (lang === 'de' ? '🎙️ Sprachaufnahme starten' : lang === 'fr' ? '🎙️ Enregistrer à la voix' : lang === 'en' ? '🎙️ Speak workout' : '🎙️ Tocca per dettare a voce')}
-                        </Text>
-                      </TouchableOpacity>
-                      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                        <TextInput
-                          style={[s.inp, { flex: 1, marginBottom: 0, outlineStyle: 'none', backgroundColor: '#FFFFFF' }]}
-                          placeholder={lang === 'de' ? 'z.B. 1h30 locker Rad in der Mittagspause' : lang === 'fr' ? 'Ex. 1h30 vélo facile à midi' : lang === 'en' ? 'E.g. 1h30 easy ride at lunchtime' : 'Es. 1h30 bici blanda in pausa pranzo'}
-                          value={fitAiText}
-                          onChangeText={setFitAiText}
-                        />
-                        <TouchableOpacity
-                          disabled={!fitAiText.trim() || fitAiLoading || fitAiRecording}
-                          onPress={() => runFitnessAiParse({ mode: 'workout_text', textStr: fitAiText })}
-                          style={{
-                            backgroundColor: !fitAiText.trim() || fitAiLoading ? '#94A3B8' : '#0F172A',
-                            borderRadius: 8,
-                            paddingVertical: 9,
-                            paddingHorizontal: 10,
-                          }}
-                        >
-                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF' }}>✨ OK</Text>
-                        </TouchableOpacity>
-                      </View>
-                      {fitDraft.transcript ? (
-                        <Text style={{ fontSize: 10.5, color: '#047857', fontStyle: 'italic', marginTop: 6 }}>
-                          🗣️ "{fitDraft.transcript}"
-                        </Text>
-                      ) : null}
-                      {fitAiErr ? (
-                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#DC2626', marginTop: 6 }}>⚠️ {fitAiErr}</Text>
-                      ) : null}
-                    </View>
-                  ) : null}
-
-                  {/* 1. Attività */}
-                  <Text style={s.lbl}>
-                    1. {lang === 'de' ? 'Sportart' : lang === 'fr' ? 'Activité' : lang === 'en' ? 'Activity' : 'Attività'}
-                  </Text>
-                  <View style={[s.chips, { marginBottom: 10 }]}>
-                    {[
-                      ['cycling', lang === 'de' ? '🚴 Rad' : lang === 'fr' ? '🚴 Vélo' : lang === 'en' ? '🚴 Cycling' : '🚴 Bici'],
-                      ['running', lang === 'de' ? '🏃 Laufen' : lang === 'fr' ? '🏃 Course' : lang === 'en' ? '🏃 Running' : '🏃 Corsa'],
-                      ['swimming', lang === 'de' ? '🏊 Schwimmen' : lang === 'fr' ? '🏊 Natation' : lang === 'en' ? '🏊 Swimming' : '🏊 Nuoto'],
-                      ['gym', lang === 'de' ? '🏋️ Kraft' : lang === 'fr' ? '🏋️ Muscu' : lang === 'en' ? '🏋️ Gym' : '🏋️ Palestra'],
-                      ['walking', lang === 'de' ? '🚶 Gehen' : lang === 'fr' ? '🚶 Marche' : lang === 'en' ? '🚶 Walking' : '🚶 Camminata'],
-                    ].map(([actId, actLbl]) => (
-                      <TouchableOpacity
-                        key={actId}
-                        onPress={() => setFitDraft((p) => ({ ...p, activity: actId }))}
-                        style={[s.chip, fitDraft.activity === actId && s.chipAct]}
-                      >
-                        <Text style={[s.cTxt, fitDraft.activity === actId && s.cTxtAct]}>{actLbl}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
-                  {/* 2. Durata */}
-                  <Text style={s.lbl}>
-                    2. {lang === 'de' ? 'Dauer (Minuten)' : lang === 'fr' ? 'Durée (minutes)' : lang === 'en' ? 'Duration (minutes)' : 'Durata (minuti)'}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-                    {[30, 45, 60, 90, 120].map((mVal) => (
-                      <TouchableOpacity
-                        key={mVal}
-                        onPress={() => setFitDraft((p) => ({ ...p, durationMin: String(mVal) }))}
-                        style={[s.chip, Number(fitDraft.durationMin) === mVal && s.chipAct]}
-                      >
-                        <Text style={[s.cTxt, Number(fitDraft.durationMin) === mVal && s.cTxtAct]}>{mVal}'</Text>
-                      </TouchableOpacity>
-                    ))}
-                    <TextInput
-                      value={String(fitDraft.durationMin || '')}
-                      onChangeText={(txt) => setFitDraft((p) => ({ ...p, durationMin: txt.replace(/[^0-9]/g, '') }))}
-                      keyboardType="numeric"
-                      style={[s.inp, { width: 64, textAlign: 'center', marginBottom: 0, paddingVertical: 5, outlineStyle: 'none' }]}
-                    />
-                  </View>
-
-                  {/* 3. Intensità a 4 livelli */}
-                  <Text style={s.lbl}>
-                    3. {lang === 'de' ? 'Intensität (4 Stufen)' : lang === 'fr' ? 'Intensité (4 niveaux)' : lang === 'en' ? 'Intensity (4 levels)' : 'Intensità (4 livelli)'}
-                  </Text>
-                  <View style={{ gap: 6, marginBottom: 10 }}>
-                    {[
-                      ['recupero', lang === 'de' ? '🟢 Erholung (sehr leicht / lockeres Ausrollen)' : lang === 'fr' ? '🟢 Récupération (très facile / décrassage)' : lang === 'en' ? '🟢 Recovery (very easy / spin)' : '🟢 Recupero (molto facile / defaticamento)'],
-                      ['leggera', lang === 'de' ? '🔵 Leicht (ruhiges Tempo, lockeres Reden möglich)' : lang === 'fr' ? '🔵 Légère (allure douce, discussion facile)' : lang === 'en' ? '🔵 Light (easy conversational pace)' : '🔵 Leggera (ritmo blando, parli senza fatica)'],
-                      ['media', lang === 'de' ? '🟡 Mittel (zügiges Tempo, kurze Sätze)' : lang === 'fr' ? '🟡 Modérée (rythme soutenu, phrases courtes)' : lang === 'en' ? '🟡 Moderate (steady pace, short phrases)' : '🟡 Media (ritmo sostenuto, frasi brevi)'],
-                      ['intensa', lang === 'de' ? '🔴 Intensiv (hart, Intervalle / Wettkampf)' : lang === 'fr' ? '🔴 Intense (effort élevé / fractionné)' : lang === 'en' ? '🔴 Intense (hard intervals / race pace)' : '🔴 Intensa (alta fatica / ripetute / gara)'],
-                    ].map(([intId, intLbl]) => {
-                      const act = fitDraft.intensity === intId;
-                      return (
-                        <TouchableOpacity
-                          key={intId}
-                          onPress={() => setFitDraft((p) => ({ ...p, intensity: intId }))}
-                          style={{
-                            paddingVertical: 7,
-                            paddingHorizontal: 10,
-                            borderRadius: 8,
-                            borderWidth: 1.5,
-                            borderColor: act ? '#0284C7' : '#E2E8F0',
-                            backgroundColor: act ? '#E0F2FE' : '#F8FAFC',
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: act ? 'bold' : '600', color: '#0F172A' }}>{intLbl}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {/* 4. Fascia oraria */}
-                  <Text style={s.lbl}>
-                    4. {lang === 'de' ? 'Wann trainierst du?' : lang === 'fr' ? 'Moment de la séance :' : lang === 'en' ? 'Workout time:' : 'Quando ti alleni?'}
-                  </Text>
-                  <View style={[s.chips, { marginBottom: 12 }]}>
-                    {M.WORKOUT_SLOTS.filter(([k]) => k !== 'none').map(([k]) => (
-                      <TouchableOpacity
-                        key={k}
-                        onPress={() => setFitDraft((p) => ({ ...p, slot: k }))}
-                        style={[s.chip, fitDraft.slot === k && s.chipAct]}
-                      >
-                        <Text style={[s.cTxt, fitDraft.slot === k && s.cTxtAct]}>{t.slots?.[k] || k}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-
-                  {/* RIEPILOGO PRIMA DI APPLICARE */}
-                  {(() => {
-                    const pesoVal = M.toNum(normPaz?.peso_visita) || 70;
-                    const mins = Math.max(10, Math.min(480, parseFloat(String(fitDraft.durationMin || '60')) || 60));
-                    const est = M.estimateFitnessWorkoutDelta({
-                      activity: fitDraft.activity,
-                      durationMin: mins,
-                      intensity: fitDraft.intensity,
-                      peso: pesoVal,
-                      reintegroPct: normPaz?.fitness_reintegro_pct ?? 85,
-                      riposo: normPaz?.piano_dati?.riposo_fitness || normPaz?.piano_dati?.off,
-                    });
-                    const rip = normPaz?.piano_dati?.riposo_fitness || { p: 135, f: 60, c: 180 };
-                    const ripKcal = (M.toNum(rip.p) * 4) + (M.toNum(rip.f) * 9) + (M.toNum(rip.c) * 4);
-                    const totPreviewKcal = ripKcal + est.deltaKcal;
-                    const ml = macroLetters(lang);
-                    return (
-                      <View style={{ backgroundColor: '#0F172A', borderRadius: 10, padding: 12, marginBottom: 10 }}>
-                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#38BDF8', textTransform: 'uppercase', marginBottom: 4 }}>
-                          📋 {lang === 'de' ? 'Zusammenfassung vor dem Übernehmen' : lang === 'fr' ? 'Récapitulatif avant d’appliquer' : lang === 'en' ? 'Summary before applying' : 'Riepilogo prima di applicare'}
-                        </Text>
-                        <Text style={{ fontSize: 13.5, fontWeight: 'bold', color: '#FFFFFF' }}>
-                          +{est.deltaKcal} kcal → {lang === 'de' ? 'Tagesziel' : lang === 'fr' ? 'Objectif jour' : lang === 'en' ? 'Daily target' : 'Totale giornata'}: ~{totPreviewKcal} kcal
-                        </Text>
-                        <Text style={{ fontSize: 11, color: est.isCarbBoost ? '#FBBF24' : est.isRestSplit ? '#4ADE80' : '#A3E635', fontWeight: 'bold', marginTop: 4 }}>
-                          {est.isRestSplit
-                            ? (lang === 'de'
-                                ? `🟢 Gleiche Makroverteilung wie Ruhetag (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — Erholung`
-                                : lang === 'fr'
-                                ? `🟢 Mêmes proportions que le jour de repos (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — Récupération`
-                                : lang === 'en'
-                                ? `🟢 Same proportions as rest day (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — Recovery`
-                                : `🟢 Stesse proporzioni del giorno di riposo (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — Recupero`)
-                            : est.isCarbBoost
-                            ? (lang === 'de'
-                                ? `⚡ Kohlenhydrat-Fokus (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) für langes/intensives Training`
-                                : lang === 'fr'
-                                ? `⚡ Priorité glucides (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) pour séance longue/intense`
-                                : lang === 'en'
-                                ? `⚡ Higher-carb split (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) for long/intense session`
-                                : `⚡ Ripartizione spinta sui carboidrati (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f}) — allenamento lungo o intenso`)
-                            : (lang === 'de'
-                                ? `✓ Ausgewogene Fitness-Aufteilung (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f})`
-                                : lang === 'fr'
-                                ? `✓ Répartition Fitness standard (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f})`
-                                : lang === 'en'
-                                ? `✓ Standard Fitness split (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f})`
-                                : `✓ Ripartizione Fitness standard (${est.carbPct}% ${ml.c} / ${est.protPct}% ${ml.p} / ${est.fatPct}% ${ml.f})`)}
-                        </Text>
-                        <Text style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 3 }}>
-                          {lang === 'de'
-                            ? `Kohlenhydrate werden automatisch um "${t.slots?.[fitDraft.slot] || fitDraft.slot}" gebündelt.`
-                            : lang === 'fr'
-                            ? `Glucides concentrés autour de « ${t.slots?.[fitDraft.slot] || fitDraft.slot} ».`
-                            : lang === 'en'
-                            ? `Carbs automatically focused around "${t.slots?.[fitDraft.slot] || fitDraft.slot}".`
-                            : `I carboidrati vengono distribuiti automaticamente attorno a "${t.slots?.[fitDraft.slot] || fitDraft.slot}".`}
-                        </Text>
-                        {mins >= 90 && fitDraft.intensity === 'intensa' ? (
-                          <View style={{ marginTop: 8, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 7, padding: 8 }}>
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400E', lineHeight: 15 }}>
-                              {getFitnessIntraCarbAdvice(lang)}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })()}
-                </ScrollView>
-
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                  {selfFitnessWorkout?.active ? (
-                    <TouchableOpacity
-                      onPress={() => {
-                        stravaAutoAppliedRef.current = `${(normPaz?.codice || '').trim().toUpperCase()}_${todayIsoKey}`;
-                        setSelfFitnessWorkout(null);
-                        closeFitnessBuilder();
-                      }}
-                      style={{ flex: 1, paddingVertical: 11, borderRadius: 8, backgroundColor: '#E2E8F0', alignItems: 'center' }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
-                        ↺ {lang === 'de' ? 'Zurücksetzen' : lang === 'fr' ? 'Réinitialiser' : lang === 'en' ? 'Reset' : 'Ripristina'}
-                      </Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity
-                      onPress={closeFitnessBuilder}
-                      style={{ flex: 1, paddingVertical: 11, borderRadius: 8, backgroundColor: '#E2E8F0', alignItems: 'center' }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
-                        {lang === 'de' ? 'Abbrechen' : lang === 'fr' ? 'Annuler' : lang === 'en' ? 'Cancel' : 'Annulla'}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                    onPress={applyFitDraftToDay}
-                    style={{ flex: 2, paddingVertical: 11, borderRadius: 8, backgroundColor: '#16A34A', alignItems: 'center' }}
-                  >
-                    <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#FFFFFF' }}>
-                      ✓ {lang === 'de' ? 'Für heute übernehmen' : lang === 'fr' ? 'Appliquer à la journée' : lang === 'en' ? 'Apply to today' : 'Applica alla giornata'}
+            {/* Banner Visita Successiva con Azioni Rapide */}
+            {lastVisit ? (
+              <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <View style={{ flex: 1, minWidth: 200 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1E40AF' }}>
+                      🔄 Dati Visita Precedente ({lastVisit.data || 'Registrata'})
                     </Text>
-                  </TouchableOpacity>
+                    <Text style={{ fontSize: 11, color: '#3B82F6', marginTop: 1 }}>
+                      Altezza e diametri ossei fissi ereditati. I valori precedenti sono indicati accanto ad ogni voce.
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <TouchableOpacity
+                      onPress={handlePrefillAllFromLast}
+                      style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#93C5FD' }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1E40AF' }}>📋 Clona Pliche</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={handleResetPlicheOnly}
+                      style={{ backgroundColor: '#F8FAFC', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#CBD5E1' }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>🧹 Azzera Pliche</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </View>
+            ) : null}
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
+              {/* 1. Dati Generali */}
+              <View style={[s.card, { padding: 10, marginBottom: 10 }]}>
+                <Text style={[s.lbl, { color: '#0369A1', marginBottom: 6 }]}>1. Parametri Generali:</Text>
+                <View style={s.row}>
+                  <View style={{ flex: 1, marginRight: 4 }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>Data Visita:</Text>
+                    <TextInput
+                      style={s.tInp}
+                      value={antropoForm.dataVisita}
+                      onChangeText={(v) => setAntropoForm({ ...antropoForm, dataVisita: v })}
+                    />
+                  </View>
+                  <View style={{ flex: 1, marginHorizontal: 4 }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>Peso (kg):</Text>
+                    <TextInput
+                      style={s.tInp}
+                      keyboardType="numeric"
+                      value={antropoForm.peso}
+                      onChangeText={(v) => setAntropoForm({ ...antropoForm, peso: v })}
+                    />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 4 }}>
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>Altezza (cm):</Text>
+                    <TextInput
+                      style={s.tInp}
+                      keyboardType="numeric"
+                      value={antropoForm.altezza}
+                      onChangeText={(v) => setAntropoForm({ ...antropoForm, altezza: v })}
+                    />
+                  </View>
+                </View>
+                <View style={{ marginTop: 4 }}>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>Frequenza Cardiaca a Riposo (bpm):</Text>
+                  <TextInput
+                    style={[s.tInp, { width: 120 }]}
+                    keyboardType="numeric"
+                    placeholder="es. 55"
+                    value={antropoForm.fcr}
+                    onChangeText={(v) => setAntropoForm({ ...antropoForm, fcr: v })}
+                  />
+                </View>
+              </View>
+
+              {/* 2. Plicometria */}
+              <View style={[s.card, { padding: 10, marginBottom: 10 }]}>
+                <Text style={[s.lbl, { color: '#0369A1', marginBottom: 6 }]}>2. Plicometria (6 Pliche in mm):</Text>
+                {[
+                  ['tricipite', 'Tricipite', getLastVisitData()?.tricipite],
+                  ['scapola', 'Sottoscapolare', getLastVisitData()?.scapola],
+                  ['torace', 'Torace / Petto', getLastVisitData()?.torace],
+                  ['addominale', 'Addominale', getLastVisitData()?.addominale],
+                  ['iliaca', 'Soprailiaca', getLastVisitData()?.iliaca],
+                  ['coscia', 'Coscia', getLastVisitData()?.coscia],
+                ].map(([fKey, fLbl, pVal]) => (
+                  <View key={fKey} style={[s.rowBet, { alignItems: 'center', marginBottom: 6 }]}>
+                    <Text style={{ fontSize: 12, color: '#334155', flex: 1 }}>
+                      • {fLbl} {Boolean(pVal) ? <Text style={{ color: '#94A3B8', fontSize: 11 }}>(prec: {pVal}mm)</Text> : null}
+                    </Text>
+                    <TextInput
+                      style={[s.inp, { width: 90, height: 38, paddingVertical: 0 }]}
+                      keyboardType="numeric"
+                      value={String(antropoForm[fKey] || '')}
+                      onChangeText={(v) => setAntropoForm({ ...antropoForm, [fKey]: v })}
+                    />
+                  </View>
+                ))}
+              </View>
+
+              {/* 3. Circonferenze */}
+              <View style={[s.card, { padding: 10, marginBottom: 10 }]}>
+                <Text style={[s.lbl, { color: '#0369A1', marginBottom: 6 }]}>3. Circonferenze Corporee (cm):</Text>
+                {[
+                  ['braccio', 'Braccio', getLastVisitData()?.braccio],
+                  ['vita', 'Vita (addome stretto)', getLastVisitData()?.vita],
+                  ['fianchi', 'Fianchi (massimo trocantere)', getLastVisitData()?.fianchi],
+                  ['cosciaRadice', 'Coscia Radice (piega glutea)', getLastVisitData()?.cosciaRadice],
+                  ['cosciaMediana', 'Coscia Mediana (metà)', getLastVisitData()?.cosciaMediana],
+                ].map(([fKey, fLbl, pVal]) => (
+                  <View key={fKey} style={[s.rowBet, { alignItems: 'center', marginBottom: 6 }]}>
+                    <Text style={{ fontSize: 12, color: '#334155', flex: 1 }}>
+                      • {fLbl} {Boolean(pVal) ? <Text style={{ color: '#94A3B8', fontSize: 11 }}>(prec: {pVal}cm)</Text> : null}
+                    </Text>
+                    <TextInput
+                      style={[s.inp, { width: 90, height: 38, paddingVertical: 0 }]}
+                      keyboardType="numeric"
+                      value={String(antropoForm[fKey] || '')}
+                      onChangeText={(v) => setAntropoForm({ ...antropoForm, [fKey]: v })}
+                    />
+                  </View>
+                ))}
+              </View>
+
+              {/* 4. Diametri Ossei */}
+              <View style={[s.card, { padding: 10, marginBottom: 10 }]}>
+                <Text style={[s.lbl, { color: '#0369A1', marginBottom: 6 }]}>4. Diametri Ossei (cm con calibro):</Text>
+                {[
+                  ['polso', 'Polso (bistiloideo)', getLastVisitData()?.polso],
+                  ['gomito', 'Gomito (omero)', getLastVisitData()?.gomito],
+                  ['ginocchio', 'Ginocchio (femore)', getLastVisitData()?.ginocchio],
+                  ['caviglia', 'Caviglia (bimalleolare)', getLastVisitData()?.caviglia],
+                ].map(([fKey, fLbl, pVal]) => (
+                  <View key={fKey} style={[s.rowBet, { alignItems: 'center', marginBottom: 6 }]}>
+                    <Text style={{ fontSize: 12, color: '#334155', flex: 1 }}>
+                      • {fLbl} {Boolean(pVal) ? <Text style={{ color: '#94A3B8', fontSize: 11 }}>(prec: {pVal}cm)</Text> : null}
+                    </Text>
+                    <TextInput
+                      style={[s.inp, { width: 90, height: 38, paddingVertical: 0 }]}
+                      keyboardType="numeric"
+                      value={String(antropoForm[fKey] || '')}
+                      onChangeText={(v) => setAntropoForm({ ...antropoForm, [fKey]: v })}
+                    />
+                  </View>
+                ))}
+              </View>
+
+              {/* Tasto Calcola Referto */}
+              <TouchableOpacity
+                style={[s.btn, { backgroundColor: '#0284C7', borderColor: '#0369A1', marginVertical: 8 }]}
+                onPress={handleCalcAntropo}
+              >
+                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 14 }]}>⚡ Calcola Referto (Anteprima)</Text>
+              </TouchableOpacity>
+
+              {/* Anteprima Risultati Calcolati */}
+              {antropoPreview ? (
+                <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1.5, borderColor: '#38BDF8', borderRadius: 10, padding: 12, marginVertical: 8 }}>
+                  <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#0284C7', marginBottom: 8 }}>
+                    📊 Risultati a 4 Compartimenti:
+                  </Text>
+
+                  {/* Barra Multicolore Accessibile Daltonici */}
+                  <View style={{ height: 26, flexDirection: 'row', borderRadius: 6, overflow: 'hidden', marginBottom: 10 }}>
+                    <View style={{ flex: antropoPreview.muscolo.pct, backgroundColor: COLORBLIND_PALETTE.muscolo.bg, justifyContent: 'center', alignItems: 'center' }}>
+                      <Text style={{ color: '#FFF', fontSize: 10, fontWeight: 'bold' }}>{antropoPreview.muscolo.pct}%</Text>
+                    </View>
+                    <View style={{ flex: antropoPreview.grasso.pct, backgroundColor: COLORBLIND_PALETTE.grasso.bg, justifyContent: 'center', alignItems: 'center' }}>
+                      <Text style={{ color: '#FFF', fontSize: 10, fontWeight: 'bold' }}>{antropoPreview.grasso.pct}%</Text>
+                    </View>
+                    <View style={{ flex: antropoPreview.ossa.pct, backgroundColor: COLORBLIND_PALETTE.ossa.bg, justifyContent: 'center', alignItems: 'center' }}>
+                      <Text style={{ color: '#FFF', fontSize: 10, fontWeight: 'bold' }}>{antropoPreview.ossa.pct}%</Text>
+                    </View>
+                    <View style={{ flex: antropoPreview.altro.pct, backgroundColor: COLORBLIND_PALETTE.altro.bg, justifyContent: 'center', alignItems: 'center' }}>
+                      <Text style={{ color: '#FFF', fontSize: 10, fontWeight: 'bold' }}>{antropoPreview.altro.pct}%</Text>
+                    </View>
+                  </View>
+
+                  <Text style={{ fontSize: 12, color: '#0F172A', marginBottom: 2 }}>
+                    🥩 <Text style={{ fontWeight: 'bold' }}>Muscolo:</Text> {antropoPreview.muscolo.kg} kg ({antropoPreview.muscolo.pct}% peso, {antropoPreview.muscolo.suMassaMagraPct}% FFM)
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#0F172A', marginBottom: 2 }}>
+                    ⚪ <Text style={{ fontWeight: 'bold' }}>Grasso:</Text> {antropoPreview.grasso.kg} kg ({antropoPreview.grasso.pct}%)
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#0F172A', marginBottom: 2 }}>
+                    🟡 <Text style={{ fontWeight: 'bold' }}>Ossa:</Text> {antropoPreview.ossa.kg} kg ({antropoPreview.ossa.pct}%, biotipo {antropoPreview.ossa.biotipo})
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#0F172A', marginBottom: 6 }}>
+                    💧 <Text style={{ fontWeight: 'bold' }}>Liquidi / Altro:</Text> {antropoPreview.altro.kg} kg ({antropoPreview.altro.pct}%)
+                  </Text>
+
+                  <View style={{ borderTopWidth: 1, borderColor: '#E2E8F0', paddingTop: 6, marginTop: 4 }}>
+                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', marginBottom: 6 }}>
+                      🔥 BMR FITcompX: {antropoPreview.metabolismo.bmrFITcompX} kcal • Harris-Benedict: {antropoPreview.metabolismo.bmrHarrisBenedict} kcal
+                    </Text>
+                    <View style={{ gap: 6 }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          const bmrVal = String(antropoPreview.metabolismo.bmrFITcompX);
+                          updPianoRoot('bmr_base', bmrVal);
+                          setAntropoSuccessMsg(`✅ BMR del piano aggiornato a ${bmrVal} kcal (FITcompX)!`);
+                          setTimeout(() => setAntropoSuccessMsg(''), 2500);
+                        }}
+                        style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, alignItems: 'center' }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#15803D' }}>
+                          ⚡ Applica FITcompX ({antropoPreview.metabolismo.bmrFITcompX} kcal) come BMR del piano
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => {
+                          const bmrVal = String(antropoPreview.metabolismo.bmrHarrisBenedict);
+                          updPianoRoot('bmr_base', bmrVal);
+                          setAntropoSuccessMsg(`✅ BMR del piano aggiornato a ${bmrVal} kcal (Harris-Benedict)!`);
+                          setTimeout(() => setAntropoSuccessMsg(''), 2500);
+                        }}
+                        style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 6, alignItems: 'center' }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1D4ED8' }}>
+                          📊 Applica Harris-Benedict ({antropoPreview.metabolismo.bmrHarrisBenedict} kcal) come BMR del piano
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              ) : null}
+
+              {antropoSuccessMsg ? (
+                <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#15803D', textAlign: 'center', marginVertical: 8 }}>
+                  {antropoSuccessMsg}
+                </Text>
+              ) : null}
+
+              {/* Pulsante Salva Visita */}
+              <TouchableOpacity
+                style={[s.btn, { backgroundColor: LIME_DARK, borderColor: '#3F6212', marginVertical: 10 }]}
+                onPress={handleSaveAntropo}
+              >
+                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 15 }]}>💾 Salva Visita nello Storico</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      {/* ─── MODAL PRESENTAZIONE STUDIO: CONFRONTO PROGRESSI AL PAZIENTE ─── */}
+      <Modal
+        visible={showComparisonModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowComparisonModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(15, 23, 42, 0.85)", justifyContent: "center", alignItems: "center", padding: 12 }}>
+          <View
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderRadius: 16,
+              padding: 20,
+              width: "100%",
+              maxWidth: 960,
+              maxHeight: "94%",
+              borderWidth: 1,
+              borderColor: "#CBD5E1",
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            {/* Header Presentazione Studio */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                paddingBottom: 14,
+                borderBottomWidth: 1,
+                borderColor: "#E2E8F0",
+                marginBottom: 14,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+                <View
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 10,
+                    backgroundColor: "#0284C7",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Text style={{ fontSize: 24 }}>📈</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <Text style={{ fontSize: 18, fontWeight: "800", color: "#0F172A" }}>
+                      Evoluzione & Ricomposizione Corporea
+                    </Text>
+                    <View style={{ backgroundColor: "#E0F2FE", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                      <Text style={{ fontSize: 11, fontWeight: "bold", color: "#0369A1" }}>FITcompX</Text>
+                    </View>
+                    <View style={{ backgroundColor: "#DCFCE7", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                      <Text style={{ fontSize: 11, fontWeight: "bold", color: "#166534" }}>🖥️ Modalità Studio</Text>
+                    </View>
+                  </View>
+                  <Text style={{ fontSize: 13, color: "#64748B", marginTop: 2 }}>
+                    Paziente:{" "}
+                    <Text style={{ fontWeight: "bold", color: "#0F172A" }}>
+                      {cur.anagrafica?.nome ? `${cur.anagrafica.nome} ${cur.anagrafica.cognome || ""}` : cur.codice}
+                    </Text>{" "}
+                    • Codice: <Text style={{ fontWeight: "bold" }}>{cur.codice}</Text> •{" "}
+                    <Text style={{ fontWeight: "600", color: "#0284C7" }}>
+                      {comparisonData?.count || 0} {(comparisonData?.count || 0) === 1 ? "Rilevazione registrata" : "Controlli registrati"}
+                    </Text>
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowComparisonModal(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{ flexShrink: 0 }}
+              >
+                <View
+                  style={{
+                    backgroundColor: "#F1F5F9",
+                    paddingHorizontal: 12,
+                    paddingVertical: 7,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: "#CBD5E1",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: "#475569", fontWeight: "bold" }}>✕ Chiudi</Text>
+                </View>
+              </TouchableOpacity>
             </View>
-          </Modal>
-        ) : null}
-        <ConfirmModalContainer />
-      </View>
-    </ErrorBoundary>
+
+            <ScrollView showsVerticalScrollIndicator style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
+              {!comparisonData || comparisonData.count === 0 ? (
+                <View style={{ padding: 20, alignItems: "center" }}>
+                  <Text style={{ fontSize: 14, color: "#64748B" }}>Nessuna visita registrata.</Text>
+                </View>
+              ) : comparisonData.count === 1 ? (
+                <View>
+                  <View style={{ backgroundColor: "#EFF6FF", borderWidth: 1, borderColor: "#93C5FD", borderRadius: 10, padding: 14, marginBottom: 14 }}>
+                    <Text style={{ fontSize: 14, fontWeight: "bold", color: "#1E40AF", marginBottom: 4 }}>
+                      ℹ️ Prima Visita (Baseline Iniziale del {comparisonData.first.data})
+                    </Text>
+                    <Text style={{ fontSize: 12, color: "#2563EB", lineHeight: 18 }}>
+                      Questa è la prima rilevazione antropometrica del paziente. Alla prossima visita di controllo, in questa schermata compariranno automaticamente tutti i grafici di ricomposizione corporea e i delta (kg e % di grasso persi, muscolo guadagnato, calo somma pliche e circonferenza vita).
+                    </Text>
+                  </View>
+                  <View style={[s.card, { padding: 14 }]}>
+                    <Text style={{ fontSize: 14, fontWeight: "bold", color: "#0F172A", marginBottom: 6 }}>
+                      Ripartizione a 4 Compartimenti (Totale 100%):
+                    </Text>
+                    <View style={{ height: 32, flexDirection: "row", borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: "#CBD5E1" }}>
+                      <View style={{ flex: comparisonData.fRes.muscolo?.pct || 40, backgroundColor: COLORBLIND_PALETTE.muscolo.bg, justifyContent: "center", alignItems: "center" }}>
+                        <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "bold" }}>{comparisonData.fRes.muscolo?.pct}%</Text>
+                      </View>
+                      <View style={{ flex: comparisonData.fRes.grasso?.pct || 20, backgroundColor: COLORBLIND_PALETTE.grasso.bg, justifyContent: "center", alignItems: "center" }}>
+                        <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "bold" }}>{comparisonData.fRes.grasso?.pct}%</Text>
+                      </View>
+                      <View style={{ flex: comparisonData.fRes.ossa?.pct || 15, backgroundColor: COLORBLIND_PALETTE.ossa.bg, justifyContent: "center", alignItems: "center" }}>
+                        <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "bold" }}>{comparisonData.fRes.ossa?.pct}%</Text>
+                      </View>
+                      <View style={{ flex: comparisonData.fRes.altro?.pct || 25, backgroundColor: COLORBLIND_PALETTE.altro.bg, justifyContent: "center", alignItems: "center" }}>
+                        <Text style={{ color: "#FFF", fontSize: 11, fontWeight: "bold" }}>{comparisonData.fRes.altro?.pct}%</Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              ) : (
+                <View>
+                  {/* SEZIONE 1: 4 KPI CARD DI IMPATTO (DALL INIZIO DEL PERCORSO) */}
+                  <View style={{ marginBottom: 16 }}>
+                    <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                      🏆 Variazioni Complessive dall’Inizio Percorso ({comparisonData.first.data} ➔ {comparisonData.last.data}):
+                    </Text>
+
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                      {/* KPI 1: PESO */}
+                      <View style={{ flex: 1, minWidth: 200, backgroundColor: "#F8FAFC", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#E2E8F0" }}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: "#64748B" }}>⚖️ Peso Corporeo</Text>
+                          <Text style={{ fontSize: 11, color: "#94A3B8" }}>{comparisonData.first.risultati?.peso} ➔ {comparisonData.last.risultati?.peso} kg</Text>
+                        </View>
+                        <Text style={{ fontSize: 22, fontWeight: "800", color: "#0F172A", marginTop: 4 }}>
+                          {comparisonData.last.risultati?.peso} <Text style={{ fontSize: 13, fontWeight: "normal", color: "#64748B" }}>kg</Text>
+                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.peso.val <= 0 ? "#166534" : "#1E40AF" }}>
+                            {comparisonData.deltaTot.peso.str} kg
+                          </Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>totale</Text>
+                        </View>
+                      </View>
+
+                      {/* KPI 2: MASSA GRASSA */}
+                      <View style={{ flex: 1, minWidth: 200, backgroundColor: comparisonData.deltaTot.fatKg.val <= 0 ? "#F0FDF4" : "#FEF2F2", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: comparisonData.deltaTot.fatKg.val <= 0 ? "#86EFAC" : "#FECACA" }}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.fatKg.val <= 0 ? "#15803D" : "#B91C1C" }}>
+                            ⚪ Massa Grassa (Adipe)
+                          </Text>
+                          <Text style={{ fontSize: 11, color: comparisonData.deltaTot.fatKg.val <= 0 ? "#166534" : "#991B1B" }}>
+                            {comparisonData.first.risultati?.grasso?.pct}% ➔ {comparisonData.last.risultati?.grasso?.pct}%
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 22, fontWeight: "800", color: comparisonData.deltaTot.fatKg.val <= 0 ? "#14532D" : "#7F1D1D", marginTop: 4 }}>
+                          {comparisonData.last.risultati?.grasso?.kg} <Text style={{ fontSize: 13, fontWeight: "normal" }}>kg ({comparisonData.last.risultati?.grasso?.pct}%)</Text>
+                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.fatKg.val <= 0 ? "#15803D" : "#DC2626" }}>
+                            {comparisonData.deltaTot.fatKg.val <= 0 ? "📉 " : "📈 "}{comparisonData.deltaTot.fatKg.str} kg ({comparisonData.deltaTot.fatPct.str}%)
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* KPI 3: MASSA MUSCOLARE */}
+                      <View style={{ flex: 1, minWidth: 200, backgroundColor: comparisonData.deltaTot.muscKg.val >= 0 ? "#F0FDF4" : "#F8FAFC", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: comparisonData.deltaTot.muscKg.val >= 0 ? "#86EFAC" : "#E2E8F0" }}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.muscKg.val >= 0 ? "#15803D" : "#475569" }}>
+                            🥩 Massa Muscolare Attiva
+                          </Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>
+                            {comparisonData.first.risultati?.muscolo?.pct}% ➔ {comparisonData.last.risultati?.muscolo?.pct}%
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 22, fontWeight: "800", color: comparisonData.deltaTot.muscKg.val >= 0 ? "#14532D" : "#0F172A", marginTop: 4 }}>
+                          {comparisonData.last.risultati?.muscolo?.kg} <Text style={{ fontSize: 13, fontWeight: "normal" }}>kg ({comparisonData.last.risultati?.muscolo?.pct}%)</Text>
+                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.muscKg.val >= 0 ? "#15803D" : "#64748B" }}>
+                            {comparisonData.deltaTot.muscKg.val >= 0 ? "📈 " : ""}{comparisonData.deltaTot.muscKg.str} kg ({comparisonData.deltaTot.muscPct.str}%)
+                          </Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>tonificazione</Text>
+                        </View>
+                      </View>
+
+                      {/* KPI 4: PLICOMETRIA & CIRCONFERENZE */}
+                      <View style={{ flex: 1, minWidth: 200, backgroundColor: "#F8FAFC", borderRadius: 10, padding: 12, borderWidth: 1, borderColor: "#E2E8F0" }}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: "#64748B" }}>📏 Somma 6 Pliche</Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>Vita: {comparisonData.last.risultati?.circ?.vita || "-"} cm</Text>
+                        </View>
+                        <Text style={{ fontSize: 22, fontWeight: "800", color: "#0F172A", marginTop: 4 }}>
+                          {comparisonData.last.risultati?.sommaPliche ?? comparisonData.last.risultati?.pliche?.sommaPliche ?? "-"} <Text style={{ fontSize: 13, fontWeight: "normal", color: "#64748B" }}>mm</Text>
+                        </Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "bold", color: comparisonData.deltaTot.sommaPliche.val <= 0 ? "#166534" : "#DC2626" }}>
+                            {comparisonData.deltaTot.sommaPliche.str} mm
+                          </Text>
+                          <Text style={{ fontSize: 11, color: "#64748B" }}>• Vita: {comparisonData.deltaTot.vita.str} cm</Text>
+                        </View>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* SEZIONE 2: CONFRONTO GRAFICO VISIVO PRIMA VS ULTIMA VISITA */}
+                  <View style={[s.card, { padding: 14, marginBottom: 16 }]}>
+                    <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 10, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                      📊 Confronto Visivo Ricomposizione Corporea (Prima Visita vs Oggi):
+                    </Text>
+
+                    {/* Barra Prima Visita */}
+                    <View style={{ marginBottom: 10 }}>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 3 }}>
+                        <Text style={{ fontSize: 12, fontWeight: "bold", color: "#475569" }}>
+                          📅 Inizio: {comparisonData.first.data} ({comparisonData.first.risultati?.peso} kg)
+                        </Text>
+                        <Text style={{ fontSize: 11, color: "#64748B" }}>
+                          Muscolo {comparisonData.first.risultati?.muscolo?.pct}% • Grasso {comparisonData.first.risultati?.grasso?.pct}%
+                        </Text>
+                      </View>
+                      <View style={{ height: 26, flexDirection: "row", borderRadius: 6, overflow: "hidden", borderWidth: 1, borderColor: "#CBD5E1" }}>
+                        <View style={{ flex: comparisonData.first.risultati?.muscolo?.pct || 40, backgroundColor: COLORBLIND_PALETTE.muscolo.bg, justifyContent: "center", alignItems: "center" }}>
+                          <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>{comparisonData.first.risultati?.muscolo?.pct}%</Text>
+                        </View>
+                        <View style={{ flex: comparisonData.first.risultati?.grasso?.pct || 20, backgroundColor: COLORBLIND_PALETTE.grasso.bg, justifyContent: "center", alignItems: "center" }}>
+                          <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>{comparisonData.first.risultati?.grasso?.pct}%</Text>
+                        </View>
+                        <View style={{ flex: comparisonData.first.risultati?.ossa?.pct || 15, backgroundColor: COLORBLIND_PALETTE.ossa.bg, justifyContent: "center", alignItems: "center" }}>
+                          <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>{comparisonData.first.risultati?.ossa?.pct}%</Text>
+                        </View>
+                        <View style={{ flex: comparisonData.first.risultati?.altro?.pct || 25, backgroundColor: COLORBLIND_PALETTE.altro.bg, justifyContent: "center", alignItems: "center" }}>
+                          <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>{comparisonData.first.risultati?.altro?.pct}%</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Barra Ultima Visita */}
+                    <View style={{ marginBottom: 10 }}>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 3 }}>
+                        <Text style={{ fontSize: 12, fontWeight: "bold", color: "#0F172A" }}>
+                          📅 Oggi: {comparisonData.last.data} ({comparisonData.last.risultati?.peso} kg)
+                        </Text>
+                        <Text style={{ fontSize: 11, fontWeight: "bold", color: "#166534" }}>
+                          Muscolo {comparisonData.last.risultati?.muscolo?.pct}% • Grasso {comparisonData.last.risultati?.grasso?.pct}%
+                        </Text>
+                      </View>
+                      <View style={{ height: 26, flexDirection: "row", borderRadius: 6, overflow: "hidden", borderWidth: 1, borderColor: "#86EFAC" }}>
+                        <View style={{ flex: comparisonData.last.risultati?.muscolo?.pct || 40, backgroundColor: COLORBLIND_PALETTE.muscolo.bg, justifyContent: "center", alignItems: "center" }}>
+                          <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>{comparisonData.last.risultati?.muscolo?.pct}%</Text>
+                        </View>
+                        <View style={{ flex: comparisonData.last.risultati?.grasso?.pct || 20, backgroundColor: COLORBLIND_PALETTE.grasso.bg, justifyContent: "center", alignItems: "center" }}>
+                          <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>{comparisonData.last.risultati?.grasso?.pct}%</Text>
+                        </View>
+                        <View style={{ flex: comparisonData.last.risultati?.ossa?.pct || 15, backgroundColor: COLORBLIND_PALETTE.ossa.bg, justifyContent: "center", alignItems: "center" }}>
+                          <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>{comparisonData.last.risultati?.ossa?.pct}%</Text>
+                        </View>
+                        <View style={{ flex: comparisonData.last.risultati?.altro?.pct || 25, backgroundColor: COLORBLIND_PALETTE.altro.bg, justifyContent: "center", alignItems: "center" }}>
+                          <Text style={{ color: "#FFF", fontSize: 10, fontWeight: "bold" }}>{comparisonData.last.risultati?.altro?.pct}%</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Legenda Colori */}
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 12, height: 12, backgroundColor: COLORBLIND_PALETTE.muscolo.bg, borderRadius: 3 }} />
+                        <Text style={{ fontSize: 11, color: "#475569" }}>Muscolo (Massa Magra attiva)</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 12, height: 12, backgroundColor: COLORBLIND_PALETTE.grasso.bg, borderRadius: 3 }} />
+                        <Text style={{ fontSize: 11, color: "#475569" }}>Grasso (Adipe totale)</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 12, height: 12, backgroundColor: COLORBLIND_PALETTE.ossa.bg, borderRadius: 3 }} />
+                        <Text style={{ fontSize: 11, color: "#475569" }}>Ossa (Scheletro)</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 12, height: 12, backgroundColor: COLORBLIND_PALETTE.altro.bg, borderRadius: 3 }} />
+                        <Text style={{ fontSize: 11, color: "#475569" }}>Altro / Liquidi</Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* SEZIONE 3: TABELLA COMPARATIVA DETTAGLIATA MULTI-VISITA */}
+                  <View style={[s.card, { padding: 14, marginBottom: 16 }]}>
+                    <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 10, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                      📋 Tabella Comparativa Completa di Tutte le Visite:
+                    </Text>
+
+                    <ScrollView horizontal showsHorizontalScrollIndicator>
+                      <View style={{ minWidth: 620 }}>
+                        {/* Riga Intestazione */}
+                        <View style={{ flexDirection: "row", backgroundColor: "#0F172A", borderTopLeftRadius: 8, borderTopRightRadius: 8, paddingVertical: 8, paddingHorizontal: 6 }}>
+                          <Text style={{ width: 190, fontSize: 11, fontWeight: "bold", color: "#FFFFFF" }}>PARAMETRO CLINICO</Text>
+                          {comparisonData.sorted.map((v, i) => (
+                            <Text key={v.id || i} style={{ width: 100, fontSize: 11, fontWeight: "bold", color: "#38BDF8", textAlign: "center" }}>
+                              {i === 0 ? `V1 (${v.data})` : (i === comparisonData.sorted.length - 1 ? `Oggi (${v.data})` : `V${i+1} (${v.data})`)}
+                            </Text>
+                          ))}
+                          <Text style={{ width: 90, fontSize: 11, fontWeight: "bold", color: "#4ADE80", textAlign: "center" }}>
+                            Δ TOTALE
+                          </Text>
+                        </View>
+
+                        {/* Righe Tabella */}
+                        {[
+                          ["Peso Corporeo", (r) => `${r.peso || "-"} kg`, comparisonData.deltaTot.peso.str + " kg", true],
+                          ["Massa Muscolare (kg)", (r) => `${r.muscolo?.kg || "-"} kg`, comparisonData.deltaTot.muscKg.str + " kg", true, "#F0FDF4"],
+                          ["Massa Muscolare (%)", (r) => `${r.muscolo?.pct || "-"}%`, comparisonData.deltaTot.muscPct.str + "%", true, "#F0FDF4"],
+                          ["Massa Grassa (kg)", (r) => `${r.grasso?.kg || "-"} kg`, comparisonData.deltaTot.fatKg.str + " kg", true, "#FEF2F2"],
+                          ["Massa Grassa (%)", (r) => `${r.grasso?.pct || "-"}%`, comparisonData.deltaTot.fatPct.str + "%", true, "#FEF2F2"],
+                          ["Grasso Essenziale (%)", (r) => `${r.grasso?.essenziale || "-"}%`, "-", false],
+                          ["Grasso Viscerale (%)", (r) => `${r.grasso?.viscerale || "-"}%`, "-", false],
+                          ["Massa Ossea (kg)", (r) => `${r.ossa?.kg || "-"} kg`, "-", false],
+                          ["Liquidi / Residuo (kg)", (r) => `${r.altro?.kg || "-"} kg`, "-", false],
+                          ["BMR FITcompX (kcal)", (r) => `${r.metabolismo?.bmrFITcompX || "-"}`, comparisonData.deltaTot.bmr.str, false],
+                          ["SOMMA 6 PLICHE (mm)", (r) => `${r.sommaPliche ?? r.pliche?.sommaPliche ?? "-"} mm`, comparisonData.deltaTot.sommaPliche.str + " mm", true, "#EFF6FF"],
+                          ["• Tricipite (mm)", (r) => `${r.pliche?.tricipite || "-"}`, "-", false],
+                          ["• Sottoscapolare (mm)", (r) => `${r.pliche?.scapola || "-"}`, "-", false],
+                          ["• Torace / Petto (mm)", (r) => `${r.pliche?.torace || "-"}`, "-", false],
+                          ["• Addominale (mm)", (r) => `${r.pliche?.addominale || "-"}`, "-", false],
+                          ["• Soprailiaca (mm)", (r) => `${r.pliche?.iliaca || "-"}`, "-", false],
+                          ["• Coscia (mm)", (r) => `${r.pliche?.coscia || "-"}`, "-", false],
+                          ["Circonferenza Vita (cm)", (r) => `${r.circ?.vita || "-"} cm`, comparisonData.deltaTot.vita.str + " cm", true],
+                          ["Circonferenza Fianchi (cm)", (r) => `${r.circ?.fianchi || "-"} cm`, comparisonData.deltaTot.fianchi.str + " cm", false],
+                          ["Circonferenza Braccio (cm)", (r) => `${r.circ?.braccio || "-"} cm`, comparisonData.deltaTot.braccio.str + " cm", false],
+                        ].map(([label, getVal, dVal, isBold, bgCol], rowIdx) => (
+                          <View
+                            key={rowIdx}
+                            style={{
+                              flexDirection: "row",
+                              paddingVertical: 6,
+                              paddingHorizontal: 6,
+                              backgroundColor: bgCol || (rowIdx % 2 === 0 ? "#FFFFFF" : "#F8FAFC"),
+                              borderBottomWidth: 1,
+                              borderColor: "#E2E8F0",
+                              alignItems: "center",
+                            }}
+                          >
+                            <Text style={{ width: 190, fontSize: 11, fontWeight: isBold ? "bold" : "normal", color: "#1E293B" }}>
+                              {label}
+                            </Text>
+                            {comparisonData.sorted.map((v, i) => (
+                              <Text key={v.id || i} style={{ width: 100, fontSize: 11, color: "#334155", textAlign: "center", fontWeight: isBold ? "600" : "normal" }}>
+                                {getVal(v.risultati || {})}
+                              </Text>
+                            ))}
+                            <Text style={{ width: 90, fontSize: 11, fontWeight: "bold", color: "#166534", textAlign: "center" }}>
+                              {dVal}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </ScrollView>
+                  </View>
+
+                  {/* SEZIONE 4: DIAGNOSI CLINICA DELL ULTIMA VISITA */}
+                  {comparisonData.last.risultati?.diagnosi ? (
+                    <View style={{ backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#86EFAC", borderRadius: 10, padding: 12 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "bold", color: "#166534", marginBottom: 4 }}>
+                        🩺 Valutazione Clinica Ultima Visita ({comparisonData.last.data}):
+                      </Text>
+                      <Text style={{ fontSize: 12, color: "#14532D", lineHeight: 18 }}>
+                        {comparisonData.last.risultati.diagnosi}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+    </View>
   );
 }
