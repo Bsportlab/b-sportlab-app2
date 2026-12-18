@@ -1234,16 +1234,16 @@ export default function AdminForm({
     const directLink = `${appUrl}/?code=${encodeURIComponent(code)}`;
     const pNome = (cur.anagrafica?.nome || '').trim();
     const ciaoStr = pNome ? `Ciao ${pNome}!` : 'Ciao!';
-    let text = `${ciaoStr} Ecco il tuo accesso personale al piano nutrizionale B-sportlab (Dott. Federico Baldassarre).\n\n🔗 Link Diretto al tuo Piano:\n${directLink}\n\n🔑 Il tuo Codice Paziente: ${code}\n\n(Toccando il link troverai il tuo codice già inserito: tocca "ENTRA NEL PIANO" per iniziare!)`;
+    let text = `${ciaoStr} Ecco il tuo accesso personale al programma B-sportlab (Federico Baldassarre).\n\n🔗 Link Diretto al tuo Programma:\n${directLink}\n\n🔑 Il tuo Codice Personale: ${code}\n\n(Toccando il link troverai il tuo codice già inserito: tocca "ENTRA NEL PROGRAMMA" per iniziare!)`;
     if (l === 'en') {
       const hiStr = pNome ? `Hi ${pNome}!` : 'Hi!';
-      text = `${hiStr} Here is your personal access to your B-sportlab nutrition plan (Dr. Federico Baldassarre).\n\n🔗 Direct Plan Link:\n${directLink}\n\n🔑 Personal Code: ${code}\n\n(Tap the link above to access your plan directly!)`;
+      text = `${hiStr} Here is your personal access to your B-sportlab program (Federico Baldassarre).\n\n🔗 Direct Link:\n${directLink}\n\n🔑 Personal Code: ${code}\n\n(Tap the link above to access your program directly!)`;
     } else if (l === 'fr') {
       const bnjStr = pNome ? `Bonjour ${pNome} !` : 'Bonjour !';
-      text = `${bnjStr} Voici votre accès personnel au plan nutritionnel B-sportlab (Dr. Federico Baldassarre).\n\n🔗 Lien direct:\n${directLink}\n\n🔑 Code personnel: ${code}\n\n(Appuyez sur le lien ci-dessus pour accéder directement à votre plan!)`;
+      text = `${bnjStr} Voici votre accès personnel à votre programme B-sportlab (Federico Baldassarre).\n\n🔗 Lien direct:\n${directLink}\n\n🔑 Code personnel: ${code}\n\n(Appuyez sur le lien ci-dessus pour accéder directement à votre programme !)`;
     } else if (l === 'de') {
       const halloStr = pNome ? `Hallo ${pNome}!` : 'Hallo!';
-      text = `${halloStr} Hier ist dein persönlicher Zugang zu deinem B-sportlab Ernährungsplan (Dr. Federico Baldassarre).\n\n🔗 Direkter Link zum Plan:\n${directLink}\n\n🔑 Persönlicher Code: ${code}\n\n(Tippe auf den Link oben, um direkt auf deinen Plan zuzugreifen!)`;
+      text = `${halloStr} Hier ist dein persönlicher Zugang zu deinem B-sportlab Programm (Federico Baldassarre).\n\n🔗 Direkter Link zum Programm:\n${directLink}\n\n🔑 Persönlicher Code: ${code}\n\n(Tippe auf den Link oben, um direkt auf dein Programm zuzugreifen!)`;
     }
     const url = `https://wa.me/?text=${encodeURI(text)}`;
     Linking.openURL(url).catch(() => {
@@ -1668,7 +1668,7 @@ export default function AdminForm({
         {/* Codice Paziente & Generazione Sicura */}
         <View style={{ marginTop: 8, padding: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8 }}>
           <View style={s.rowBet}>
-            <Text style={[s.lbl, { marginTop: 0 }]}>🔑 Codice Paziente (Accesso App):</Text>
+            <Text style={[s.lbl, { marginTop: 0 }]}>🔑 Codice Personale (Accesso App):</Text>
             <TouchableOpacity
               onPress={() => {
                 const nuovoCod = generaCodiceSicuro(cur.anagrafica?.nome, cur.anagrafica?.cognome);
@@ -1925,10 +1925,10 @@ export default function AdminForm({
           </View>
           <Text style={{ fontSize: 12, fontWeight: '600', color: cur.ha_antropometria ? '#166534' : '#64748B' }}>
             {cur.ha_antropometria
-              ? '📊 Referto Composizione Corporea ATTIVO e visibile nell’app del paziente'
+              ? '📊 Report Composizione Corporea ATTIVO e visibile nell’app dell’utente'
               : (cur.visite_antropometriche || []).length > 0
-                ? '🙈 Referto Composizione Corporea NASCOSTO nell’app del paziente (attiva la spunta per mostrarlo)'
-                : '🙈 Referto Composizione Corporea NASCOSTO (nessuna visita registrata)'}
+                ? '🙈 Report Composizione Corporea NASCOSTO nell’app dell’utente (attiva la spunta per mostrarlo)'
+                : '🙈 Report Composizione Corporea NASCOSTO (nessuna rilevazione registrata)'}
           </Text>
         </TouchableOpacity>
 
@@ -2744,7 +2744,7 @@ export default function AdminForm({
                 <View style={s.rowBet}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#38BDF8' }}>
-                      🔗 Intervals.icu (Solo Dottore • invisibile al paziente)
+                      🔗 Intervals.icu (Solo Coach • invisibile all’utente)
                     </Text>
                     <Text style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 2 }}>
                       Importa i kJ programmati dal tuo profilo Coach e controlla gli scarti &gt; 10%.
@@ -4090,7 +4090,7 @@ export default function AdminForm({
                           onChangeText={(v) => handleUpdAthleteDay(idx, 'nota_giorno', v)}
                         />
                         <Text style={{ fontSize: 10, color: '#0284C7', marginTop: 3 }}>
-                          💡 Questa nota è specifica per {g.nome}. La Nota Generale del dottore resterà comunque visibile su tutte le giornate.
+                          💡 Questa nota è specifica per {g.nome}. La Nota Generale di Federico Baldassarre resterà comunque visibile su tutte le giornate.
                         </Text>
                       </View>
                     </View>
@@ -4143,11 +4143,11 @@ export default function AdminForm({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
             <Text style={{ fontSize: 14 }}>🔒</Text>
             <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#92400E' }}>
-              Note Private Cliniche (Riservate a te - MAI visibili al paziente)
+              Note Private Coach (Riservate a te - MAI visibili all’utente)
             </Text>
           </View>
           <Text style={{ fontSize: 11, color: '#B45309', marginBottom: 6 }}>
-            Scrivi qui anamnesi, patologie, impressioni, obiettivi e promemoria per i controlli futuri. Restano sempre visibili quando prepari o aggiorni il piano.
+            Scrivi qui preferenze, obiettivi, impressioni e promemoria per i check-in futuri. Restano sempre visibili quando prepari o aggiorni il programma.
           </Text>
           <TextInput
             style={[s.tInp, { minHeight: 70, textAlignVertical: 'top', backgroundColor: '#FFFFFF', borderColor: '#FDE68A' }]}
@@ -4324,7 +4324,7 @@ export default function AdminForm({
           </View>
         ) : (
           <Text style={[s.txt, { fontStyle: 'italic', marginTop: 6, color: '#94A3B8' }]}>
-            Nessun integratore prescritto.
+            Nessun integratore consigliato.
           </Text>
         )}
       </View>
@@ -4768,7 +4768,7 @@ export default function AdminForm({
                 style={[s.btn, { backgroundColor: '#0284C7', borderColor: '#0369A1', marginVertical: 8 }]}
                 onPress={handleCalcAntropo}
               >
-                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 14 }]}>⚡ Calcola Referto (Anteprima)</Text>
+                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 14 }]}>⚡ Calcola Report (Anteprima)</Text>
               </TouchableOpacity>
 
               {/* Anteprima Risultati Calcolati */}
@@ -5285,7 +5285,7 @@ export default function AdminForm({
                     <Text style={{ fontSize: 13, fontWeight: "bold", color: "#0369A1", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.5 }}>
                       {compEn
                         ? `📄 Latest Visit Details (Aligned with PDF Report — ${comparisonData.last.data}):`
-                        : `📄 Dettaglio Ultima Visita (Allineato al Referto PDF — ${comparisonData.last.data}):`}
+                        : `📄 Dettaglio Ultimo Check-in (Allineato al Report PDF — ${comparisonData.last.data}):`}
                     </Text>
                     <AntropoReportDetails
                       visit={comparisonData.last}
