@@ -2379,7 +2379,7 @@ const allTargetDays = useMemo(() => {
     daily={daily}
     flt={flt}
     bad={bad ? bad.split(',').map((x) => x.trim()) : []}
-    isFixedMode={isFixedMode}
+    isFixedMode={false}
     consumedItems={consumedPlateItems}
     onToggleConsumed={handleToggleConsumedPlate}
     diaryEntries={diaryEntries}
