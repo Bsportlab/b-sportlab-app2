@@ -3111,10 +3111,273 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
 }
 
 // ─── TAB COMPOSIZIONE CORPOREA (MODELLO FITCOMPX) ───────────────────────────
+export async function openAntropoReportPdf({ norm, visit, lang = 'it', mode = 'open' } = {}) {
+  const res = visit?.risultati || {};
+  if (!visit || !res.grasso) {
+    throw new Error(lang === 'de' ? 'Keine Messdaten verfügbar.' : lang === 'fr' ? 'Aucune mesure disponible.' : lang === 'en' ? 'No visit data available.' : 'Dati della visita non disponibili.');
+  }
+  const pdfBytes = buildAntropoPdfData({ norm, visit, lang });
+  const filename = `Referto_Antropometria_${(norm?.codice || 'Bsportlab').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(visit.data || 'visita').split('/').join('-')}.pdf`;
+
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
+    const b64 = bytesToBase64(pdfBytes);
+    const dataUri = `data:application/pdf;base64,${b64}`;
+    try {
+      await Share.share(Platform.OS === 'ios' ? { url: dataUri, title: filename } : { title: filename, message: filename, url: dataUri });
+    } catch (_) {
+      await Linking.openURL(dataUri);
+    }
+    return { url: dataUri, filename };
+  }
+
+  const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  try {
+    if (mode === 'open') {
+      const opened = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { if (document.body.contains(a)) document.body.removeChild(a); }, 2000);
+      }
+    } else {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { if (document.body.contains(a)) document.body.removeChild(a); }, 2000);
+    }
+  } catch (err) {
+    console.warn('Apertura/download PDF:', err);
+  }
+  return { url, filename };
+}
+
+export function AntropoReportDetails({ visit, res, lang = 'it', showMeasurements = true }) {
+  if (!res || !res.grasso) return null;
+  const isEn = lang === 'en';
+  const isFr = lang === 'fr';
+  const isDe = lang === 'de';
+  const inp = visit?.input || {};
+  const mis = visit?.misure || {};
+  const pesoNum = Number(res.peso || inp.peso) || 70;
+  const etaNum = Number(res.eta || inp.eta) || 30;
+  const isFem = String(res.sesso || inp.sesso || 'M').toUpperCase() === 'F';
+  const fatPctVal = Number(res.grasso?.pct) || 0;
+  const fatKgVal = Number(res.grasso?.kg) || Number(((pesoNum * fatPctVal) / 100).toFixed(2));
+  const subFatRatioFb = Math.max(0.25, Math.min(0.60, 0.58 - (0.004 * etaNum)));
+  const subPct = Number(res.grasso?.sottocutaneo) || Number((fatPctVal * subFatRatioFb).toFixed(2));
+  const visPct = Number(res.grasso?.viscerale) || Number(Math.max(0, fatPctVal - subPct).toFixed(2));
+  const essPct = Number(res.grasso?.essenziale) || (isFem ? 8.0 : 5.0);
+  const subKg = Number(res.grasso?.sottocutaneoKg) || Number((fatKgVal * subFatRatioFb).toFixed(2));
+  const visKg = Number(res.grasso?.visceraleKg) || Number(Math.max(0, fatKgVal - subKg).toFixed(2));
+  const essKg = Number(res.grasso?.essenzialeKg) || Number(((pesoNum * essPct) / 100).toFixed(2));
+  const muscKgVal = Number(res.muscolo?.kg) || 0;
+  const supKgVal = res.muscolo?.superioreKg ?? res.distretti?.braccio?.muscolo_kg;
+  const infKgVal = res.muscolo?.inferioreKg ?? res.distretti?.coscia?.muscolo_kg;
+  const scoreSupVal = res.muscolo?.superioreScore ?? res.muscolo?.scoreSup;
+  const scoreInfVal = res.muscolo?.inferioreScore ?? res.muscolo?.scoreInf;
+  const boneIdx = Number(res.ossa?.indice ?? 0);
+  const boneBio = String(res.ossa?.biotipo || 'NORMOLINEA').toUpperCase();
+  const boneBioLabel = isDe
+    ? (boneBio === 'ROBUSTA' ? 'Kräftig' : boneBio === 'LONGILINEA' ? 'Schlank' : 'Normolinear')
+    : isFr
+    ? (boneBio === 'ROBUSTA' ? 'Robuste' : boneBio === 'LONGILINEA' ? 'Longiligne' : 'Normoligne')
+    : isEn
+    ? (boneBio === 'ROBUSTA' ? 'Robust' : boneBio === 'LONGILINEA' ? 'Slender' : 'Balanced')
+    : (boneBio === 'ROBUSTA' ? 'Robusta' : boneBio === 'LONGILINEA' ? 'Longilinea' : 'Normolinea');
+
+  const whrVal = typeof res.whr === 'object' && res.whr !== null ? res.whr.valore : res.whr;
+  const whrNote = typeof res.whr === 'object' && res.whr !== null ? (res.whr.rischio || res.whr.biotipo) : res.whr_valutazione;
+
+  const pliche = {
+    tricipite: mis.pliche?.tricipite ?? inp.tricipite ?? res.pliche?.tricipite,
+    scapola: mis.pliche?.sottoscapola ?? mis.pliche?.scapola ?? inp.scapola ?? inp.sottoscapola ?? res.pliche?.scapola,
+    torace: mis.pliche?.torace ?? inp.torace ?? res.pliche?.torace,
+    addominale: mis.pliche?.addominale ?? inp.addominale ?? res.pliche?.addominale,
+    iliaca: mis.pliche?.iliaca ?? inp.iliaca ?? res.pliche?.iliaca,
+    coscia: mis.pliche?.coscia ?? inp.coscia ?? res.pliche?.coscia,
+  };
+  const circSrc = res.circ || res.circonferenze || {};
+  const circ = {
+    braccio: mis.circonferenze?.braccio ?? inp.braccio ?? circSrc.braccio,
+    vita: mis.circonferenze?.vita ?? inp.vita ?? circSrc.vita,
+    fianchi: mis.circonferenze?.fianchi ?? inp.fianchi ?? circSrc.fianchi,
+    coscia_radice: mis.circonferenze?.coscia_radice ?? mis.circonferenze?.cosciaRadice ?? inp.cosciaRadice ?? inp.coscia_radice ?? circSrc.cosciaRadice ?? circSrc.coscia_radice,
+    coscia_mediana: mis.circonferenze?.coscia_mediana ?? mis.circonferenze?.cosciaMediana ?? inp.cosciaMediana ?? inp.coscia_mediana ?? circSrc.cosciaMediana ?? circSrc.coscia_mediana,
+  };
+  const diamSrc = res.diam || res.diametri || {};
+  const diam = {
+    polso: mis.diametri?.polso ?? inp.polso ?? diamSrc.polso,
+    gomito: mis.diametri?.gomito ?? inp.gomito ?? diamSrc.gomito,
+    ginocchio: mis.diametri?.ginocchio ?? inp.ginocchio ?? diamSrc.ginocchio,
+    caviglia: mis.diametri?.caviglia ?? inp.caviglia ?? diamSrc.caviglia,
+  };
+  const skinfoldBars = [
+    [isDe ? 'Trizeps' : isFr ? 'Triceps' : isEn ? 'Triceps' : 'Tricipite', parseFloat(String(pliche.tricipite || 0).replace(',', '.')) || 0],
+    [isDe ? 'Schulterblatt' : isFr ? 'Scapula' : isEn ? 'Subscapular' : 'Scapola', parseFloat(String(pliche.scapola || 0).replace(',', '.')) || 0],
+    [isDe ? 'Brust' : isFr ? 'Thorax' : isEn ? 'Chest' : 'Torace', parseFloat(String(pliche.torace || 0).replace(',', '.')) || 0],
+    [isDe ? 'Bauch' : isFr ? 'Abdominal' : isEn ? 'Abdominal' : 'Addominale', parseFloat(String(pliche.addominale || 0).replace(',', '.')) || 0],
+    [isDe ? 'Hüfte' : isFr ? 'Iliaque' : isEn ? 'Suprailiac' : 'Iliaca', parseFloat(String(pliche.iliaca || 0).replace(',', '.')) || 0],
+    [isDe ? 'Oberschenkel' : isFr ? 'Cuisse' : isEn ? 'Thigh' : 'Coscia', parseFloat(String(pliche.coscia || 0).replace(',', '.')) || 0],
+  ];
+  const sfRef = isFem ? 14 : 10;
+  const sfMaxMm = Math.max(25, ...skinfoldBars.map((b) => Math.ceil(b[1] / 5) * 5));
+
+  const fis = res.fisiologia || {};
+  const tbwVal = res.tbw ?? fis.tbwLitri;
+  const glicVal = res.glicogeno ?? fis.glicogenoGr;
+  const densVal = fis.densita ?? '-';
+  const bsaVal = fis.superficieCorporeaM2 ?? (res.altezza && pesoNum ? Math.sqrt((Number(res.altezza) * pesoNum) / 3600).toFixed(1) : '-');
+  const volEmVal = fis.volumeEmaticoLitri ?? (pesoNum ? (pesoNum * (isFem ? 0.078 : 0.089)).toFixed(1) : '-');
+  const volPlVal = fis.volumePlasmaticoLitri ?? (volEmVal !== '-' ? (Number(volEmVal) * 0.47).toFixed(1) : '-');
+  const musAcqua = fis.acquaMuscoloLitri ?? (muscKgVal ? (muscKgVal * 0.79).toFixed(1) : '-');
+  const musProt = fis.proteineMuscoloGr ?? (muscKgVal ? Math.round(muscKgVal * 155) : '-');
+  const musLip = fis.lipidiMuscoloGr ?? (muscKgVal ? Math.round(muscKgVal * 31) : '-');
+
+  const renderScaleRow = (label, val, minV, maxV, okMin, okMax, valLabel, labelsRow) => {
+    const pctPos = Math.max(0, Math.min(100, (((Number(val) ?? minV) - minV) / (maxV - minV)) * 100));
+    const okLeft = Math.max(0, ((Math.max(minV, okMin) - minV) / (maxV - minV)) * 100);
+    const okWidth = Math.max(2, ((Math.min(maxV, okMax) - Math.max(minV, okMin)) / (maxV - minV)) * 100);
+    return (
+      <View style={{ marginBottom: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 3 }}>
+          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#334155' }}>{label}</Text>
+          <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A' }}>{valLabel}</Text>
+        </View>
+        <View style={{ height: 10, backgroundColor: '#E2E8F0', borderRadius: 5, position: 'relative', overflow: 'visible' }}>
+          <View style={{ position: 'absolute', left: `${okLeft}%`, width: `${okWidth}%`, top: 0, bottom: 0, backgroundColor: '#86EFAC', borderRadius: 4 }} />
+          <View style={{ position: 'absolute', left: `${pctPos}%`, marginLeft: -3, top: -2, width: 6, height: 14, borderRadius: 3, backgroundColor: '#1E3A8A' }} />
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 }}>
+          <Text style={{ fontSize: 10, color: '#64748B' }}>{labelsRow[0]}</Text>
+          {labelsRow[1] ? <Text style={{ fontSize: 10, fontWeight: '700', color: '#15803D' }}>{labelsRow[1]}</Text> : null}
+          <Text style={{ fontSize: 10, color: '#64748B' }}>{labelsRow[2]}</Text>
+        </View>
+      </View>
+    );
+  };
+
+  return (
+    <View style={{ gap: 10, marginTop: 12 }}>
+      {/* Distretti Muscolari + Suddivisione Grasso */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <View style={{ flex: 1, minWidth: 220, backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 10, padding: 10 }}>
+          <Text style={{ fontSize: 12, fontWeight: '800', color: '#0369A1', marginBottom: 4 }}>
+            💪 {isDe ? 'Muskeldistrikte (Ober- / Unterkörper)' : isFr ? 'Secteurs Musculaires (Haut / Bas)' : isEn ? 'Muscle Districts (Upper / Lower)' : 'Distretti Muscolari (Superiore / Inferiore)'}
+          </Text>
+          <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '700' }}>
+            • {isDe ? 'Oberkörper' : isFr ? 'Haut du corps' : isEn ? 'Upper body' : 'Distretto Superiore'}: {supKgVal ?? '-'} kg ({scoreSupVal ?? '-'}/10)
+          </Text>
+          <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '700', marginTop: 2 }}>
+            • {isDe ? 'Unterkörper' : isFr ? 'Bas du corps' : isEn ? 'Lower body' : 'Distretto Inferiore'}: {infKgVal ?? '-'} kg ({scoreInfVal ?? '-'}/10)
+          </Text>
+          <Text style={{ fontSize: 11, color: '#0284C7', marginTop: 4 }}>
+            {isDe ? 'Muskelanteil FFM' : isFr ? 'Muscle sur FFM' : isEn ? 'Muscle of FFM' : 'Muscolo su massa magra (FFM)'}: {res.muscolo?.suMassaMagraPct ?? res.muscolo?.pct_ffm ?? '-'}% • WHR: {whrVal || '-'}{whrNote ? ` (${whrNote})` : ''}
+          </Text>
+        </View>
+
+        <View style={{ flex: 1, minWidth: 220, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 10, padding: 10 }}>
+          <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E40AF', marginBottom: 4 }}>
+            ⚪ {isDe ? 'Körperfett-Aufteilung (mit Erklärung)' : isFr ? 'Répartition Masse Grasse (explications)' : isEn ? 'Fat Mass Breakdown (explained)' : 'Suddivisione Grasso Corporeo'}
+          </Text>
+          <Text style={{ fontSize: 11.5, color: '#1E293B', lineHeight: 16 }}>
+            • <Text style={{ fontWeight: '700' }}>{isDe ? 'Subkutan' : isFr ? 'Sous-cutané' : isEn ? 'Subcutaneous' : 'Sottocutaneo'}:</Text> {subKg} kg ({subPct}%) — {isDe ? 'Energiereserve unter der Haut' : isFr ? 'réserve sous la peau' : isEn ? 'energy reserve under skin' : 'riserva energetica sotto pelle'}
+          </Text>
+          <Text style={{ fontSize: 11.5, color: '#1E293B', lineHeight: 16, marginTop: 2 }}>
+            • <Text style={{ fontWeight: '700' }}>{isDe ? 'Viszeral' : isFr ? 'Viscéral' : isEn ? 'Visceral' : 'Viscerale'}:</Text> {visKg} kg ({visPct}%) — {isDe ? 'Fett um innere Organe' : isFr ? 'autour des organes internes' : isEn ? 'around internal organs' : 'grasso attorno agli organi interni'}
+          </Text>
+          <Text style={{ fontSize: 11.5, color: '#1E293B', lineHeight: 16, marginTop: 2 }}>
+            • <Text style={{ fontWeight: '700' }}>{isDe ? 'Essenziell' : isFr ? 'Essentiel' : isEn ? 'Essential' : 'Essenziale'}:</Text> {essKg} kg ({essPct}%) — {isDe ? 'lebenswichtiges Strukturfett' : isFr ? 'minimum vital cellulaire' : isEn ? 'vital structural minimum' : 'quota minima vitale cellulare'}
+          </Text>
+        </View>
+      </View>
+
+      {/* Grafico Struttura Ossea + Scale BMI & Grasso % */}
+      <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 10 }}>
+        <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A', marginBottom: 8 }}>
+          🦴 {isDe ? 'Knochenbau, BMI & Körperfett-Skalen' : isFr ? 'Ossature, IMC & Échelles de Graisse' : isEn ? 'Bone Frame, BMI & Body Fat Scales' : 'Struttura Ossea, BMI & Grasso %'}
+        </Text>
+        {renderScaleRow(
+          isDe ? 'Struktur / Knochenbau' : isFr ? 'Ossature' : isEn ? 'Bone Frame' : 'Struttura Ossea',
+          boneIdx,
+          -5,
+          5,
+          -1.2,
+          1.2,
+          `${boneBioLabel} (${boneIdx.toFixed(2)}, ${Number(res.ossa?.diffNormoKg || 0) >= 0 ? '+' : ''}${res.ossa?.diffNormoKg ?? 0} kg)`,
+          isDe ? ['Kräftig (-5)', 'Normo', 'Schlank (+5)'] : isFr ? ['Robuste (-5)', 'Normo', 'Longil. (+5)'] : isEn ? ['Robust (-5)', 'Balanced', 'Slender (+5)'] : ['Robusta (-5)', 'Normolinea', 'Longilinea (+5)']
+        )}
+        {renderScaleRow('BMI (kg/m²)', res.bmi, 10, 45, 18.5, 24.9, `${res.bmi || '-'}`, ['10', '18.5–24.9', '45'])}
+        {renderScaleRow(isDe ? 'Körperfett %' : isFr ? 'Graisse %' : isEn ? 'Body Fat %' : 'Grasso %', res.grasso?.pct, 5, 45, isFem ? 16 : 8, isFem ? 25 : 18, `${res.grasso?.pct ?? '-'}%`, ['5%', isFem ? '16–25%' : '8–18%', '45%'])}
+      </View>
+
+      {/* Distribuzione Grasso Sottocutaneo (6 Pliche) + Misure */}
+      {showMeasurements ? (
+        <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: '#0369A1' }}>
+              📏 {isDe ? 'Unterhautfettverteilung (6 Hautfalten)' : isFr ? 'Répartition Graisse Sous-cutanée (6 Plis)' : isEn ? 'Subcutaneous Fat Distribution (6 Skinfolds)' : 'Distribuzione Grasso Sottocutaneo (6 Pliche)'}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#0F172A' }}>
+              {isDe ? 'Summe' : isFr ? 'Somme' : isEn ? 'Sum' : 'Somma'}: {res.sommaPliche ?? '-'} mm
+            </Text>
+          </View>
+          {skinfoldBars.map(([lbl, mm]) => {
+            const wPct = Math.min(100, Math.max(4, (mm / sfMaxMm) * 100));
+            const isHigh = mm > sfRef * 1.4;
+            return (
+              <View key={lbl} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <Text style={{ width: 82, fontSize: 11, color: '#334155', fontWeight: '600' }}>{lbl}</Text>
+                <View style={{ flex: 1, height: 8, backgroundColor: '#F1F5F9', borderRadius: 4, overflow: 'hidden' }}>
+                  {mm > 0 ? <View style={{ width: `${wPct}%`, height: '100%', backgroundColor: isHigh ? '#EA580C' : '#16A34A', borderRadius: 4 }} /> : null}
+                </View>
+                <Text style={{ width: 48, textAlign: 'right', fontSize: 11, fontWeight: '700', color: '#0F172A' }}>{mm > 0 ? `${mm.toFixed(1)} mm` : '-'}</Text>
+              </View>
+            );
+          })}
+          <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 6 }}>
+            {isDe ? 'Umfänge (cm):' : isFr ? 'Circonférences (cm) :' : isEn ? 'Circumferences (cm):' : 'Circonferenze (cm):'} {isDe ? 'Arm' : isFr ? 'Bras' : isEn ? 'Arm' : 'Braccio'} {circ.braccio ?? '-'} • {isDe ? 'Taille' : isFr ? 'Taille' : isEn ? 'Waist' : 'Vita'} {circ.vita ?? '-'} • {isDe ? 'Hüfte' : isFr ? 'Hanches' : isEn ? 'Hips' : 'Fianchi'} {circ.fianchi ?? '-'} • {isDe ? 'Obersch.' : isFr ? 'Cuisse' : isEn ? 'Thigh' : 'Coscia'} {circ.coscia_radice ?? '-'}/{circ.coscia_mediana ?? '-'}
+          </Text>
+          <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 2 }}>
+            {isDe ? 'Knochenbreiten (cm):' : isFr ? 'Diamètres osseux (cm) :' : isEn ? 'Bone breadths (cm):' : 'Diametri ossei (cm):'} {isDe ? 'Handgel.' : isFr ? 'Poignet' : isEn ? 'Wrist' : 'Polso'} {diam.polso ?? '-'} • {isDe ? 'Ellbogen' : isFr ? 'Coude' : isEn ? 'Elbow' : 'Gomito'} {diam.gomito ?? '-'} • {isDe ? 'Knie' : isFr ? 'Genou' : isEn ? 'Knee' : 'Ginocchio'} {diam.ginocchio ?? '-'} • {isDe ? 'Knöchel' : isFr ? 'Cheville' : isEn ? 'Ankle' : 'Caviglia'} {diam.caviglia ?? '-'}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* Riquadro Separato Parametri Fisiologici (Stime Indirette) - Senza Zone Cardiache */}
+      <View style={{ backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#7DD3FC', borderRadius: 10, padding: 10 }}>
+        <Text style={{ fontSize: 12, fontWeight: '800', color: '#0369A1' }}>
+          🧪 {isDe ? 'Physiologische Parameter (Indirekte Schätzungen)' : isFr ? 'Paramètres Physiologiques (Estimations Indirectes)' : isEn ? 'Physiological Parameters (Indirect Estimates)' : 'Parametri Fisiologici (Stime Indirette)'}
+        </Text>
+        <Text style={{ fontSize: 10.5, fontStyle: 'italic', color: '#0284C7', marginTop: 1, marginBottom: 6 }}>
+          {isDe ? '* Mathematische Schätzwerte aus den 4 Kompartimenten' : isFr ? '* Valeurs estimées indirectement à partir des compartiments' : isEn ? '* Values estimated indirectly from body compartments' : '* Valori stimati indirettamente dai compartimenti corporei'}
+        </Text>
+        <Text style={{ fontSize: 11.5, color: '#0F172A', lineHeight: 17 }}>
+          • {isDe ? 'Körperwasser (TBW, gesch.)' : isFr ? 'Eau Totale (TBW, est.)' : isEn ? 'Body Water (TBW, est.)' : 'Acqua Totale (TBW stima)'}: <Text style={{ fontWeight: '700' }}>{tbwVal ? `${tbwVal} L` : '-'}</Text>  •  {isDe ? 'Glykogen (gesch.)' : isFr ? 'Glycogène (est.)' : isEn ? 'Glycogen (est.)' : 'Glicogeno (stima)'}: <Text style={{ fontWeight: '700' }}>{glicVal ? `${glicVal} g` : '-'}</Text>
+        </Text>
+        <Text style={{ fontSize: 11.5, color: '#0F172A', lineHeight: 17 }}>
+          • {isDe ? 'Körperdichte' : isFr ? 'Densité' : isEn ? 'Body Density' : 'Densità Corporea'}: <Text style={{ fontWeight: '700' }}>{densVal} g/ml</Text>  •  BSA: <Text style={{ fontWeight: '700' }}>{bsaVal} m²</Text>  •  {isDe ? 'Blut / Plasma' : isFr ? 'Sang / Plasma' : isEn ? 'Blood / Plasma' : 'Vol. Ematico / Plasmatico'}: <Text style={{ fontWeight: '700' }}>~{volEmVal} L / ~{volPlVal} L</Text>
+        </Text>
+        <Text style={{ fontSize: 11, color: '#334155', marginTop: 3 }}>
+          {isDe ? 'Geschätzte Muskelzusammensetzung:' : isFr ? 'Composition musculaire estimée :' : isEn ? 'Estimated muscle content:' : 'Composizione muscolo striato (stima):'} {isDe ? 'Wasser' : isFr ? 'Eau' : isEn ? 'Water' : 'Acqua'} ~{musAcqua} L • {isDe ? 'Prot.' : 'Prot.'} ~{musProt} g • {isDe ? 'Lipide' : isFr ? 'Lipides' : isEn ? 'Lipids' : 'Lipidi'} ~{musLip} g
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
   const norm = M.normalizePaziente(paziente);
   const visite = norm.visite_antropometriche || [];
   const ultima = visite.length > 0 ? visite[visite.length - 1] : null;
+  const prima = visite.length > 1 ? visite[0] : null;
   const res = ultima?.risultati || {};
 
   const [downloading, setDownloading] = useState(false);
@@ -3127,55 +3390,9 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
     try {
       setDownloading(true);
       setDownloadMsg(lang === 'de' ? "Anthropometrie-PDF wird erstellt..." : lang === 'fr' ? "Génération du rapport anthropométrique PDF en cours..." : lang === 'en' ? "Generating anthropometric PDF report..." : "Generazione referto antropometrico PDF in corso...");
-      const pdfBytes = buildAntropoPdfData({ norm, visit: ultima, lang });
-      const filename = `Referto_Antropometria_${(norm.codice || 'Bsportlab').replace(/[^a-zA-Z0-9_-]/g, '_')}_${(ultima.data || 'visita').replace(/\//g, '-')}.pdf`;
+      const { url, filename } = await openAntropoReportPdf({ norm, visit: ultima, lang, mode: 'download' });
       setPdfFilename(filename);
-
-      if (Platform.OS !== "web" || typeof window === "undefined" || typeof document === "undefined") {
-        const b64 = bytesToBase64(pdfBytes);
-        const dataUri = `data:application/pdf;base64,${b64}`;
-        setPdfDownloadUrl(dataUri);
-
-        try {
-          if (Platform.OS === "ios") {
-            await Share.share({ url: dataUri, title: filename });
-            setDownloadMsg(lang === 'de' ? "✅ PDF-Bericht bereit!" : lang === 'fr' ? "✅ Rapport PDF prêt !" : lang === 'en' ? "✅ PDF report ready!" : "✅ Referto PDF pronto nella schermata di visualizzazione/salvataggio!");
-          } else {
-            try {
-              await Share.share({ title: filename, message: filename, url: dataUri });
-              setDownloadMsg(lang === 'de' ? "✅ PDF-Bericht bereit!" : lang === 'fr' ? "✅ Rapport PDF prêt !" : lang === 'en' ? "✅ PDF report ready!" : "✅ Referto PDF pronto!");
-            } catch (shareErr) {
-              await Linking.openURL(dataUri);
-              setDownloadMsg(lang === 'de' ? "✅ PDF-Bericht geöffnet!" : lang === 'fr' ? "✅ Rapport PDF ouvert !" : lang === 'en' ? "✅ PDF report opened!" : "✅ Referto PDF aperto!");
-            }
-          }
-        } catch (sharePdfErr) {
-          console.warn("Share PDF nativo:", sharePdfErr);
-          setDownloadMsg(lang === 'de' ? "✅ PDF erstellt! Tippe unten auf den grünen Button." : lang === 'fr' ? "✅ PDF généré ! Touchez le bouton vert ci-dessous." : lang === 'en' ? "✅ PDF generated! Tap the green button below." : "✅ PDF generato! Tocca il pulsante verde qui sotto per aprirlo.");
-        }
-        setTimeout(() => setDownloadMsg(""), 8000);
-        return;
-      }
-
-      // Web
-      const blob = new Blob([pdfBytes], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
       setPdfDownloadUrl(url);
-
-      try {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          if (document.body.contains(a)) document.body.removeChild(a);
-        }, 2000);
-      } catch (clickErr) {
-        console.warn("Download web bloccato:", clickErr);
-      }
       setDownloadMsg(lang === 'de' ? "✅ PDF-Bericht erfolgreich erstellt!" : lang === 'fr' ? "✅ Rapport PDF généré avec succès !" : lang === 'en' ? "✅ PDF report generated successfully!" : "✅ Referto PDF generato con successo!");
       setTimeout(() => setDownloadMsg(""), 12000);
     } catch (err) {
@@ -3314,28 +3531,52 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
           </Text>
         </View>
 
-        {/* Storico Visite nel Tempo */}
-        {visite.length > 1 ? (
-          <View style={{ marginTop: 14 }}>
-            <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A', marginBottom: 6 }}>
-              📈 {lang === 'de' ? `Verlauf über die Termine (${visite.length} Messungen):` : lang === 'fr' ? `Évolution Historique des Contrôles (${visite.length} consultations) :` : lang === 'en' ? `Progress Across Visits (${visite.length} visits):` : `Evoluzione Storica dei Controlli (${visite.length} visite):`}
-            </Text>
-            {visite.slice().reverse().map((v, vIdx) => {
-              const vr = v.risultati || {};
-              return (
-                <View key={v.id || vIdx} style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8, marginBottom: 6 }}>
-                  <View style={s.rowBet}>
-                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>📅 {v.data}</Text>
-                    <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#475569' }}>{vr.peso} kg</Text>
-                  </View>
-                  <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
-                    {lang === 'de' ? 'Fett:' : lang === 'fr' ? 'Masse grasse :' : lang === 'en' ? 'Fat:' : 'Grasso:'} <Text style={{ fontWeight: 'bold', color: p.grasso.darkText }}>{vr.grasso?.pct}%</Text> ({vr.grasso?.kg}kg) • {lang === 'de' ? 'Muskel:' : lang === 'fr' ? 'Muscle :' : lang === 'en' ? 'Muscle:' : 'Muscolo:'} <Text style={{ fontWeight: 'bold', color: p.muscolo.darkText }}>{vr.muscolo?.pct}%</Text> ({vr.muscolo?.kg}kg) • {lang === 'de' ? 'GU:' : lang === 'fr' ? 'MB :' : 'BMR:'} {vr.metabolismo?.bmrFITcompX} kcal
-                  </Text>
+        {/* Dettagli Completi Allineati al PDF (Distretti, Grasso Sottoc./Visc./Ess., Struttura Ossea, Pliche & Stime Fisiologiche) */}
+        <AntropoReportDetails visit={ultima} res={res} lang={lang} showMeasurements />
+
+        {/* Storico Visite & Confronto nel Tempo */}
+        {visite.length > 1 && prima ? (() => {
+          const fRes = prima.risultati || {};
+          const dVal = (a, b) => {
+            const d = (Number(a) || 0) - (Number(b) || 0);
+            return d === 0 ? '0.0' : (d > 0 ? `+${d.toFixed(1)}` : d.toFixed(1));
+          };
+          return (
+            <View style={{ marginTop: 14 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A', marginBottom: 6 }}>
+                📈 {lang === 'de' ? `Verlauf über die Termine (${visite.length} Messungen):` : lang === 'fr' ? `Évolution Historique des Contrôles (${visite.length} consultations) :` : lang === 'en' ? `Progress Across Visits (${visite.length} visits):` : `Confronto & Evoluzione Controlli (${prima.data} ➔ ${ultima.data}):`}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                <View style={{ flex: 1, minWidth: 110, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }}>
+                  <Text style={{ fontSize: 10.5, color: '#64748B', fontWeight: '700' }}>{lang === 'de' ? 'Gewicht' : lang === 'fr' ? 'Poids' : lang === 'en' ? 'Weight' : 'Peso'}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>{dVal(res.peso, fRes.peso)} kg</Text>
                 </View>
-              );
-            })}
-          </View>
-        ) : null}
+                <View style={{ flex: 1, minWidth: 110, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, padding: 8 }}>
+                  <Text style={{ fontSize: 10.5, color: '#1E40AF', fontWeight: '700' }}>{lang === 'de' ? 'Fett' : lang === 'fr' ? 'Graisse' : lang === 'en' ? 'Fat' : 'Grasso'}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E3A8A' }}>{dVal(res.grasso?.kg, fRes.grasso?.kg)} kg ({dVal(res.grasso?.pct, fRes.grasso?.pct)}%)</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 110, backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 8, padding: 8 }}>
+                  <Text style={{ fontSize: 10.5, color: '#0369A1', fontWeight: '700' }}>{lang === 'de' ? 'Muskel' : lang === 'fr' ? 'Muscle' : lang === 'en' ? 'Muscle' : 'Muscolo'}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#0C4A6E' }}>{dVal(res.muscolo?.kg, fRes.muscolo?.kg)} kg ({dVal(res.muscolo?.pct, fRes.muscolo?.pct)}%)</Text>
+                </View>
+              </View>
+              {visite.slice().reverse().map((v, vIdx) => {
+                const vr = v.risultati || {};
+                return (
+                  <View key={v.id || vIdx} style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8, marginBottom: 6 }}>
+                    <View style={s.rowBet}>
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>📅 {v.data}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#475569' }}>{vr.peso} kg</Text>
+                    </View>
+                    <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
+                      {lang === 'de' ? 'Fett:' : lang === 'fr' ? 'Masse grasse :' : lang === 'en' ? 'Fat:' : 'Grasso:'} <Text style={{ fontWeight: 'bold', color: p.grasso.darkText }}>{vr.grasso?.pct}%</Text> ({vr.grasso?.kg}kg) • {lang === 'de' ? 'Muskel:' : lang === 'fr' ? 'Muscle :' : lang === 'en' ? 'Muscle:' : 'Muscolo:'} <Text style={{ fontWeight: 'bold', color: p.muscolo.darkText }}>{vr.muscolo?.pct}%</Text> ({vr.muscolo?.kg}kg • Sup {vr.muscolo?.superioreKg ?? '-'} / Inf {vr.muscolo?.inferioreKg ?? '-'}) • {lang === 'de' ? 'GU:' : lang === 'fr' ? 'MB :' : 'BMR:'} {vr.metabolismo?.bmrFITcompX} kcal
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })() : null}
 
         {/* Diagnosi Clinica */}
         {formatDiagnosiClinica(res, lang) ? (
