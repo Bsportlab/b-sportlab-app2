@@ -1900,10 +1900,10 @@ export const buildProspectusText = (paziente, daily, lang = 'it') => {
   const isDe = lang === 'de';
   const lines = [
     '========================================',
-    'B-SPORTLAB • DR. FEDERICO BALDASSARRE',
-    isDe ? 'Sport-Ernährungsbiologe' : isFr ? 'Biologiste Nutritionniste du Sport' : isEn ? 'Sports Nutrition Biologist' : 'Biologo Nutrizionista Sportivo',
+    'B-SPORTLAB • FEDERICO BALDASSARRE',
+    isDe ? 'Fitness & Performance' : isFr ? 'Fitness & Performance' : isEn ? 'Fitness & Performance' : 'Fitness & Performance',
     '========================================',
-    `${isDe ? 'Patient' : isFr ? 'Patient' : isEn ? 'Patient' : 'Paziente'}: ${norm.codice}`,
+    `${isDe ? 'Athlet' : isFr ? 'Athlète' : isEn ? 'Athlete' : 'Atleta'}: ${norm.codice}`,
     `${isDe ? 'Profil' : isFr ? 'Profil' : isEn ? 'Profile' : 'Profilo'}: ${norm.metodo}`,
     `${isDe ? 'Startgewicht' : isFr ? 'Poids de visite' : isEn ? 'Visit Weight' : 'Peso Visita'}: ${peso} kg`,
     '',
@@ -1972,17 +1972,17 @@ export const buildProspectusText = (paziente, daily, lang = 'it') => {
       lines.push(`• [${mLabel}] ${it.nome} - ${it.dosaggio || it.dose || ''}${it.note ? ` (${it.note})` : ''}`);
     });
   } else {
-    lines.push(isDe ? 'Keine Supplemente verordnet.' : isFr ? 'Aucun complément prescrit.' : isEn ? 'No supplements prescribed.' : 'Nessun integratore prescritto.');
+    lines.push(isDe ? 'Keine Supplemente empfohlen.' : isFr ? 'Aucun complément conseillé.' : isEn ? 'No supplements suggested.' : 'Nessun integratore consigliato.');
   }
 
   if (norm.note_dottore) {
     lines.push('');
-    lines.push(isDe ? '--- HINWEISE DES ERNÄHRUNGSBERATERS ---' : isFr ? '--- INDICATIONS DU NUTRITIONNISTE ---' : isEn ? '--- NUTRITIONIST NOTES ---' : '--- INDICAZIONI DEL NUTRIZIONISTA ---');
+    lines.push(isDe ? '--- HINWEISE VON FEDERICO BALDASSARRE ---' : isFr ? '--- INDICATIONS DE FEDERICO BALDASSARRE ---' : isEn ? '--- NOTES FROM FEDERICO BALDASSARRE ---' : '--- INDICAZIONI DI FEDERICO BALDASSARRE ---');
     lines.push(norm.note_dottore);
   }
 
   lines.push('');
-  lines.push('B-sportlab • Dr. Federico Baldassarre');
+  lines.push('B-sportlab • Federico Baldassarre');
   return lines.join('\n');
 };
 
@@ -2368,12 +2368,12 @@ mealsListPdf.forEach((m) => {
       addWrappedText(`* [${mLabel}] ${it.nome} (${it.dose || it.dosaggio || 'standard'})${it.note ? ` - ${it.note}` : ''}`, 9, false, [0.2, 0.2, 0.2], 82);
     });
   } else {
-    lines.push({ text: isDe ? 'Keine Supplemente verordnet.' : isFr ? 'Aucun complément prescrit.' : isEn ? 'No supplements prescribed.' : 'Nessun integratore prescritto.', size: 9, color: [0.5, 0.5, 0.5] });
+    lines.push({ text: isDe ? 'Keine Supplemente empfohlen.' : isFr ? 'Aucun complément conseillé.' : isEn ? 'No supplements suggested.' : 'Nessun integratore consigliato.', size: 9, color: [0.5, 0.5, 0.5] });
   }
 
-  // Note Dottore
+  // Note Coach
   if (norm.note_dottore) {
-    lines.push({ text: isDe ? 'HINWEISE DES ERNÄHRUNGSBERATERS:' : isFr ? 'INDICATIONS DU NUTRITIONNISTE :' : isEn ? 'NUTRITIONIST NOTES:' : 'INDICAZIONI DEL NUTRIZIONISTA:', size: 11, bold: true, color: [0.1, 0.4, 0.1] });
+    lines.push({ text: isDe ? 'HINWEISE VON FEDERICO BALDASSARRE:' : isFr ? 'INDICATIONS DE FEDERICO BALDASSARRE :' : isEn ? 'NOTES FROM FEDERICO BALDASSARRE:' : 'INDICAZIONI DI FEDERICO BALDASSARRE:', size: 11, bold: true, color: [0.1, 0.4, 0.1] });
     addWrappedText(norm.note_dottore, 9, false, [0.25, 0.25, 0.25], 82);
   }
 
@@ -2464,24 +2464,24 @@ mealsListPdf.forEach((m) => {
         // Logo vettoriale B-SportLab
         s += 'q\n48 0 0 48 40.00 746.00 cm\n/Im1 Do\nQ\n';
         s += 'BT\n';
-        // Titolo Studio & Dottore (Sinistra)
-        s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 98.00 778.00 Tm\n(Dr. Federico Baldassarre) Tj\n';
-        s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 762.00 Tm\n(' + sanitizePdfText(isDe ? 'Sport-Ernaehrungsbiologe' : isFr ? 'Biologiste Nutritionniste du Sport' : isEn ? 'Sports Nutrition Biologist' : 'Biologo Nutrizionista Sportivo') + ') Tj\n';
+        // Titolo Studio (Sinistra)
+        s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 98.00 778.00 Tm\n(Federico Baldassarre) Tj\n';
+        s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 762.00 Tm\n(' + sanitizePdfText('B-sportlab | Fitness & Performance') + ') Tj\n';
         // Contatti Testata (Destra)
         s += '0.32 0.65 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 450.00 778.00 Tm\n(Website:) Tj\n';
         s += '0.15 0.2 0.25 rg\n/F1 8.5 Tf\n1 0 0 1 450.00 764.00 Tm\n(www.b-sportlab.com) Tj\n';
         s += 'ET\n';
       } else {
         s += 'BT\n';
-        s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 40.00 780.00 Tm\n(Dr. Federico Baldassarre) Tj\n';
-        s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(' + sanitizePdfText(isDe ? 'Sport-Ernaehrungsbiologe | Ernaehrungsplan' : isFr ? 'Biologiste Nutritionniste du Sport | Plan Nutritionnel' : isEn ? 'Sports Nutrition Biologist | Nutrition Plan' : 'Biologo Nutrizionista Sportivo | Piano Nutrizionale') + ') Tj\n';
+        s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 40.00 780.00 Tm\n(Federico Baldassarre) Tj\n';
+        s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(' + sanitizePdfText(isDe ? 'Fitness & Performance | Programm' : isFr ? 'Fitness & Performance | Programme' : isEn ? 'Fitness & Performance | Program' : 'Fitness & Performance | Programma') + ') Tj\n';
         s += '0.32 0.65 0.05 rg\n/F2 8.5 Tf\n1 0 0 1 450.00 780.00 Tm\n(Website:) Tj\n';
         s += '0.15 0.2 0.25 rg\n/F1 8.5 Tf\n1 0 0 1 450.00 766.00 Tm\n(www.b-sportlab.com) Tj\n';
         s += 'ET\n';
       }
     } else {
       s += 'BT\n';
-      s += '0.25 0.55 0.05 rg\n/F2 9 Tf\n1 0 0 1 40.00 805.00 Tm\n(' + sanitizePdfText(isDe ? 'B-SPORTLAB - Dr. Federico Baldassarre | Sport-Ernaehrungsbiologe' : isFr ? 'B-SPORTLAB - Dr Federico Baldassarre | Biologiste Nutritionniste du Sport' : isEn ? 'B-SPORTLAB - Dr. Federico Baldassarre | Sports Nutrition Biologist' : 'B-SPORTLAB - Dr. Federico Baldassarre | Biologo Nutrizionista Sportivo') + ') Tj\n';
+      s += '0.25 0.55 0.05 rg\n/F2 9 Tf\n1 0 0 1 40.00 805.00 Tm\n(' + sanitizePdfText('B-SPORTLAB - Federico Baldassarre | Fitness & Performance') + ') Tj\n';
       s += '0.3 0.35 0.4 rg\n/F1 8 Tf\n1 0 0 1 465.00 805.00 Tm\n(www.b-sportlab.com) Tj\n';
       s += '0.75 0.75 0.75 rg\n/F1 8 Tf\n1 0 0 1 40.00 795.00 Tm\n(--------------------------------------------------------------------------------) Tj\n';
       s += 'ET\n';
@@ -2512,7 +2512,7 @@ mealsListPdf.forEach((m) => {
     s += '0.2 0.25 0.3 rg\n/F1 7 Tf\n1 0 0 1 410.00 24.00 Tm\n(Torino - Corso Moncalieri 47) Tj\n';
     s += '0.2 0.25 0.3 rg\n/F1 7 Tf\n1 0 0 1 410.00 15.00 Tm\n(Sanremo - Piazza C. Colombo 4) Tj\n';
     // Copyright B-sportlab
-    s += '0.45 0.5 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 40.00 8.00 Tm\n(' + sanitizePdfText(isDe ? 'Copyright (c) 2026 B-sportlab - Dr. Federico Baldassarre. Alle Rechte vorbehalten.' : isFr ? 'Copyright (c) 2026 B-sportlab - Dr Federico Baldassarre. Tous droits reserves.' : isEn ? 'Copyright (c) 2026 B-sportlab - Dr. Federico Baldassarre. All rights reserved.' : 'Copyright (c) 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati - Biologo Nutrizionista Sportivo') + ') Tj\n';
+    s += '0.45 0.5 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 40.00 8.00 Tm\n(' + sanitizePdfText(isDe ? 'Copyright (c) 2026 B-sportlab - Federico Baldassarre. Alle Rechte vorbehalten.' : isFr ? 'Copyright (c) 2026 B-sportlab - Federico Baldassarre. Tous droits reserves.' : isEn ? 'Copyright (c) 2026 B-sportlab - Federico Baldassarre. All rights reserved.' : 'Copyright (c) 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati - Fitness & Performance') + ') Tj\n';
     s += 'ET\n';
 
     contentStreams.push(s);
@@ -2681,16 +2681,16 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   if (hasLogo) {
     s += 'q\n48 0 0 48 40.00 746.00 cm\n/Im1 Do\nQ\n';
     s += 'BT\n';
-    s += '0.1 0.15 0.2 rg\n/F2 13 Tf\n1 0 0 1 98.00 778.00 Tm\n(Dr. Federico Baldassarre) Tj\n';
-    s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 764.00 Tm\n(' + sanitize(isDe ? 'Sport-Ernaehrungsbiologe | B-sportlab' : isFr ? 'Biologiste Nutritionniste du Sport | B-sportlab' : isEn ? 'Sports Nutrition Biologist | B-sportlab' : 'Biologo Nutrizionista Sportivo | B-sportlab') + ') Tj\n';
-    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 360.00 780.00 Tm\n(' + sanitize(isDe ? 'Praxen: Turin - C.so Moncalieri 47' : isFr ? 'Cabinets: Turin - C.so Moncalieri 47' : isEn ? 'Offices: Turin - C.so Moncalieri 47' : 'Sedi: Torino - C.so Moncalieri 47') + ') Tj\n';
+    s += '0.1 0.15 0.2 rg\n/F2 13 Tf\n1 0 0 1 98.00 778.00 Tm\n(Federico Baldassarre) Tj\n';
+    s += '0.35 0.4 0.45 rg\n/F1 9 Tf\n1 0 0 1 98.00 764.00 Tm\n(' + sanitize('Fitness & Performance | B-sportlab') + ') Tj\n';
+    s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 360.00 780.00 Tm\n(' + sanitize(isDe ? 'Standorte: Turin - C.so Moncalieri 47' : isFr ? 'Lieux: Turin - C.so Moncalieri 47' : isEn ? 'Locations: Turin - C.so Moncalieri 47' : 'Sedi: Torino - C.so Moncalieri 47') + ') Tj\n';
     s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 360.00 769.00 Tm\n(Sanremo - P.za Colombo 4) Tj\n';
     s += '0.2 0.25 0.3 rg\n/F1 7.5 Tf\n1 0 0 1 360.00 758.00 Tm\n(Tel: +39 3519246513 | www.b-sportlab.com) Tj\n';
     s += 'ET\n';
   } else {
     s += 'BT\n';
-    s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 40.00 780.00 Tm\n(Dr. Federico Baldassarre - B-sportlab) Tj\n';
-    s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(' + sanitize(isDe ? 'Sport-Ernaehrungsbiologe | Anthropometrie-Bericht' : isFr ? 'Biologiste Nutritionniste du Sport | Analyse Anthropometrique' : isEn ? 'Sports Nutrition Biologist | Anthropometric Report' : 'Biologo Nutrizionista Sportivo | Valutazione Antropometrica') + ') Tj\n';
+    s += '0.1 0.15 0.2 rg\n/F2 14 Tf\n1 0 0 1 40.00 780.00 Tm\n(Federico Baldassarre - B-sportlab) Tj\n';
+    s += '0.35 0.4 0.45 rg\n/F1 9.5 Tf\n1 0 0 1 40.00 765.00 Tm\n(' + sanitize(isDe ? 'Fitness & Performance | Anthropometrie-Bericht' : isFr ? 'Fitness & Performance | Analyse Anthropometrique' : isEn ? 'Fitness & Performance | Anthropometric Report' : 'Fitness & Performance | Valutazione Antropometrica') + ') Tj\n';
     s += '0.2 0.25 0.3 rg\n/F1 8 Tf\n1 0 0 1 360.00 770.00 Tm\n(Tel: +39 3519246513 | www.b-sportlab.com) Tj\n';
     s += 'ET\n';
   }
@@ -3008,14 +3008,14 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
 
   // ─── RIGA 4: VALUTAZIONE CLINICA DEL NUTRIZIONISTA (y=54..186) ──────────────
   s += 'BT\n';
-  s += '0.10 0.45 0.20 rg\n/F2 9 Tf\n1 0 0 1 40.00 184.00 Tm\n(' + sanitize(isDe ? '5. KLINISCHE BEWERTUNG DES ERNAEHRUNGSBERATERS' : isFr ? '5. EVALUATION CLINIQUE DU NUTRITIONNISTE' : isEn ? '5. NUTRITIONIST CLINICAL ASSESSMENT' : '5. VALUTAZIONE CLINICA DEL NUTRIZIONISTA') + ') Tj\n';
+  s += '0.10 0.45 0.20 rg\n/F2 9 Tf\n1 0 0 1 40.00 184.00 Tm\n(' + sanitize(isDe ? '5. KOERPERZUSAMMENSETZUNG & BEWERTUNG' : isFr ? '5. EVALUATION ANTHROPOMETRIQUE' : isEn ? '5. BODY COMPOSITION ASSESSMENT' : '5. VALUTAZIONE COMPOSIZIONE CORPOREA') + ') Tj\n';
   s += 'ET\n';
 
   s += 'q\n0.95 0.98 0.94 rg\n40.00 54.00 515.00 124.00 re\nf\nQ\n';
   s += 'q\n0.65 0.85 0.65 RG\n0.8 w\n40.00 54.00 515.00 124.00 re\ns\nQ\n';
 
   s += 'BT\n';
-  s += '0.10 0.35 0.15 rg\n/F2 8.2 Tf\n1 0 0 1 50.00 165.00 Tm\n(' + sanitize(isDe ? 'Klinische Zusammenfassung & Ziele (kg Fett / Muskel):' : isFr ? 'Compte-rendu & Objectifs (kg graisse / muscle) :' : isEn ? 'Clinical Summary & Fat/Muscle Targets (kg):' : 'Referto, Obiettivi (kg grasso / muscolo) e Diagnosi Funzionale:') + ') Tj\n';
+  s += '0.10 0.35 0.15 rg\n/F2 8.2 Tf\n1 0 0 1 50.00 165.00 Tm\n(' + sanitize(isDe ? 'Zusammenfassung & Ziele (kg Fett / Muskel):' : isFr ? 'Compte-rendu & Objectifs (kg graisse / muscle) :' : isEn ? 'Summary & Fat/Muscle Targets (kg):' : 'Riepilogo, Obiettivi (kg grasso / muscolo) e Valutazione:') + ') Tj\n';
   s += '0.15 0.25 0.15 rg\n/F1 8.0 Tf\n';
 
   const fallbackDiag = isDe
@@ -3052,14 +3052,14 @@ export function buildAntropoPdfData({ norm, visit, lang = 'it' }) {
   s += '0.2 0.25 0.3 rg\n/F1 7.5 Tf\n1 0 0 1 40.00 23.00 Tm\n(+39 3519246513) Tj\n';
 
   s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 220.00 34.00 Tm\n(' + sanitize(isDe ? 'USt-IdNr.: 13364110018' : isFr ? 'TVA : 13364110018' : isEn ? 'VAT: 13364110018' : 'P. IVA: 13364110018') + ') Tj\n';
-  s += '0.45 0.5 0.55 rg\n/F1 7.5 Tf\n1 0 0 1 220.00 23.00 Tm\n(' + sanitize(isDe ? 'B-sportlab  |  Anthropometrie-Bericht' : isFr ? 'B-sportlab  |  Rapport Anthropometrique' : isEn ? 'B-sportlab  |  Anthropometric Report' : 'B-sportlab  |  Referto Antropometrico') + ') Tj\n';
+  s += '0.45 0.5 0.55 rg\n/F1 7.5 Tf\n1 0 0 1 220.00 23.00 Tm\n(' + sanitize(isDe ? 'B-sportlab  |  Anthropometrie-Bericht' : isFr ? 'B-sportlab  |  Rapport Anthropometrique' : isEn ? 'B-sportlab  |  Anthropometric Report' : 'B-sportlab  |  Report Antropometrico') + ') Tj\n';
 
   s += '0.32 0.65 0.05 rg\n/F2 7.5 Tf\n1 0 0 1 410.00 34.00 Tm\n(' + sanitize(isDe ? 'Praxen:' : isFr ? 'Adresses:' : isEn ? 'Locations:' : 'Indirizzo:') + ') Tj\n';
   s += '0.2 0.25 0.3 rg\n/F1 7 Tf\n1 0 0 1 410.00 24.00 Tm\n(Torino - Corso Moncalieri 47) Tj\n';
   s += '0.2 0.25 0.3 rg\n/F1 7 Tf\n1 0 0 1 410.00 15.00 Tm\n(Sanremo - Piazza C. Colombo 4) Tj\n';
 
   // LINEA COPYRIGHT B-SPORTLAB
-  s += '0.45 0.5 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 40.00 8.00 Tm\n(' + sanitize(isDe ? 'Copyright (c) 2026 B-sportlab - Dr. Federico Baldassarre. Alle Rechte vorbehalten.' : isFr ? 'Copyright (c) 2026 B-sportlab - Dr Federico Baldassarre. Tous droits reserves.' : isEn ? 'Copyright (c) 2026 B-sportlab - Dr. Federico Baldassarre. All rights reserved.' : 'Copyright (c) 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati - Biologo Nutrizionista Sportivo') + ') Tj\n';
+  s += '0.45 0.5 0.55 rg\n/F1 6.5 Tf\n1 0 0 1 40.00 8.00 Tm\n(' + sanitize(isDe ? 'Copyright (c) 2026 B-sportlab - Federico Baldassarre. Alle Rechte vorbehalten.' : isFr ? 'Copyright (c) 2026 B-sportlab - Federico Baldassarre. Tous droits reserves.' : isEn ? 'Copyright (c) 2026 B-sportlab - Federico Baldassarre. All rights reserved.' : 'Copyright (c) 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati - Fitness & Performance') + ') Tj\n';
   s += 'ET\n';
 
   let imgBinaryStr = '';
@@ -3122,7 +3122,7 @@ export async function openAntropoReportPdf({ norm, visit, lang = 'it', mode = 'o
     throw new Error(lang === 'de' ? 'Keine Messdaten verfügbar.' : lang === 'fr' ? 'Aucune mesure disponible.' : lang === 'en' ? 'No visit data available.' : 'Dati della visita non disponibili.');
   }
   const pdfBytes = buildAntropoPdfData({ norm, visit, lang });
-  const filename = `Referto_Antropometria_${(norm?.codice || 'Bsportlab').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(visit.data || 'visita').split('/').join('-')}.pdf`;
+  const filename = `Report_Antropometria_${(norm?.codice || 'Bsportlab').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(visit.data || 'checkin').split('/').join('-')}.pdf`;
 
   if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
     const b64 = bytesToBase64(pdfBytes);
@@ -3396,11 +3396,11 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
     if (!ultima || !res.grasso) return;
     try {
       setDownloading(true);
-      setDownloadMsg(lang === 'de' ? "Anthropometrie-PDF wird erstellt..." : lang === 'fr' ? "Génération du rapport anthropométrique PDF en cours..." : lang === 'en' ? "Generating anthropometric PDF report..." : "Generazione referto antropometrico PDF in corso...");
+      setDownloadMsg(lang === 'de' ? "Anthropometrie-PDF wird erstellt..." : lang === 'fr' ? "Génération du rapport anthropométrique PDF en cours..." : lang === 'en' ? "Generating anthropometric PDF report..." : "Generazione report antropometrico PDF in corso...");
       const { url, filename } = await openAntropoReportPdf({ norm, visit: ultima, lang, mode: 'download' });
       setPdfFilename(filename);
       setPdfDownloadUrl(url);
-      setDownloadMsg(lang === 'de' ? "✅ PDF-Bericht erfolgreich erstellt!" : lang === 'fr' ? "✅ Rapport PDF généré avec succès !" : lang === 'en' ? "✅ PDF report generated successfully!" : "✅ Referto PDF generato con successo!");
+      setDownloadMsg(lang === 'de' ? "✅ PDF-Bericht erfolgreich erstellt!" : lang === 'fr' ? "✅ Rapport PDF généré avec succès !" : lang === 'en' ? "✅ PDF report generated successfully!" : "✅ Report PDF generato con successo!");
       setTimeout(() => setDownloadMsg(""), 12000);
     } catch (err) {
       console.error("Errore creazione PDF antropometria:", err);
@@ -3413,8 +3413,8 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
   if (!ultima || !res.grasso) {
     const patientTag = [norm.anagrafica?.nome, norm.anagrafica?.cognome].filter(Boolean).join(' ') || norm.codice || '';
     const waText = lang === 'it'
-      ? `Ciao Dott. Baldassarre, sono ${patientTag ? patientTag + ' ' : ''}(${norm.codice || ''}) e vorrei fissare un appuntamento per una visita plicometrica (composizione corporea).`
-      : `Hi Dr. Baldassarre, I am ${patientTag ? patientTag + ' ' : ''}(${norm.codice || ''}) and I would like to book an appointment for a skinfold & body composition assessment.`;
+      ? `Ciao Federico Baldassarre, sono ${patientTag ? patientTag + ' ' : ''}(${norm.codice || ''}) e vorrei fissare un appuntamento per una rilevazione plicometrica (composizione corporea).`
+      : `Hi Federico Baldassarre, I am ${patientTag ? patientTag + ' ' : ''}(${norm.codice || ''}) and I would like to book an appointment for a skinfold & body composition assessment.`;
     const waUrl = `https://wa.me/393519246513?text=${encodeURIComponent(waText)}`;
 
     return (
@@ -3448,7 +3448,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
               ? 'Prendre RDV pour un bilan sur WhatsApp'
               : lang === 'en'
               ? 'Book body composition visit on WhatsApp'
-              : 'Contatta il dottore su WhatsApp per prenotare'}
+              : 'Contatta Federico Baldassarre su WhatsApp per prenotare'}
           </Text>
         </TouchableOpacity>
         <Text style={{ fontSize: 10.5, color: '#64748B', textAlign: 'center', marginTop: 8 }}>
@@ -3589,7 +3589,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
         {formatDiagnosiClinica(res, lang) ? (
           <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 10, padding: 12, marginTop: 14 }}>
             <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#166534', marginBottom: 4 }}>
-              🩺 {lang === 'de' ? 'Klinische Auswertung:' : lang === 'fr' ? 'Évaluation Clinique du Nutritionniste :' : lang === 'en' ? 'Nutritionist Clinical Assessment:' : 'Valutazione Clinica del Nutrizionista:'}
+              📊 {lang === 'de' ? 'Körperzusammensetzung — Auswertung:' : lang === 'fr' ? 'Évaluation de la Composition Corporelle :' : lang === 'en' ? 'Body Composition Assessment:' : 'Valutazione Composizione Corporea:'}
             </Text>
             <Text style={{ fontSize: 12, color: '#14532D', lineHeight: 17 }}>
               {formatDiagnosiClinica(res, lang)}
@@ -3616,8 +3616,8 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
           >
             <Text style={[s.btnTxt, { color: '#FFFFFF', fontWeight: 'bold' }]}>
               {downloading
-                ? (lang === 'de' ? '⏳ PDF-Bericht wird erstellt...' : lang === 'fr' ? '⏳ Génération du rapport PDF...' : lang === 'en' ? '⏳ Generating PDF Report...' : '⏳ Generazione Referto PDF...')
-                : (lang === 'de' ? '📥 Anthropometrie-Bericht herunterladen (PDF)' : lang === 'fr' ? '📥 Télécharger le Rapport Anthropométrique (PDF)' : lang === 'en' ? '📥 Download Anthropometric Report (PDF)' : '📥 Scarica Referto Antropometrico (PDF)')}
+                ? (lang === 'de' ? '⏳ PDF-Bericht wird erstellt...' : lang === 'fr' ? '⏳ Génération du rapport PDF...' : lang === 'en' ? '⏳ Generating PDF Report...' : '⏳ Generazione Report PDF...')
+                : (lang === 'de' ? '📥 Anthropometrie-Bericht herunterladen (PDF)' : lang === 'fr' ? '📥 Télécharger le Rapport Anthropométrique (PDF)' : lang === 'en' ? '📥 Download Anthropometric Report (PDF)' : '📥 Scarica Report Antropometrico (PDF)')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -3642,7 +3642,7 @@ export function ComposizioneCorporeaTab({ paziente, lang = 'it' }) {
               }}
             >
               <Text style={[s.btnTxt, { color: '#FFFFFF', fontWeight: 'bold', fontSize: 13 }]}>
-                📄 {lang === 'de' ? 'Hier tippen, um PDF zu öffnen / speichern' : lang === 'fr' ? 'Appuyez ici pour Ouvrir / Enregistrer le PDF' : lang === 'en' ? 'Tap here to Open / Save PDF Report' : 'Tocca qui per Aprire / Salvare il Referto PDF'} ({pdfFilename})
+                📄 {lang === 'de' ? 'Hier tippen, um PDF zu öffnen / speichern' : lang === 'fr' ? 'Appuyez ici pour Ouvrir / Enregistrer le PDF' : lang === 'en' ? 'Tap here to Open / Save PDF Report' : 'Tocca qui per Aprire / Salvare il Report PDF'} ({pdfFilename})
               </Text>
             </TouchableOpacity>
           </View>
@@ -4195,7 +4195,7 @@ export function ProfileTab({
             B-SPORTLAB
           </Text>
           <Text style={{ fontSize: 13, fontWeight: "700", color: "#475569" }}>
-            Dr. Federico Baldassarre • {lang === 'de' ? 'Sport-Ernährungsbiologe' : lang === 'fr' ? 'Biologiste Nutritionniste du Sport' : lang === 'en' ? 'Sports Nutrition Biologist' : 'Biologo Nutrizionista Sportivo'}
+            Federico Baldassarre • Fitness & Performance
           </Text>
         </View>
 
@@ -4249,7 +4249,7 @@ export function ProfileTab({
         {/* ─── NOTA DEL GIORNO DEL DOTTORE (SE PRESENTE) ─── */}
         {daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
           <View style={{ marginBottom: 10, padding: 8, backgroundColor: "#EFF6FF", borderRadius: 6, borderWidth: 1, borderColor: "#BFDBFE" }}>
-            <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 {lang === 'de' ? 'Hinweis vom Berater für heute:' : lang === 'fr' ? 'Note du Docteur pour aujourd’hui :' : lang === 'en' ? 'Doctor’s Note for today:' : 'Nota del Dottore per oggi:'}</Text>
+            <Text style={[s.bold, { color: "#1D4ED8", fontSize: 12 }]}>📌 {lang === 'de' ? 'Hinweis von Federico Baldassarre für heute:' : lang === 'fr' ? 'Note de Federico Baldassarre pour aujourd’hui :' : lang === 'en' ? 'Note from Federico Baldassarre for today:' : 'Nota di Federico Baldassarre per oggi:'}</Text>
             <Text style={[s.txt, { fontSize: 12, color: "#1E40AF", marginTop: 2 }]}>
               {daily.curAthleteDay.nota_giorno}
             </Text>
@@ -4294,7 +4294,7 @@ export function ProfileTab({
             })
           ) : (
             <Text style={[s.txt, { fontStyle: "italic", fontSize: 12 }]}>
-              {lang === "de" ? "Keine Supplemente verordnet." : lang === "fr" ? "Aucun complément prescrit." : lang === "en" ? "No supplements prescribed." : "Nessun integratore prescritto."}
+              {lang === "de" ? "Keine Supplemente empfohlen." : lang === "fr" ? "Aucun complément conseillé." : lang === "en" ? "No supplements suggested." : "Nessun integratore consigliato."}
             </Text>
           )}
         </View>
@@ -4303,7 +4303,7 @@ export function ProfileTab({
         {norm.note_dottore && norm.mostra_note_dottore !== false ? (
           <View style={{ marginTop: 10, borderTopWidth: 1, borderColor: "#CBD5E1", paddingTop: 10 }}>
             <Text style={[s.bold, { fontSize: 14, marginBottom: 4 }]}>
-              {lang === 'de' ? 'Hinweise & Empfehlungen vom Berater:' : lang === 'fr' ? 'Notes & Indications du Docteur :' : lang === 'en' ? 'Doctor’s Notes & Indications:' : 'Note & Indicazioni del Dottore:'}
+              {lang === 'de' ? 'Hinweise & Empfehlungen von Federico Baldassarre:' : lang === 'fr' ? 'Notes & Indications de Federico Baldassarre :' : lang === 'en' ? 'Notes & Indications from Federico Baldassarre:' : 'Note & Indicazioni di Federico Baldassarre:'}
             </Text>
             <Text style={[s.txt, { fontSize: 12, color: "#334155" }]}>
               {norm.note_dottore}
@@ -4368,8 +4368,8 @@ export function ProfileTab({
           onPress={() => {
             const pIdLabel = nomePaziente ? `${nomePaziente} (${norm.codice})` : norm.codice;
             const waText = lang === 'it'
-              ? `Ciao Dott. Baldassarre, ti scrivo dal mio profilo B-sportlab (${pIdLabel}) perché ho bisogno di un confronto sul mio piano.`
-              : `Hello Dr. Baldassarre, I am reaching out from my B-sportlab profile (${pIdLabel}) regarding my nutrition plan.`;
+              ? `Ciao Federico Baldassarre, ti scrivo dal mio profilo B-sportlab (${pIdLabel}) perché ho bisogno di un confronto sul mio programma.`
+              : `Hello Federico Baldassarre, I am reaching out from my B-sportlab profile (${pIdLabel}) regarding my program.`;
             Linking.openURL(`https://wa.me/${DOCTOR_WHATSAPP_NUMBER}?text=${encodeURIComponent(waText)}`);
           }}
           style={{
@@ -4386,7 +4386,7 @@ export function ProfileTab({
           }}
         >
           <Text style={{ fontSize: 13.5, fontWeight: "bold", color: "#FFFFFF", textAlign: "center" }}>
-            💬 {lang === "de" ? "Dr. Baldassarre per WhatsApp kontaktieren" : lang === "fr" ? "Contacter le Dr Baldassarre sur WhatsApp" : lang === "en" ? "Message Dr. Baldassarre on WhatsApp" : "Contatta il Dott. Baldassarre su WhatsApp"}
+            💬 {lang === "de" ? "Federico Baldassarre per WhatsApp kontaktieren" : lang === "fr" ? "Contacter Federico Baldassarre sur WhatsApp" : lang === "en" ? "Message Federico Baldassarre on WhatsApp" : "Contatta Federico Baldassarre su WhatsApp"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -4395,6 +4395,15 @@ export function ProfileTab({
       <View style={{ marginTop: 20, marginBottom: 8, alignItems: "center" }}>
         <Text style={{ fontSize: 11, color: "#94A3B8", textAlign: "center" }}>
           {lang === 'de' ? '© 2026 B-sportlab von Federico Baldassarre. Alle Rechte vorbehalten.\nSoftware und Inhalte urheberrechtlich geschützt.' : lang === 'fr' ? '© 2026 B-sportlab par Federico Baldassarre. Tous droits réservés.\nLogiciel et contenus protégés par le droit d’auteur.' : lang === 'en' ? '© 2026 B-sportlab by Federico Baldassarre. All rights reserved.\nSoftware and contents protected by copyright.' : '© 2026 B-sportlab di Federico Baldassarre. Tutti i diritti riservati.\nSoftware e contenuti protetti da copyright.'}
+        </Text>
+        <Text style={{ fontSize: 10, color: "#64748B", textAlign: "center", marginTop: 6, paddingHorizontal: 10, lineHeight: 14 }}>
+          {lang === 'de'
+            ? 'Die App (einschließlich KI-Schätzungen, anthropometrischer Berechnungen und Makro-/Kalorienziele) dient ausschließlich Informations-, Bildungs- und Fitness-Tracking-Zwecken. Sie stellt keine Diagnose, Diätverschreibung oder medizinische Beratung dar.'
+            : lang === 'fr'
+            ? 'L’application (y compris les estimations IA, les calculs anthropométriques et les objectifs de macros/calories) a un but exclusivement informatif, éducatif et de suivi fitness. Elle ne fournit ni diagnostic, ni prescription diététique, ni avis médical.'
+            : lang === 'en'
+            ? 'This app (including AI estimates, anthropometric calculations, and macro/calorie targets) is for informational, educational, and fitness-tracking purposes only. It does not provide diagnoses, dietary prescriptions, or medical advice.'
+            : 'L’app (incluse stime AI, calcoli antropometrici e obiettivi di macro/calorie) ha scopo esclusivamente informativo, educativo e di monitoraggio fitness. Non fornisce diagnosi, prescrizioni dietetiche o pareri medici.'}
         </Text>
       </View>
 
@@ -5396,7 +5405,7 @@ export function DiarioLiberoView({
     }
     if (!pic) return;
     if (!patientCode) {
-      setCustomError(lang === 'de' ? 'Patientencode fehlt.' : lang === 'fr' ? 'Code patient manquant.' : lang === 'en' ? 'Missing patient code.' : 'Codice paziente mancante.');
+      setCustomError(lang === 'de' ? 'Persönlicher Code fehlt.' : lang === 'fr' ? 'Code personnel manquant.' : lang === 'en' ? 'Missing personal code.' : 'Codice personale mancante.');
       return;
     }
     setLabelScanLoading(true);
@@ -5489,7 +5498,7 @@ export function DiarioLiberoView({
 
   const runAiAnalysis = async ({ mode, photoData, audioData, noteText }) => {
     if (!patientCode) {
-      setAiError(lang === 'de' ? 'Patientencode fehlt.' : lang === 'fr' ? 'Code patient manquant.' : lang === 'en' ? 'Missing patient code.' : 'Codice paziente mancante.');
+      setAiError(lang === 'de' ? 'Persönlicher Code fehlt.' : lang === 'fr' ? 'Code personnel manquant.' : lang === 'en' ? 'Missing personal code.' : 'Codice personale mancante.');
       return;
     }
     setAiLoading(true);
