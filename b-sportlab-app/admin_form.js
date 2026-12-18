@@ -2459,11 +2459,6 @@ export default function AdminForm({
             <View style={{ marginTop: 14 }}>
               <View style={s.rowBet}>
                 <Text style={[s.bold, { color: LIME_TEXT }]}>🔥 Tipologie Giorni di Allenamento (Fino a 10):</Text>
-                {(cur.piano_dati?.workouts_fitness || []).length < 10 ? (
-                  <TouchableOpacity onPress={handleAddWorkout}>
-                    <Text style={{ color: LIME_TEXT, fontWeight: 'bold', fontSize: 13 }}>+ Aggiungi Tipo (max 10)</Text>
-                  </TouchableOpacity>
-                ) : null}
               </View>
 
               {(cur.piano_dati?.workouts_fitness || []).map((w, idx) => {
@@ -2729,6 +2724,15 @@ export default function AdminForm({
                   </View>
                 );
               })}
+
+              {(cur.piano_dati?.workouts_fitness || []).length < 10 ? (
+                <TouchableOpacity
+                  onPress={handleAddWorkout}
+                  style={[s.sBtn, { marginTop: 10, backgroundColor: '#F7FEE7', borderColor: '#84CC16' }]}
+                >
+                  <Text style={[s.sBtnTxt, { color: LIME_TEXT }]}>+ Aggiungi Tipo Allenamento (max 10)</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
         ) : null}
