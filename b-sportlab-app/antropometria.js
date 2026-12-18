@@ -205,11 +205,14 @@ export function calcolaAntropometria(input = {}) {
   fatPct = Number(Math.max(3.5, Math.min(55, fatPct)).toFixed(2));
   const grassoKg = Number(((peso * fatPct) / 100).toFixed(2));
 
-  // Ripartizione grasso (% su peso corporeo): essenziale 5% M / 8% F; sottocutaneo + viscerale = fatPct
+  // Ripartizione grasso (% su peso corporeo e kg): essenziale 5% M / 8% F; sottocutaneo + viscerale = fatPct
   const grassoEssenzialePct = isM ? 5.0 : 8.0;
   const subFatRatio = Math.max(0.25, Math.min(0.60, 0.58 - (0.004 * eta)));
   const grassoSottocutaneoPct = Number((fatPct * subFatRatio).toFixed(2));
   const grassoVisceralePct = Number(Math.max(0.5, fatPct - grassoSottocutaneoPct).toFixed(2));
+  const grassoEssenzialeKg = Number(((peso * grassoEssenzialePct) / 100).toFixed(2));
+  const grassoSottocutaneoKg = Number((grassoKg * subFatRatio).toFixed(2));
+  const grassoVisceraleKg = Number(Math.max(0, grassoKg - grassoSottocutaneoKg).toFixed(2));
 
   // ─── 3. MASSA MAGRA (FFM) E DISTRETTI MUSCOLARI (Superiore + Inferiore = SMM) ───
   const ffmKg = Number((peso - grassoKg).toFixed(2));
@@ -302,9 +305,13 @@ export function calcolaAntropometria(input = {}) {
   // Generazione diagnosi clinica automatica
   const diagnosi = generaDiagnosiClinica({
     peso,
+    eta,
+    grassoKg,
     fatPct,
+    muscoloKg,
     muscoloPct,
     muscoloSuFFMPct,
+    ffmKg,
     scoreSup,
     scoreInf,
     biotipoOsseo,
@@ -332,6 +339,9 @@ export function calcolaAntropometria(input = {}) {
       essenziale: grassoEssenzialePct,
       viscerale: grassoVisceralePct,
       sottocutaneo: grassoSottocutaneoPct,
+      essenzialeKg: grassoEssenzialeKg,
+      visceraleKg: grassoVisceraleKg,
+      sottocutaneoKg: grassoSottocutaneoKg,
     },
     muscolo: {
       kg: muscoloKg,
@@ -400,9 +410,13 @@ export function calcolaAntropometria(input = {}) {
  */
 export function generaDiagnosiClinica({
   peso,
+  eta = 30,
+  grassoKg = null,
   fatPct,
+  muscoloKg = null,
   muscoloPct,
   muscoloSuFFMPct,
+  ffmKg = null,
   scoreSup,
   scoreInf,
   biotipoOsseo,
@@ -411,100 +425,130 @@ export function generaDiagnosiClinica({
   bmrHarrisBenedict,
   lang = 'it',
 }) {
-  const fatOttimale = isM ? 10.0 : 17.0;
+  const ageNum = Number(eta) || 30;
+  const fatOttimale = isM ? (ageNum >= 45 ? 13.0 : 11.0) : (ageNum >= 45 ? 22.0 : 17.0);
+  const muscTargetFfmPct = isM ? (ageNum >= 45 ? 51.0 : 54.0) : (ageNum >= 45 ? 46.0 : 49.0);
+  const pesoNum = Number(peso) || 70;
+  const actFatKg = grassoKg !== null && grassoKg !== undefined ? Number(grassoKg) : (pesoNum * (Number(fatPct) || 0)) / 100;
+  const actFfmKg = ffmKg !== null && ffmKg !== undefined ? Number(ffmKg) : Math.max(10, pesoNum - actFatKg);
+  const actMuscKg = muscoloKg !== null && muscoloKg !== undefined ? Number(muscoloKg) : (pesoNum * (Number(muscoloPct) || 0)) / 100;
+
+  const targetMuscKg = (actFfmKg * muscTargetFfmPct) / 100;
+  const deltaMuscKg = Number((targetMuscKg - actMuscKg).toFixed(1));
+  const needMuscGain = deltaMuscKg > 0.4;
+
+  const targetFfmAdj = actFfmKg + (needMuscGain ? deltaMuscKg : 0);
+  const pesoTargetKg = Number((targetFfmAdj / (1 - fatOttimale / 100)).toFixed(1));
+  const fatTargetKg = pesoTargetKg * (fatOttimale / 100);
+  const deltaFatKg = Number((fatTargetKg - actFatKg).toFixed(1));
+
   const fatDiff = (fatPct - fatOttimale).toFixed(1);
   const bmrDiff = bmrFITcompX - Math.round(bmrHarrisBenedict);
 
   if (lang === 'en') {
     const bioEn = biotipoOsseo === 'LONGILINEA' ? 'slender' : biotipoOsseo === 'ROBUSTA' ? 'robust' : 'balanced';
-    const gFat = fatPct < (isM ? 7.0 : 14.0)
-      ? `a very low body fat percentage of ${fatPct}%, optimal for peak athletic performance and definition.`
-      : fatPct <= fatOttimale
-      ? `a body fat percentage of ${fatPct}%, in optimal athletic balance and health.`
-      : `a body fat percentage of ${fatPct}% (+${fatDiff}% above fitness target), with strong room for body recomposition.`;
+    const gFat = fatPct < (isM ? 6.5 : 13.5)
+      ? `a very low body fat of ${fatPct}% (optional +${Math.max(0.5, deltaFatKg).toFixed(1)} kg safety reserve), optimal for peak performance.`
+      : fatPct <= fatOttimale + 0.5
+      ? `an optimal body fat of ${fatPct}% (target ~${fatOttimale}%, maintain current fat mass).`
+      : `a body fat of ${fatPct}% (+${fatDiff}% vs ${fatOttimale}% target): recommended fat change ${deltaFatKg.toFixed(1)} kg (target weight ~${pesoTargetKg} kg).`;
+    const gMuscGoal = needMuscGain
+      ? `Recommended muscle gain: +${deltaMuscKg.toFixed(1)} kg.`
+      : `Muscle mass (${muscoloSuFFMPct}% of FFM) is already in target range (0.0 kg needed, maintain).`;
     const gDist = Math.abs(scoreSup - scoreInf) <= 1.0
-      ? `Muscle development is well balanced between upper (${scoreSup}/10) and lower body (${scoreInf}/10).`
+      ? `Upper (${scoreSup}/10) and lower body (${scoreInf}/10) are well balanced.`
       : scoreInf > scoreSup
-      ? `Lower body musculature (${scoreInf}/10) is well developed compared to upper body (${scoreSup}/10). Focused upper-body resistance work is recommended.`
-      : `Upper body musculature (${scoreSup}/10) shows strong development compared to lower body (${scoreInf}/10). Targeted lower-body strength work is recommended.`;
+      ? `Lower body (${scoreInf}/10) dominates over upper body (${scoreSup}/10); focused upper-body work advised.`
+      : `Upper body (${scoreSup}/10) is stronger than lower body (${scoreInf}/10); targeted leg work advised.`;
     const nBmr = bmrDiff > 100
-      ? `Thanks to high active muscle mass (${muscoloPct}% of body weight, ${muscoloSuFFMPct}% of fat-free mass), real resting metabolic rate is ${bmrFITcompX} kcal/day, significantly higher (+${bmrDiff} kcal) than generic standard estimates.`
-      : `Calculated resting metabolic rate is ${bmrFITcompX} kcal/day, consistent with current body composition.`;
-    return `Body weight (${peso} kg, ${bioEn} bone frame) reflects the sum of muscle, fat, bone, and fluids. The athlete presents ${gFat}\nMuscle mass accounts for ${muscoloSuFFMPct}% of fat-free mass. ${gDist}\n${nBmr}`;
+      ? `Active muscle raises real resting BMR to ${bmrFITcompX} kcal/day (+${bmrDiff} kcal vs standard estimates).`
+      : `Calculated resting BMR is ${bmrFITcompX} kcal/day.`;
+    return `Weight ${peso} kg (${bioEn} bone frame): ${gFat} ${gMuscGoal} ${gDist} ${nBmr}`;
   }
 
   if (lang === 'fr') {
     const bioFr = biotipoOsseo === 'LONGILINEA' ? 'longiligne' : biotipoOsseo === 'ROBUSTA' ? 'robuste' : 'normoligne';
-    const gFat = fatPct < (isM ? 7.0 : 14.0)
-      ? `un taux de masse grasse très faible de ${fatPct} %, optimal pour la performance sportive et la définition.`
-      : fatPct <= fatOttimale
-      ? `un taux de masse grasse de ${fatPct} %, en parfait équilibre athlétique et de santé.`
-      : `un taux de masse grasse de ${fatPct} % (+${fatDiff} % par rapport à l'objectif fitness), avec une bonne marge de recomposition corporelle.`;
+    const gFat = fatPct < (isM ? 6.5 : 13.5)
+      ? `une masse grasse tres basse de ${fatPct}% (+${Math.max(0.5, deltaFatKg).toFixed(1)} kg possibles en reserve), optimale pour la performance.`
+      : fatPct <= fatOttimale + 0.5
+      ? `une masse grasse optimale de ${fatPct}% (objectif ~${fatOttimale}%, maintien).`
+      : `une masse grasse de ${fatPct}% (+${fatDiff}% vs objectif ${fatOttimale}%) : objectif graisse ${deltaFatKg.toFixed(1)} kg (poids cible ~${pesoTargetKg} kg).`;
+    const gMuscGoal = needMuscGain
+      ? `Gain musculaire conseille : +${deltaMuscKg.toFixed(1)} kg.`
+      : `Masse musculaire (${muscoloSuFFMPct}% FFM) dans la cible (0.0 kg a prendre, maintien).`;
     const gDist = Math.abs(scoreSup - scoreInf) <= 1.0
-      ? `Les masses musculaires sont bien équilibrées entre le haut (${scoreSup}/10) et le bas du corps (${scoreInf}/10).`
+      ? `Haut (${scoreSup}/10) et bas du corps (${scoreInf}/10) bien equilibres.`
       : scoreInf > scoreSup
-      ? `Le bas du corps (${scoreInf}/10) est particulièrement développé par rapport au haut du corps (${scoreSup}/10). Un renforcement ciblé du haut du corps est conseillé.`
-      : `Le haut du corps (${scoreSup}/10) présente un très bon développement par rapport au bas (${scoreInf}/10). Un travail ciblé des membres inférieurs est recommandé.`;
+      ? `Bas du corps (${scoreInf}/10) dominant vs haut (${scoreSup}/10) ; renforcement haut du corps conseille.`
+      : `Haut du corps (${scoreSup}/10) tres developpe vs bas (${scoreInf}/10) ; travail jambes conseille.`;
     const nBmr = bmrDiff > 100
-      ? `Grâce à une masse musculaire active élevée (${muscoloPct} % du poids corporel, soit ${muscoloSuFFMPct} % de la masse maigre), le métabolisme de base réel atteint ${bmrFITcompX} kcal/jour, nettement supérieur (+${bmrDiff} kcal) aux estimations standards.`
-      : `Le métabolisme de base calculé est de ${bmrFITcompX} kcal/jour, cohérent avec la composition corporelle actuelle.`;
-    return `Le poids corporel (${peso} kg, morphotype osseux ${bioFr}) représente la somme du muscle, de la graisse, du squelette et des liquides. Le patient présente ${gFat}\nLe muscle représente ${muscoloSuFFMPct} % de la masse maigre. ${gDist}\n${nBmr}`;
+      ? `Grace au muscle actif, le MB reel atteint ${bmrFITcompX} kcal/jour (+${bmrDiff} kcal vs standard).`
+      : `Le metabolisme de base calcule est de ${bmrFITcompX} kcal/jour.`;
+    return `Poids ${peso} kg (morphotype ${bioFr}) : ${gFat} ${gMuscGoal} ${gDist} ${nBmr}`;
   }
 
   if (lang === 'de') {
-    const bioDe = biotipoOsseo === 'LONGILINEA' ? 'schlank' : biotipoOsseo === 'ROBUSTA' ? 'kräftig' : 'ausgeglichen';
-    const gFat = fatPct < (isM ? 7.0 : 14.0)
-      ? `einen sehr niedrigen Körperfettanteil von ${fatPct} %, optimal für sportliche Höchstleistung und Definition.`
-      : fatPct <= fatOttimale
-      ? `einen Körperfettanteil von ${fatPct} %, in optimalem sportlichem und gesundheitlichem Gleichgewicht.`
-      : `einen Körperfettanteil von ${fatPct} % (+${fatDiff} % über dem Fitness-Zielwert), mit gutem Potenzial für eine Körperrekomposition.`;
+    const bioDe = biotipoOsseo === 'LONGILINEA' ? 'schlank' : biotipoOsseo === 'ROBUSTA' ? 'kraeftig' : 'ausgeglichen';
+    const gFat = fatPct < (isM ? 6.5 : 13.5)
+      ? `sehr niedriges Koerperfett von ${fatPct}% (+${Math.max(0.5, deltaFatKg).toFixed(1)} kg Reserve optional).`
+      : fatPct <= fatOttimale + 0.5
+      ? `ein optimales Koerperfett von ${fatPct}% (Ziel ~${fatOttimale}%, halten).`
+      : `ein Koerperfett von ${fatPct}% (+${fatDiff}% ueber Ziel ${fatOttimale}%): empfohlene Fettabnahme ${deltaFatKg.toFixed(1)} kg (Zielgewicht ~${pesoTargetKg} kg).`;
+    const gMuscGoal = needMuscGain
+      ? `Empfohlener Muskelaufbau: +${deltaMuscKg.toFixed(1)} kg.`
+      : `Muskelmasse (${muscoloSuFFMPct}% FFM) bereits im Zielbereich (0.0 kg noetig, halten).`;
     const gDist = Math.abs(scoreSup - scoreInf) <= 1.0
-      ? `Die Muskelverteilung ist zwischen Oberkörper (${scoreSup}/10) und Unterkörper (${scoreInf}/10) gut ausbalanciert.`
+      ? `Ober- (${scoreSup}/10) und Unterkoerper (${scoreInf}/10) sind ausgeglichen.`
       : scoreInf > scoreSup
-      ? `Die Unterkörpermuskulatur (${scoreInf}/10) ist im Vergleich zum Oberkörper (${scoreSup}/10) besonders stark ausgeprägt. Gezieltes Krafttraining für den Oberkörper wird empfohlen.`
-      : `Die Oberkörpermuskulatur (${scoreSup}/10) ist im Vergleich zum Unterkörper (${scoreInf}/10) sehr gut entwickelt. Gezieltes Beintraining wird empfohlen.`;
+      ? `Unterkoerper (${scoreInf}/10) staerker als Oberkoerper (${scoreSup}/10); Oberkoerpertraining empfohlen.`
+      : `Oberkoerper (${scoreSup}/10) staerker als Unterkoerper (${scoreInf}/10); Beintraining empfohlen.`;
     const nBmr = bmrDiff > 100
-      ? `Dank der hohen aktiven Muskelmasse (${muscoloPct} % des Körpergewichts bzw. ${muscoloSuFFMPct} % der fettfreien Masse) liegt der reale Grundumsatz bei ${bmrFITcompX} kcal/Tag – deutlich höher (+${bmrDiff} kcal) als bei pauschalen Standardformeln.`
-      : `Der berechnete Grundumsatz beträgt ${bmrFITcompX} kcal/Tag und entspricht der aktuellen Körperzusammensetzung.`;
-    return `Das Körpergewicht (${peso} kg, ${bioDe}er Knochenbau) setzt sich aus Muskelmasse, Fett, Skelett und Körperwasser zusammen. Der Patient weist ${gFat}\nDie Muskelmasse macht ${muscoloSuFFMPct} % der fettfreien Masse aus. ${gDist}\n${nBmr}`;
+      ? `Aktive Muskelmasse hebt den realen Grundumsatz auf ${bmrFITcompX} kcal/Tag (+${bmrDiff} kcal vs Standard).`
+      : `Berechneter Grundumsatz: ${bmrFITcompX} kcal/Tag.`;
+    return `Gewicht ${peso} kg (${bioDe}er Knochenbau): ${gFat} ${gMuscGoal} ${gDist} ${nBmr}`;
   }
 
   let giudizioGrasso = '';
-  if (fatPct < (isM ? 7.0 : 14.0)) {
-    giudizioGrasso = `una percentuale di grasso del ${fatPct}%, estremamente contenuta e ottimale per la massima prestazione atletica e definizione.`;
-  } else if (fatPct <= fatOttimale) {
-    giudizioGrasso = `una percentuale di grasso del ${fatPct}%, in perfetto equilibrio atletico e salute ottimale.`;
+  if (fatPct < (isM ? 6.5 : 13.5)) {
+    giudizioGrasso = `grasso corporeo al ${fatPct}% (molto contenuto; eventuale margine +${Math.max(0.5, deltaFatKg).toFixed(1)} kg di riserva fisiologica), ottimale per la definizione.`;
+  } else if (fatPct <= fatOttimale + 0.5) {
+    giudizioGrasso = `grasso corporeo al ${fatPct}% (in linea col target ${fatOttimale}%, variazione grasso ~0.0 kg: mantenimento).`;
   } else {
-    giudizioGrasso = `una percentuale di grasso del ${fatPct}% (+${fatDiff}% rispetto al target fitness), con margini favorevoli di ricomposizione corporea.`;
+    giudizioGrasso = `grasso corporeo al ${fatPct}% (+${fatDiff}% rispetto al target ${fatOttimale}%): obiettivo variazione grasso ${deltaFatKg.toFixed(1)} kg (peso target ~${pesoTargetKg} kg).`;
   }
+
+  const obiettivoMuscolo = needMuscGain
+    ? `Obiettivo muscolo: consigliato un incremento di +${deltaMuscKg.toFixed(1)} kg di massa muscolare (attualmente ${muscoloSuFFMPct}% su massa magra).`
+    : `Obiettivo muscolo: massa muscolare gia' adeguata (${muscoloSuFFMPct}% su massa magra, 0.0 kg da prendere: mantenimento).`;
 
   let giudizioDistretti = '';
   if (Math.abs(scoreSup - scoreInf) <= 1.0) {
-    giudizioDistretti = `I distretti muscolari risultano ben bilanciati e proporzionati tra distretto superiore (${scoreSup}/10) e inferiore (${scoreInf}/10).`;
+    giudizioDistretti = `Distretti muscolari ben bilanciati tra superiore (${scoreSup}/10) e inferiore (${scoreInf}/10).`;
   } else if (scoreInf > scoreSup) {
-    giudizioDistretti = `Il distretto inferiore (${scoreInf}/10) è eccellente e dominante rispetto al distretto superiore (${scoreSup}/10). Si consiglia di intensificare il lavoro muscolare sulla parte alta del corpo.`;
+    giudizioDistretti = `Distretto inferiore (${scoreInf}/10) dominante rispetto al superiore (${scoreSup}/10): consigliato richiamo parte alta.`;
   } else {
-    giudizioDistretti = `Il distretto superiore (${scoreSup}/10) presenta un ottimo sviluppo rispetto a quello inferiore (${scoreInf}/10). Si consiglia un richiamo specifico sulla muscolatura degli arti inferiori.`;
+    giudizioDistretti = `Distretto superiore (${scoreSup}/10) dominante rispetto all'inferiore (${scoreInf}/10): consigliato richiamo arti inferiori.`;
   }
 
   const notaBmr = bmrDiff > 100
-    ? `Grazie all'elevata massa muscolare (${muscoloPct}% del peso corporeo, pari al ${muscoloSuFFMPct}% della massa magra), il tuo metabolismo basale reale è di ${bmrFITcompX} kcal/giorno, notevolmente superiore (+${bmrDiff} kcal) rispetto alle stime standard generiche.`
-    : `Il metabolismo basale calcolato è di ${bmrFITcompX} kcal/giorno, coerente con la composizione corporea attuale.`;
+    ? `Metabolismo basale reale stimato a ${bmrFITcompX} kcal/die (+${bmrDiff} kcal rispetto alle stime generiche).`
+    : `Metabolismo basale calcolato: ${bmrFITcompX} kcal/die.`;
 
-  return `Il peso corporeo (${peso} kg, biotipo osseo ${biotipoOsseo.toLowerCase()}) è determinato dalla somma di muscolo, grasso, scheletro e liquidi. Il paziente presenta ${giudizioGrasso}
-La percentuale di muscolo su massa magra è del ${muscoloSuFFMPct}%. ${giudizioDistretti}
-${notaBmr}`;
+  return `Peso ${peso} kg (struttura ossea ${biotipoOsseo.toLowerCase()}): ${giudizioGrasso} ${obiettivoMuscolo} ${giudizioDistretti} ${notaBmr}`;
 }
 
 export function formatDiagnosiClinica(res, lang = 'it') {
   if (!res) return '';
-  if (lang === 'it' && res.diagnosi) return res.diagnosi;
   if (!res.grasso || !res.muscolo || !res.metabolismo) return res.diagnosi || '';
   return generaDiagnosiClinica({
     peso: res.peso,
+    eta: res.eta ?? 30,
+    grassoKg: res.grasso.kg,
     fatPct: res.grasso.pct,
+    muscoloKg: res.muscolo.kg,
     muscoloPct: res.muscolo.pct,
     muscoloSuFFMPct: res.muscolo.suMassaMagraPct ?? res.muscolo.pct_ffm,
+    ffmKg: res.massaMagra?.kg,
     scoreSup: res.muscolo.superioreScore ?? res.muscolo.scoreSup ?? 5,
     scoreInf: res.muscolo.inferioreScore ?? res.muscolo.scoreInf ?? 5,
     biotipoOsseo: res.ossa?.biotipo || 'NORMOLINEA',
