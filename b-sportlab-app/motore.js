@@ -481,7 +481,7 @@ export const normalizePaziente = (p) => {
       // 1. Benessere
       target_benessere: piano.target_benessere || { p: '130', f: '55', c: '180' },
       // 2. Fitness
-      riposo_fitness: piano.riposo_fitness || piano.off || { p: '140', f: '60', c: '160' },
+      riposo_fitness: piano.riposo_fitness || piano.off || { p: '135', f: '60', c: '180' },
       workouts_fitness: Array.isArray(piano.workouts_fitness) && piano.workouts_fitness.length > 0
         ? piano.workouts_fitness
         : [
@@ -803,9 +803,9 @@ export const cleanWeekPlanByFilters = (weekPlan, flt = [], bad = '') => {
 };
 
 export const FITNESS_WORKOUT_METS = {
-  cycling:  { recupero: 4.0, leggera: 5.8, media: 7.8, intensa: 10.5 },
   running:  { recupero: 5.0, leggera: 7.0, media: 9.2, intensa: 11.8 },
-  swimming: { recupero: 4.5, leggera: 6.0, media: 8.0, intensa: 10.2 },
+  swimming: { recupero: 5.0, leggera: 7.0, media: 9.2, intensa: 11.8 },
+  cycling:  { recupero: 4.0, leggera: 5.8, media: 7.8, intensa: 10.5 },
   gym:      { recupero: 3.0, leggera: 4.2, media: 5.6, intensa: 7.2 },
   walking:  { recupero: 2.8, leggera: 3.8, media: 5.0, intensa: 6.5 },
 };
@@ -816,6 +816,7 @@ export const estimateFitnessWorkoutDelta = ({
   intensity = 'leggera',
   peso = 70,
   reintegroPct = 85,
+  riposo = null,
 } = {}) => {
   const actMap = FITNESS_WORKOUT_METS[activity] || FITNESS_WORKOUT_METS.cycling;
   const met = actMap[intensity] || actMap.leggera || 5.8;
@@ -824,10 +825,30 @@ export const estimateFitnessWorkoutDelta = ({
   const pct = Math.max(40, Math.min(130, toNum(reintegroPct) || 85));
   const rawKcal = met * wKg * (mins / 60);
   const deltaKcal = Math.max(50, Math.round(rawKcal * (pct / 100)));
+
+  if (intensity === 'recupero') {
+    const rC = riposo && riposo.c !== undefined && riposo.c !== '' ? toNum(riposo.c) : 180;
+    const rP = riposo && riposo.p !== undefined && riposo.p !== '' ? toNum(riposo.p) : 135;
+    const rF = riposo && riposo.f !== undefined && riposo.f !== '' ? toNum(riposo.f) : 60;
+    const rKcal = (rC * 4) + (rP * 4) + (rF * 9);
+    const carbPct = rKcal > 0 ? Math.round(((rC * 4) / rKcal) * 100) : 40;
+    const protPct = rKcal > 0 ? Math.round(((rP * 4) / rKcal) * 100) : 30;
+    const fatPct = rKcal > 0 ? Math.max(0, 100 - carbPct - protPct) : 30;
+    return {
+      deltaKcal,
+      isCarbBoost: false,
+      isRestSplit: true,
+      carbPct,
+      protPct,
+      fatPct,
+    };
+  }
+
   const isCarbBoost = mins >= 90 || intensity === 'intensa';
   return {
     deltaKcal,
     isCarbBoost,
+    isRestSplit: false,
     carbPct: isCarbBoost ? 75 : 60,
     protPct: isCarbBoost ? 15 : 20,
     fatPct: isCarbBoost ? 10 : 20,
@@ -914,7 +935,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
 
   // ─── 2. PROFILO FITNESS / AMATORIALE ──────────────────────────────────
   if (metodo === 'FITNESS') {
-    const riposo = piano.riposo_fitness || piano.off || { p: 140, f: 60, c: 160 };
+    const riposo = piano.riposo_fitness || piano.off || { p: 135, f: 60, c: 180 };
     const workouts = piano.workouts_fitness || [];
     const hasSelfFit = Boolean(
       normPaz.allow_self_fitness_workout &&
@@ -933,6 +954,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         intensity: selfFitnessWorkout.intensity || 'leggera',
         peso,
         reintegroPct: normPaz.fitness_reintegro_pct ?? 85,
+        riposo,
       });
       const deltaKcal = toNum(selfFitnessWorkout.deltaKcal) || selfFitEst.deltaKcal;
       const extraP = Math.round((deltaKcal * (selfFitEst.protPct / 100)) / 4);
@@ -989,34 +1011,37 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
 
     const weightsP = { Colazione: 0.20, 'Spuntino mattina': 0.10, Pranzo: 0.30, Merenda: 0.12, Cena: 0.28 };
     const weightsF = { Colazione: 0.18, 'Spuntino mattina': 0.10, Pranzo: 0.32, Merenda: 0.12, Cena: 0.28 };
-    const protArray = Array.from(protectedMeals);
-    const targetPeriCarbo = Math.round(peso * 1.5);
-    const maxProtEach = protArray.length > 0 ? Math.min(targetPeriCarbo, Math.floor(totC / protArray.length)) : 0;
-    const usedProtectedC = maxProtEach * protArray.length;
+    const baseWeightsC = { Colazione: 0.22, 'Spuntino mattina': 0.10, Pranzo: 0.33, Merenda: 0.12, Cena: 0.23 };
     const fitnessMeals = COMPONI_MEALS_WITH_SNACK;
-    const nonProtMeals = fitnessMeals.filter((m) => !protectedMeals.has(m));
-    const remNonProtC = Math.max(0, totC - usedProtectedC);
-    let cMerendaNonProt = 0;
-    let cCenaNonProt = 0;
-    let cOtherNonProt = 0;
-    if (nonProtMeals.includes('Merenda') && nonProtMeals.includes('Cena')) {
-      const shareRem = nonProtMeals.length === 2 ? remNonProtC : Math.round(remNonProtC * 0.45);
-      cMerendaNonProt = Math.round(shareRem * 0.35);
-      cCenaNonProt = Math.max(0, shareRem - cMerendaNonProt);
-      const otherNonProt = nonProtMeals.filter((m) => m !== 'Merenda' && m !== 'Cena');
-      cOtherNonProt = otherNonProt.length > 0 ? Math.max(0, Math.round((remNonProtC - shareRem) / otherNonProt.length)) : 0;
-    } else {
-      cOtherNonProt = nonProtMeals.length > 0 ? Math.max(0, Math.round(remNonProtC / nonProtMeals.length)) : 0;
+
+    let boostMult = 1.0;
+    if (hasWorkout) {
+      if (hasSelfFit) {
+        const sInt = selfFitnessWorkout.intensity || 'leggera';
+        const sMin = toNum(selfFitnessWorkout.durationMin) || 60;
+        if (sInt === 'recupero') boostMult = 1.15;
+        else if (sInt === 'intensa' || sMin >= 90) boostMult = 1.70;
+        else if (sInt === 'leggera') boostMult = 1.30;
+        else boostMult = 1.50;
+      } else {
+        boostMult = 1.45;
+      }
     }
 
+    const rawCW = {};
+    let sumCW = 0;
+    fitnessMeals.forEach((m) => {
+      const w = baseWeightsC[m] * (protectedMeals.has(m) ? boostMult : 1.0);
+      rawCW[m] = w;
+      sumCW += w;
+    });
+
     const mealTargets = {};
+    let sumAssignedC = 0;
     fitnessMeals.forEach((m) => {
       const isProt = protectedMeals.has(m);
-      let autoC = isProt ? maxProtEach : cOtherNonProt;
-      if (!isProt && nonProtMeals.includes('Merenda') && nonProtMeals.includes('Cena')) {
-        if (m === 'Merenda') autoC = cMerendaNonProt;
-        else if (m === 'Cena') autoC = cCenaNonProt;
-      }
+      const autoC = sumCW > 0 ? Math.round((totC * rawCW[m]) / sumCW) : 0;
+      sumAssignedC += autoC;
       mealTargets[m] = {
         p: Math.round(totP * weightsP[m]),
         f: Math.round(totF * weightsF[m]),
@@ -1024,6 +1049,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         isPeriWorkout: isProt,
       };
     });
+    if (sumAssignedC !== totC && mealTargets.Pranzo) {
+      mealTargets.Pranzo.c = Math.max(0, mealTargets.Pranzo.c + (totC - sumAssignedC));
+    }
 
     return {
       mealTargets,
@@ -1700,7 +1728,7 @@ const BKF_CARB_IDS = new Set([
 ]);
 
 const BKF_PROT_IDS = new Set([
-  'yogurt_greco_intero', 'skyr_bianco', 'yogurt_bianco_magro', 'yogurt_bianco_intero',
+  'yogurt_greco_5', 'yogurt_greco_intero', 'skyr_bianco', 'yogurt_bianco_magro', 'yogurt_bianco_intero',
   'albume', 'uova_intere', 'ricotta_vaccina', 'ricotta_capra', 'fiocchi_latte',
   'whey_isolate', 'proteine_vegetali_polvere',
   'latte_ps', 'latte_scremato', 'latte_intero', 'latte_zymil', 'latte_soia', 'latte_avena', 'latte_mandorla',
@@ -1721,7 +1749,7 @@ const SNACK_CARB_IDS = new Set([
 ]);
 
 const SNACK_PROT_IDS = new Set([
-  'yogurt_greco_intero', 'skyr_bianco', 'yogurt_bianco_magro',
+  'yogurt_greco_5', 'yogurt_greco_intero', 'skyr_bianco', 'yogurt_bianco_magro',
   'fiocchi_latte', 'ricotta_vaccina', 'ricotta_capra', 'mozzarella_light', 'spalmabile_light', 'caciotta_magra',
   'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
   'latte_ps', 'latte_scremato', 'latte_zymil', 'latte_soia', 'latte_avena',
@@ -1744,7 +1772,7 @@ const MAIN_EXCLUDE_CARBS = new Set([
 const MAIN_EXCLUDE_PROTS = new Set([
   'whey_isolate', 'proteine_vegetali_polvere',
   'latte_intero', 'latte_ps', 'latte_scremato', 'latte_zymil', 'latte_soia', 'latte_avena', 'latte_mandorla',
-  'yogurt_greco_intero', 'yogurt_bianco_magro', 'yogurt_bianco_intero', 'skyr_bianco', 'spalmabile_light',
+  'yogurt_greco_5', 'yogurt_greco_intero', 'yogurt_bianco_magro', 'yogurt_bianco_intero', 'skyr_bianco', 'spalmabile_light',
 ]);
 
 // Limiti realistici per singola porzione in Componi Piatto (es. max 250ml latte, max 250g yogurt, max 80g parmigiano)
@@ -1768,7 +1796,7 @@ export function getComponiFoodBounds(it) {
   if (cat === 'P') {
     if (id.startsWith('latte_')) return { minG: 100, maxG: 250 };
     if (id === 'yogurt_bianco_magro' || id === 'yogurt_bianco_intero') return { minG: 125, maxG: 250 };
-    if (id === 'yogurt_greco_intero' || id === 'skyr_bianco' || id === 'fiocchi_latte') return { minG: 100, maxG: 250 };
+    if (id === 'yogurt_greco_5' || id === 'yogurt_greco_intero' || id === 'skyr_bianco' || id === 'fiocchi_latte') return { minG: 100, maxG: 250 };
     if (id === 'ricotta_vaccina' || id === 'ricotta_capra' || id === 'caciotta_magra') return { minG: 50, maxG: 200 };
     if (id === 'spalmabile_light') return { minG: 50, maxG: 150 };
     if (id === 'parmigiano') return { minG: 15, maxG: 80 };
@@ -2043,7 +2071,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
           'gallette_riso', 'gallette_mais', 'gallette_farro',
         ];
         const prioBkfP = [
-          'yogurt_greco_intero', 'latte_ps', 'latte_soia', 'skyr_bianco',
+          'yogurt_greco_5', 'yogurt_greco_intero', 'latte_ps', 'latte_soia', 'skyr_bianco',
           'yogurt_bianco_magro', 'yogurt_bianco_intero',
           'latte_zymil', 'latte_intero', 'latte_scremato', 'latte_avena', 'latte_mandorla',
           'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
@@ -2053,7 +2081,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
         sortByPriority(sorted, prioList);
       } else if (m === 'Merenda' || m === 'Spuntino mattina') {
         const topSnkC = ['gallette_riso', 'pane_bauletto_integrale', 'crackers_integrali', 'fette_biscottate_int'];
-        const topSnkP = ['yogurt_greco_intero', 'fiocchi_latte', 'bresaola', 'whey_isolate'];
+        const topSnkP = ['yogurt_greco_5', 'yogurt_greco_intero', 'fiocchi_latte', 'bresaola', 'whey_isolate'];
         const topSnkF = ['mandorle', 'noci', 'burro_arachidi', 'cioccolato_85'];
         sorted.sort((a, b) => {
           const aTop = (topSnkC.includes(a.id) || topSnkP.includes(a.id) || topSnkF.includes(a.id)) ? 1 : 0;
