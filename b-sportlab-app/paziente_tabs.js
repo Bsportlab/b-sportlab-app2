@@ -131,6 +131,11 @@ export function RecipeCard({
         <View style={s.rowBet}>
           <View style={{ flex: 1 }}>
             {it.hits > 0 ? <Text style={s.gBadge}>{t.inPantry} ({it.hits})</Text> : null}
+            {it.restOnly ? (
+              <Text style={[s.gBadge, { backgroundColor: '#ECFDF5', color: '#047857', borderColor: '#6EE7B7', borderWidth: 1 }]}>
+                🥗 {lang === 'de' ? 'Ideal für Ruhetage' : lang === 'fr' ? 'Idéal jour de repos' : lang === 'en' ? 'Rest-day bowl' : 'Insalatona • Giorno di riposo'}
+              </Text>
+            ) : null}
             {isPeriWorkout ? <Text style={s.badge}>{t.periBadge}</Text> : null}
             <Text style={s.rTitle}>{trRec.title}</Text>
           </View>
@@ -4890,6 +4895,41 @@ export function ComponiPiattoView({
           >
             <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309', textAlign: 'center' }}>
               {lang === 'de' ? '⚡ Peri-Workout-Mahlzeit (gezielte Energie fürs Training)' : lang === 'fr' ? '⚡ Repas Péri-Workout (soutien énergétique pour la séance)' : lang === 'en' ? '⚡ Peri-Workout Meal (energy support for training)' : '⚡ Pasto Peri-Workout (energia mirata per allenamento)'}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Idea Insalatona Completa (solo giorni di riposo, a Pranzo e Cena) */}
+        {!daily?.hasWorkout && (m === 'Pranzo' || m === 'Cena') ? (
+          <View
+            style={{
+              backgroundColor: '#ECFDF5',
+              borderWidth: 1,
+              borderColor: '#6EE7B7',
+              borderRadius: 8,
+              paddingVertical: 7,
+              paddingHorizontal: 10,
+              marginTop: 8,
+              marginBottom: 4,
+            }}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#065F46' }}>
+              🥗 {lang === 'de'
+                ? 'Tipp Ruhetag — Kompletter Salatteller:'
+                : lang === 'fr'
+                ? 'Idée jour de repos — Grande salade complète :'
+                : lang === 'en'
+                ? 'Rest-day idea — Complete Bowl Salad:'
+                : 'Idea giorno di riposo — Insalatona Completa:'}
+            </Text>
+            <Text style={{ fontSize: 11, color: '#047857', marginTop: 2, lineHeight: 15 }}>
+              {lang === 'de'
+                ? 'Kombiniere deine berechnete Protein-, Kohlenhydrat- und Fettquelle direkt in einer großen Schüssel mit viel Rohkost/Blattsalat (z. B. Hähnchen/Thunfisch/Tofu + Quinoa/Kartoffeln + Avocado oder Olivenöl + Zitrone/Apfelessig).'
+                : lang === 'fr'
+                ? 'Rassemblez dans un grand bol votre source de protéines, de glucides et de lipides avec une généreuse base de crudités/salade verte (ex. poulet/thon/tofu + quinoa/pommes de terre + avocat ou huile d’olive + citron/vinaigre).'
+                : lang === 'en'
+                ? 'Combine your balanced protein, carb and healthy fat choices in a single cold bowl over generous greens & veggies (e.g. chicken/tuna/tofu + quinoa/potatoes + avocado or olive oil + lemon/vinegar).'
+                : 'Puoi unire in un’unica ciotola fredda la Proteina + il Carboidrato + i Grassi scelti qui sotto su una base abbondante di verdure/lattuga (es. pollo/tonno/uova/tofu + quinoa/riso freddo/patate + avocado o olio EVO + limone o aceto di mele).'}
             </Text>
           </View>
         ) : null}
