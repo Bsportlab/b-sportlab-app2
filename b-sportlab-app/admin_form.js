@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Text, View, TextInput, TouchableOpacity, ScrollView, Linking, Alert, Modal, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { confirmAction } from './confirm';
@@ -8,6 +8,7 @@ import { calcolaAntropometria, generaCodiceSicuro, COLORBLIND_PALETTE, formatDia
 import {
   calcolaAntropometriaServer,
   scansionaSettimanaScreenshotAI,
+  estraiAntropometriaAI,
   getIntervalsConfig,
   saveIntervalsConfig,
   importIntervalsWeek,
@@ -131,6 +132,116 @@ export default function AdminForm({
   // Stato Strava Amatore (Riepilogo sola lettura lato Dottore)
   const [stravaDocSummary, setStravaDocSummary] = useState(null);
   const [showAiAssistant, setShowAiAssistant] = useState(false);
+
+  // Stato dettatura vocale / testo misure antropometriche (AI)
+  const [antropoAiText, setAntropoAiText] = useState('');
+  const [antropoAiLoading, setAntropoAiLoading] = useState(false);
+  const [antropoAiRecording, setAntropoAiRecording] = useState(false);
+  const [antropoAiFeedback, setAntropoAiFeedback] = useState(null);
+  const [antropoAiErr, setAntropoAiErr] = useState('');
+  const antropoRecorderRef = useRef(null);
+  const antropoStreamRef = useRef(null);
+  const antropoChunksRef = useRef([]);
+
+  useEffect(() => {
+    if (!showAntropoModal) {
+      if (antropoStreamRef.current) {
+        antropoStreamRef.current.getTracks().forEach((tr) => tr.stop());
+        antropoStreamRef.current = null;
+      }
+      setAntropoAiRecording(false);
+      setAntropoAiErr('');
+      setAntropoAiFeedback(null);
+    }
+  }, [showAntropoModal]);
+
+  const runAntropoAiExtract = async ({ audioBase64 = '', mimeType = 'audio/webm', text = '' } = {}) => {
+    const cleanTxt = String(text || '').trim();
+    if (!audioBase64 && !cleanTxt) return;
+    setAntropoAiLoading(true);
+    setAntropoAiErr('');
+    try {
+      const res = await estraiAntropometriaAI({
+        audioBase64,
+        mimeType,
+        text: cleanTxt,
+        currentValues: antropoForm,
+        lang: 'it',
+      });
+      const ant = res?.antropo;
+      if (!ant || !ant.fields || Object.keys(ant.fields).length === 0) {
+        setAntropoAiErr('Nessuna misura riconosciuta: riprova specificando i valori (es. tricipite 8, vita 78).');
+      } else {
+        setAntropoForm((prev) => ({ ...prev, ...ant.fields }));
+        setAntropoPreview(null);
+        setAntropoAiFeedback({
+          transcript: ant.transcript,
+          count: Object.keys(ant.fields).length,
+          missingFields: Array.isArray(ant.missingFields) ? ant.missingFields : [],
+        });
+        if (cleanTxt) setAntropoAiText('');
+      }
+    } catch (e) {
+      setAntropoAiErr(`⚠️ ${e?.message || 'Errore estrazione AI'}`);
+    } finally {
+      setAntropoAiLoading(false);
+    }
+  };
+
+  const handleToggleAntropoVoice = async () => {
+    if (antropoAiRecording) {
+      try {
+        antropoRecorderRef.current?.stop();
+      } catch (_) {}
+      return;
+    }
+    if (
+      Platform.OS !== 'web' ||
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof window.MediaRecorder === 'undefined'
+    ) {
+      setAntropoAiErr('Microfono disponibile da browser web (puoi comunque scrivere le misure qui sotto).');
+      return;
+    }
+    try {
+      setAntropoAiErr('');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      antropoStreamRef.current = stream;
+      antropoChunksRef.current = [];
+      const candidateTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg'];
+      const chosenType = candidateTypes.find((mt) => window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(mt)) || '';
+      const recorder = chosenType ? new window.MediaRecorder(stream, { mimeType: chosenType }) : new window.MediaRecorder(stream);
+      antropoRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) antropoChunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        setAntropoAiRecording(false);
+        stream.getTracks().forEach((tr) => tr.stop());
+        antropoStreamRef.current = null;
+        const mimeType = recorder.mimeType || chosenType || 'audio/webm';
+        const blob = new Blob(antropoChunksRef.current, { type: mimeType });
+        if (blob.size < 400) {
+          setAntropoAiErr('Audio troppo breve, riprova.');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const dataUrl = String(reader.result || '');
+          const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+          runAntropoAiExtract({ audioBase64: base64, mimeType });
+        };
+        reader.readAsDataURL(blob);
+      };
+      recorder.start();
+      setAntropoAiRecording(true);
+    } catch (e) {
+      setAntropoAiErr('Permesso microfono negato o non disponibile.');
+      setAntropoAiRecording(false);
+    }
+  };
 
   useEffect(() => {
     const code = String(cur?.codice || '').trim().toUpperCase();
@@ -4867,6 +4978,65 @@ export default function AdminForm({
                 </View>
               </View>
             ) : null}
+
+            {/* Dettatura AI Misure Antropometriche */}
+            <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1.5, borderColor: '#34D399', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#065F46' }}>
+                  🎙️ Detta o Scrivi Pliche &amp; Misure (AI)
+                </Text>
+                <TouchableOpacity
+                  disabled={antropoAiLoading}
+                  onPress={handleToggleAntropoVoice}
+                  style={{
+                    backgroundColor: antropoAiRecording ? '#DC2626' : '#0F172A',
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 7,
+                  }}
+                >
+                  <Text style={{ color: antropoAiRecording ? '#FFFFFF' : '#A3E635', fontWeight: 'bold', fontSize: 11.5 }}>
+                    {antropoAiRecording ? '⏹️ Ferma e Compila' : antropoAiLoading ? '⏳ Analisi...' : '🎙️ Detta a Voce'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <TextInput
+                  style={[s.tInp, { flex: 1, marginBottom: 0, backgroundColor: '#FFFFFF', height: 36, paddingVertical: 4 }]}
+                  placeholder="Es. Peso 74.2, tricipite 8, scapola 11, vita 78..."
+                  value={antropoAiText}
+                  onChangeText={setAntropoAiText}
+                  onSubmitEditing={() => !antropoAiLoading && antropoAiText.trim() && runAntropoAiExtract({ text: antropoAiText })}
+                />
+                <TouchableOpacity
+                  disabled={antropoAiLoading || antropoAiRecording || !antropoAiText.trim()}
+                  onPress={() => runAntropoAiExtract({ text: antropoAiText })}
+                  style={{
+                    backgroundColor: antropoAiLoading || !antropoAiText.trim() ? '#94A3B8' : '#047857',
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    borderRadius: 7,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 11.5 }}>✨ OK</Text>
+                </TouchableOpacity>
+              </View>
+              {antropoAiFeedback ? (
+                <View style={{ marginTop: 6 }}>
+                  <Text style={{ fontSize: 11, color: '#065F46', fontWeight: '700' }}>
+                    ✅ Inseriti {antropoAiFeedback.count} valori{antropoAiFeedback.transcript ? ` («${antropoAiFeedback.transcript}»)` : ''}.
+                  </Text>
+                  {antropoAiFeedback.missingFields.length > 0 ? (
+                    <Text style={{ fontSize: 10.5, color: '#B45309', marginTop: 2, fontWeight: '600' }}>
+                      ⏳ Mancano ancora: {antropoAiFeedback.missingFields.join(', ')}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {antropoAiErr ? (
+                <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: 'bold', marginTop: 5 }}>{antropoAiErr}</Text>
+              ) : null}
+            </View>
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
               {/* 1. Dati Generali */}
