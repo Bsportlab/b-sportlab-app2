@@ -387,6 +387,36 @@ export const CONSIGLI_DATA = [
         consiglio: "Consuma verdure a foglia e ortaggi a crudo o al vapore con generosità (ricordando solo di tracciare l'olio impiegato) e alla sera mantieni un pasto leggero e digeribile a base proteica e vegetale."
       }
     ]
+  },
+  {
+    id: "insalatone",
+    category: "cucina",
+    catLabel: "🍳 Cucina & Cibo",
+    icon: "🥗",
+    title: "Insalatone Complete (Ideali nei Giorni di Riposo)",
+    subtitle: "Sazietà elevata, tanti micronutrienti e zero errori sulle dosi.",
+    summary: "Nei giorni di riposo (o a basso carico), un'insalatona ben costruita sazia moltissimo con meno calorie dense. Attenzione però a non trasformarla in un piatto solo-verdure o troppo ricco di condimenti nascosti.",
+    color: "#ECFDF5",
+    border: "#6EE7B7",
+    badgeColor: "#065F46",
+    badgeBg: "#D1FAE5",
+    points: [
+      {
+        titolo: "La Formula in 4 Passi dell'Insalatona Bilanciata",
+        testo: "Un'insalata di sola lattuga e pomodori porta fame dopo un'ora; un'insalata 'del bar' piena di salse e formaggi può superare le 800 kcal. La ciotola perfetta segue sempre 4 strati: 1) Base verde voluminosa (lattuga, rucola, spinacini, cetrioli, finocchi); 2) Proteina magra pesata (pollo, tacchino, tonno al naturale, gamberi, uova, tofu o fiocchi di latte); 3) Quota Carbo dosata sul giorno di riposo (quinoa, farro, riso freddo, patate lesse o crostini di segale); 4) Grassi buoni misurati (1 cucchiaio d'olio EVO, oppure avocado, noci, mandorle o semi di zucca).",
+        consiglio: "Usa il Ricettario nei giorni di riposo (trovi 14 insalatone pronte già dosate sui tuoi macro) oppure assemblala in Componi Piatto / Diario Libero."
+      },
+      {
+        titolo: "Perché nei Giorni di Riposo (e Non Prima di Allenamenti Intensi)",
+        testo: "Le verdure crude apportano grande volume gastrico, fibre e acqua: nei giorni di riposo o recupero (o quando hai kJ = 0) aumentano la sazietà e aiutano il controllo dell'appetito. Al contrario, nelle ore che precedono un allenamento lungo o intenso, un carico eccessivo di fibre crude rallenta lo svuotamento gastrico e può creare pesantezza.",
+        consiglio: "Sfrutta le insalatone complete nei giorni OFF/riposo; nei giorni di carico o allenamento intenso preferisci piatti più compatti e facilmente digeribili."
+      },
+      {
+        titolo: "Condimenti Furbi vs Calorie Nascoste",
+        testo: "Olio versato a filo 'a occhio', salse pronte (maionese, Caesar dressing), semi in eccesso, olive e scaglie di formaggio aggiunte senza peso possono raddoppiare le calorie del piatto senza aumentare la sazietà.",
+        consiglio: "Pesa sempre la fonte grassa (es. cucchiaio raso d'olio EVO o grammi di avocado/noci) e spingi sul sapore a zero calorie con limone, aceto di mele, aceto balsamico tradizionale, erbe fresche, senape delicata e spezie."
+      }
+    ]
   }
 ];
 
@@ -672,6 +702,28 @@ const CONSIGLI_TR = {
           consiglio: "Have plenty of raw or steamed vegetables (tracking added oil) and a light, digestible protein + veggie dinner."
         }
       ]
+    },
+    insalatone: {
+      title: "Complete Bowl Salads (Ideal on Rest Days)",
+      subtitle: "High fullness, rich micronutrients and balanced portions.",
+      summary: "On rest or low-load days, a properly built salad keeps hunger low with controlled calories—as long as it includes protein, measured carbs and tracked dressings.",
+      points: [
+        {
+          titolo: "The 4-Step Balanced Bowl Formula",
+          testo: "Plain greens leave you hungry fast, while restaurant salads loaded with creamy dressings can easily top 800 kcal. Build 4 layers: 1) High-volume greens & veggies (lettuce, arugula, spinach, cucumbers, fennel); 2) Weighed lean protein (chicken, turkey, tuna, shrimp, eggs, tofu or cottage cheese); 3) Rest-day carb portion (quinoa, spelt, cold rice, boiled potatoes or rye croutons); 4) Measured healthy fats (olive oil, avocado, walnuts, almonds or pumpkin seeds).",
+          consiglio: "Check Recipes on rest days for 14 ready-to-eat balanced bowl salads automatically scaled to your targets."
+        },
+        {
+          titolo: "Why Rest Days (Rather Than Before Intense Training)",
+          testo: "Raw vegetables add high stomach volume and fiber—ideal for fullness on rest/recovery days (or when kJ = 0). Before hard or long workouts, too much raw fiber slows digestion.",
+          consiglio: "Enjoy complete bowl salads on rest days, and choose lower-fiber, easily digestible meals on heavy training days."
+        },
+        {
+          titolo: "Smart Dressings vs Hidden Calories",
+          testo: "Free-poured olive oil, creamy dressings, or unmeasured cheese and seeds can double calories without adding much fullness.",
+          consiglio: "Always measure your fat source, then boost flavor at near-zero calories with lemon juice, apple cider vinegar, fresh herbs, mild mustard and spices."
+        }
+      ]
     }
   },
   fr: {
@@ -953,6 +1005,28 @@ const CONSIGLI_TR = {
           titolo: "Légumes Généreux & Zéro 'Jeûne Punitif'",
           testo: "Après un repas plus riche, ne sautez jamais le dîner : cela dérègle glycémie et cortisol.",
           consiglio: "Misez sur les légumes (en notant l'huile) et gardez un dîner léger à base de protéines et légumes."
+        }
+      ]
+    },
+    insalatone: {
+      title: "Grandes Salades Complètes (Idéal Jours de Repos)",
+      subtitle: "Satiété maximale, micronutriments et portions maîtrisées.",
+      summary: "Les jours de repos ou de récupération, une grande salade bien construite cale durablement sans alourdir le bilan calorique.",
+      points: [
+        {
+          titolo: "La Formule en 4 Étapes du Bol Équilibré",
+          testo: "Une salade verte seule donne faim rapidement, tandis qu'une salade industrielle pleine de sauces dépasse vite 800 kcal. Assemblez 4 couches : 1) Base verte généreuse (laitue, roquette, épinards, concombre, fenouil) ; 2) Protéine maigre pesée (poulet, dinde, thon, crevettes, œufs, tofu, fromage cottage) ; 3) Glucides adaptés au repos (quinoa, épeautre, riz froid, pommes de terre, croûtons de seigle) ; 4) Bons lipides dosés (huile d'olive, avocat, noix, amandes, graines).",
+          consiglio: "Dans le Livre de Recettes, vous trouverez 14 grandes salades affichées automatiquement les jours de repos."
+        },
+        {
+          titolo: "Pourquoi les Jours de Repos (et Pas Avant un Effort Intense)",
+          testo: "Les crudités apportent volume et fibres, parfaits pour la satiété au repos (ou lorsque kJ = 0). Avant une séance longue ou intense, trop de fibres crues ralentissent la digestion.",
+          consiglio: "Gardez les grandes salades pour les jours de repos et privilégiez des plats plus compacts les jours de grosse charge."
+        },
+        {
+          titolo: "Assaisonnements Malin vs Calories Cachées",
+          testo: "L'huile versée à l'œil et les sauces prêtes peuvent doubler les calories du bol.",
+          consiglio: "Pesez toujours la source de lipides, puis relevez avec jus de citron, vinaigre de cidre, moutarde douce, herbes fraîches et épices."
         }
       ]
     }
@@ -1238,6 +1312,28 @@ const CONSIGLI_TR = {
           consiglio: "Iss reichlich rohes oder gedämpftes Gemüse (Öl mitberechnen) und eine leichte, eiweißbetonte Abendmahlzeit."
         }
       ]
+    },
+    insalatone: {
+      title: "Komplette Salatteller (Ideal für Ruhetage)",
+      subtitle: "Hohe Sättigung, viele Mikronährstoffe und exakte Makros.",
+      summary: "An Ruhe- oder Regenerationstagen sorgt eine richtig aufgebaute Bowl für langanhaltende Sättigung bei kontrollierten Kalorien.",
+      points: [
+        {
+          titolo: "Die 4-Schichten-Formel für ausgewogene Salate",
+          testo: "Reiner Blattsalat macht schnell wieder hungrig, fertige Dressings treiben die Kalorien hoch. Nutze 4 Bausteine: 1) Viel Rohkost & Grünzeug (Salat, Rucola, Spinat, Gurke, Fenchel); 2) Abgewogene Proteinquelle (Hähnchen, Pute, Thunfisch, Garnelen, Eier, Tofu, Hüttenkäse); 3) Dosierte Kohlenhydrate (Quinoa, Dinkel, kalter Reis, Kartoffeln, Roggencroutons); 4) Abgemessene Fette (Olivenöl, Avocado, Walnüsse, Mandeln, Kerne).",
+          consiglio: "An Ruhetagen findest du im Rezeptbuch automatisch 14 passende Salatteller exakt auf deine Ziele berechnet."
+        },
+        {
+          titolo: "Warum an Ruhetagen (und nicht vor harten Einheiten)",
+          testo: "Rohkost liefert viel Volumen und Ballaststoffe – ideal zur Sättigung an Ruhetagen (oder bei kJ = 0). Vor intensiven Trainings verlangsamen viele Rohfasern jedoch die Magenentleerung.",
+          consiglio: "Nutze Salatteller an Ruhetagen und wähle vor intensiven Einheiten leicht verdauliche Mahlzeiten."
+        },
+        {
+          titolo: "Clevere Dressings statt versteckter Kalorien",
+          testo: "Frei gegossenes Öl oder fertige Saucen verdoppeln oft unbemerkt die Kalorien.",
+          consiglio: "Fettquelle immer abwiegen und mit Zitronensaft, Apfelessig, Kräutern, etwas Senf und Gewürzen kalorienfrei würzen."
+        }
+      ]
     }
   }
 };
@@ -1307,7 +1403,7 @@ export function TipsTab({ lang = "it" }) {
         style={{ marginBottom: 16 }}
       >
         {[
-          ["all", lang === 'de' ? "Alle (13)" : lang === 'fr' ? "Tous (13)" : lang === 'en' ? "All (13)" : "Tutte (13)"],
+          ["all", lang === 'de' ? "Alle (14)" : lang === 'fr' ? "Tous (14)" : lang === 'en' ? "All (14)" : "Tutte (14)"],
           ["cucina", lang === 'de' ? "🍳 Küche & Lebensmittel" : lang === 'fr' ? "🍳 Cuisine & Alimentation" : lang === 'en' ? "🍳 Kitchen & Food" : "🍳 Cucina & Cibo"],
           ["corpo", lang === 'de' ? "🧬 Gesundheit & Körper" : lang === 'fr' ? "🧬 Santé & Corps" : lang === 'en' ? "🧬 Health & Body" : "🧬 Salute & Corpo"],
           ["abitudini", lang === 'de' ? "🧘 Lebensstil" : lang === 'fr' ? "🧘 Mode de Vie" : lang === 'en' ? "🧘 Lifestyle" : "🧘 Stile di Vita"],
