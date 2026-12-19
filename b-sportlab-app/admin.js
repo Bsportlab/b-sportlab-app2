@@ -16,6 +16,7 @@ import {
   sendExpiringPlansPush,
 } from './supabase';
 import AdminForm from './admin_form';
+import PlanAssistantModal from './plan_assistant_modal';
 import { confirmAction } from './confirm';
 import { normalizePaziente, parseDMY, generaNuovoCodicePiano, getPatientAiUsageStats } from './motore';
 
@@ -65,6 +66,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showAiAssistant, setShowAiAssistant] = useState(false);
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState(null);
   const [collapsedPatients, setCollapsedPatients] = useState({});
@@ -591,15 +593,23 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
 
             <View style={s.rowBet}>
               <Text style={s.sec}>
-                Pazienti ({new Set(list.map((p) => p.patient_id || p.codice)).size})
+                Utenti ({new Set(list.map((p) => p.patient_id || p.codice)).size})
                 {list.length > new Set(list.map((p) => p.patient_id || p.codice)).size ? ` • ${list.length} piani` : ''}
               </Text>
-              <TouchableOpacity
-                style={[s.btn, { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12 }]}
-                onPress={() => setShowNewModal(!showNewModal)}
-              >
-                <Text style={s.btnTxt}>{showNewModal ? '✕ Annulla' : '+ Nuovo Paziente'}</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                <TouchableOpacity
+                  style={{ backgroundColor: '#0F172A', paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8 }}
+                  onPress={() => setShowAiAssistant(true)}
+                >
+                  <Text style={{ color: '#A3E635', fontWeight: 'bold', fontSize: 12 }}>🎙️ Assistente AI</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[s.btn, { marginTop: 0, paddingVertical: 8, paddingHorizontal: 12 }]}
+                  onPress={() => setShowNewModal(!showNewModal)}
+                >
+                  <Text style={s.btnTxt}>{showNewModal ? '✕ Annulla' : '+ Nuovo'}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Barra Ricerca Pazienti */}
@@ -1018,6 +1028,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
             linkedPlans={list.filter((p) => p.patient_id && cur.patient_id && p.patient_id === cur.patient_id)}
             onSelectPlan={(targetPlan) => openEdit(targetPlan)}
             existingCodes={list.map((p) => p.codice)}
+            allPatients={list}
             isNew={Boolean(cur._isNew)}
             initialCodice={cur._initialCodice || cur.codice}
             onOpenPatientView={onOpenPatientView ? () => onOpenPatientView(cur, cur) : null}
@@ -1026,6 +1037,25 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
           />
         )}
       </ScrollView>
+
+      <PlanAssistantModal
+        visible={showAiAssistant}
+        onClose={() => setShowAiAssistant(false)}
+        allPatients={list}
+        existingCodes={list.map((p) => p.codice)}
+        onApplyToPatient={(built, meta) => {
+          baselineSnapshotRef.current = JSON.stringify(built);
+          setCur(built);
+          setShowAiAssistant(false);
+          if (meta?.action === 'existing_new_plan') {
+            setMsg(`✨ Nuovo piano preparato dall’AI (${built.codice}). Il codice precedente (${meta.prevCode}) resta attivo fino a quando salvi.`);
+          } else if (meta?.action === 'existing_update_card') {
+            setMsg(`✨ Scheda ${built.codice} aggiornata dall’AI: controlla i campi e premi Salva.`);
+          } else {
+            setMsg(`✨ Nuovo utente preparato dall’AI (${built.codice}): controlla i campi e premi Salva.`);
+          }
+        }}
+      />
     </SafeAreaView>
   );
 }
