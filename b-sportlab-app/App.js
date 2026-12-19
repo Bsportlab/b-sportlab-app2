@@ -225,6 +225,7 @@ const lastCloudDailyCoreRef = useRef(null);
         setRole('patient');
         setDayType('ON');
         setFitnessWorkoutId(null);
+        setSlot2('none');
         setQuizDone(false);
         setPassErr('');
       }
@@ -250,6 +251,7 @@ const lastCloudDailyCoreRef = useRef(null);
       setRole('patient');
       setDayType('ON');
       setFitnessWorkoutId(null);
+      setSlot2('none');
       setQuizDone(false);
       setPassErr('');
     } catch (e) {
@@ -269,6 +271,7 @@ const lastCloudDailyCoreRef = useRef(null);
     setPaziente(null);
     setDayType('ON');
     setFitnessWorkoutId(null);
+    setSlot2('none');
     setQuizDone(false);
     setShowTour(false);
     setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
@@ -867,6 +870,7 @@ const lastCloudDailyCoreRef = useRef(null);
         setPassInput('');
         setDayType('ON');
         setFitnessWorkoutId(null);
+        setSlot2('none');
         setQuizDone(false);
         setShowTour(false);
         setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
@@ -1636,7 +1640,8 @@ const allTargetDays = useMemo(() => {
           if (curList.length !== (prev[m] || []).length) hasChanges = true;
           if (curList.length > 0 && curT) {
             hasChanges = true;
-            next[m] = curList.map((r) => M.calcOne(r, curT.c, curT.p, curT.f));
+            const omitV = M.shouldOmitPeriVeggies(curT, daily?.peso);
+            next[m] = curList.map((r) => M.calcOne(r, curT.c, curT.p, curT.f, omitV));
           } else {
             next[m] = curList;
           }
@@ -1813,7 +1818,7 @@ const allTargetDays = useMemo(() => {
               <View style={[s.row, { flexWrap: 'wrap', gap: 6, marginBottom: 4 }]}>
                 <TouchableOpacity
                   style={[s.mBtn, !selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF' && s.mAct, { minWidth: 100 }]}
-                  onPress={() => { setSelfFitnessWorkout(null); setDayType('OFF'); setFitnessWorkoutId(null); }}
+                  onPress={() => { setSelfFitnessWorkout(null); setDayType('OFF'); setFitnessWorkoutId(null); setSlot2('none'); }}
                 >
                   <Text style={[s.mTxt, !selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF' && s.mTxtAct]}>{t.dayOff}</Text>
                 </TouchableOpacity>
@@ -1876,11 +1881,64 @@ const allTargetDays = useMemo(() => {
                   <Text style={s.bold}>{lang === 'de' ? '2. Wann trainierst du heute?' : lang === 'fr' ? '2. Quand vous entraînez-vous aujourd’hui ?' : lang === 'en' ? '2. When are you training today?' : '2. Quando ti alleni oggi?'}</Text>
                   <View style={s.chips}>
                     {M.WORKOUT_SLOTS.map(([k]) => (
-                      <TouchableOpacity key={k} style={[s.chip, slot1 === k && s.chipAct]} onPress={() => setSlot1(k)}>
+                      <TouchableOpacity
+                        key={k}
+                        style={[s.chip, slot1 === k && s.chipAct]}
+                        onPress={() => {
+                          setSlot1(k);
+                          if (k === 'none' || k === slot2) setSlot2('none');
+                        }}
+                      >
                         <Text style={[s.cTxt, slot1 === k && s.cTxtAct]}>{t.slots[k]}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
+
+                  {normPaz?.allow_fitness_second_slot && slot1 !== 'none' ? (
+                    <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#F1F5F9' }}>
+                      {slot2 === 'none' ? (
+                        <TouchableOpacity
+                          onPress={() => setSlot2(slot1 === 'morning' || slot1 === 'fasted' || slot1 === 'lunch' ? 'evening' : 'morning')}
+                          style={{
+                            alignSelf: 'flex-start',
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: '#0284C7',
+                            backgroundColor: '#F0F9FF',
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#0369A1' }}>
+                            {lang === 'de' ? '+ 2. Trainingszeit hinzufügen' : lang === 'fr' ? '+ Ajouter un 2e horaire' : lang === 'en' ? '+ Add 2nd workout time' : '+ Aggiungi 2° orario di allenamento'}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View>
+                          <View style={[s.rowBet, { alignItems: 'center', marginBottom: 4 }]}>
+                            <Text style={[s.bold, { marginTop: 0, marginBottom: 0 }]}>
+                              {lang === 'de' ? '2. Trainingszeit:' : lang === 'fr' ? '2e horaire d’entraînement :' : lang === 'en' ? '2nd workout time:' : '2° orario di allenamento:'}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={() => setSlot2('none')}
+                              style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5' }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>
+                                ✕ {lang === 'de' ? 'Entfernen' : lang === 'fr' ? 'Supprimer' : lang === 'en' ? 'Remove' : 'Rimuovi'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                          <View style={s.chips}>
+                            {M.WORKOUT_SLOTS.filter(([k]) => k !== 'none' && k !== slot1).map(([k]) => (
+                              <TouchableOpacity key={k} style={[s.chip, slot2 === k && s.chipAct]} onPress={() => setSlot2(k)}>
+                                <Text style={[s.cTxt, slot2 === k && s.cTxtAct]}>{t.slots[k]}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
             </View>
@@ -2651,7 +2709,7 @@ const allTargetDays = useMemo(() => {
     onLoadPlannedRecipe={(mKey, rec) => {
       if (rec && daily?.mealTargets?.[mKey]) {
         const tm = daily.mealTargets[mKey];
-        handleToggleConsumedRecipe(M.calcOne(rec, tm.c, tm.p, tm.f), mKey);
+        handleToggleConsumedRecipe(M.calcOne(rec, tm.c, tm.p, tm.f, M.shouldOmitPeriVeggies(tm, daily?.peso)), mKey);
       } else if (rec) {
         handleToggleConsumedRecipe(rec, mKey);
       }
