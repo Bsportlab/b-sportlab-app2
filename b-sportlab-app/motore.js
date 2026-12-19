@@ -448,6 +448,7 @@ export const normalizePaziente = (p) => {
     allow_custom_intra_diario: Boolean(p.allow_custom_intra_diario || piano.allow_custom_intra_diario),
     allow_self_kj_atleta: Boolean(p.allow_self_kj_atleta || piano.allow_self_kj_atleta),
     allow_self_fitness_workout: Boolean(p.allow_self_fitness_workout || piano.allow_self_fitness_workout),
+    allow_fitness_second_slot: Boolean(p.allow_fitness_second_slot || piano.allow_fitness_second_slot),
     fitness_reintegro_pct: Math.max(40, Math.min(130, toNum(p.fitness_reintegro_pct ?? piano.fitness_reintegro_pct) || 85)),
     allow_ai_diario: Boolean(p.allow_ai_diario || piano.allow_ai_diario),
     allow_strava_amatore: Boolean(p.allow_strava_amatore || piano.allow_strava_amatore),
@@ -463,6 +464,7 @@ export const normalizePaziente = (p) => {
       lingua: piano.lingua || 'it',
       allow_custom_intra_diario: Boolean(p.allow_custom_intra_diario || piano.allow_custom_intra_diario),
       allow_self_kj_atleta: Boolean(p.allow_self_kj_atleta || piano.allow_self_kj_atleta),
+      allow_fitness_second_slot: Boolean(p.allow_fitness_second_slot || piano.allow_fitness_second_slot),
       allow_strava_amatore: Boolean(p.allow_strava_amatore || piano.allow_strava_amatore),
       anagrafica: {
         nome: p.anagrafica?.nome || p.nome || piano.anagrafica?.nome || '',
@@ -929,6 +931,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         f: calcGPerKg(totF, peso),
         c: calcGPerKg(totC, peso),
       },
+      peso,
       metodo: 'BENESSERE',
     };
   }
@@ -1035,7 +1038,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const protectedMeals = new Set();
     const fitSlots = hasSelfFit && selfFitnessWorkout.slot
       ? [selfFitnessWorkout.slot]
-      : activeSlots;
+      : (normPaz.allow_fitness_second_slot ? activeSlots : activeSlots.slice(0, 1));
     if (hasWorkout) {
       fitSlots.forEach((sl) => {
         if (sl === 'fasted') protectedMeals.add('Colazione');
@@ -1134,6 +1137,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         f: calcGPerKg(totF, peso),
         c: calcGPerKg(totC, peso),
       },
+      peso,
       metodo: 'FITNESS',
     };
   }
@@ -1336,6 +1340,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       totF,
       totC,
       kcalGiorno,
+      peso,
       intraP,
       intraC,
       intraF,
@@ -1395,10 +1400,23 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
   const waterExtra = hasWorkout ? 600 : 0;
   waterLiters = ((waterBase + waterExtra) / 1000).toFixed(1);
 
-  return { mealTargets, remP, remF, remC, waterLiters, hasWorkout, kjOggi, totP, totF, totC, gPerKg: { p: calcGPerKg(totP, peso), f: calcGPerKg(totF, peso), c: calcGPerKg(totC, peso) }, metodo: 'FITNESS' };
+  return { mealTargets, remP, remF, remC, waterLiters, hasWorkout, kjOggi, totP, totF, totC, peso, gPerKg: { p: calcGPerKg(totP, peso), f: calcGPerKg(totF, peso), c: calcGPerKg(totC, peso) }, metodo: 'FITNESS' };
 };
 
-export const calcOne = (r, tC, tP, tF) => {
+export function shouldOmitPeriVeggies(targetObj, peso = 0) {
+  if (!targetObj) return false;
+  if (targetObj.isPeriWorkout) return true;
+  const w = toNum(peso);
+  if (w > 0 && toNum(targetObj.c) >= Math.round(w * 2.0)) return true;
+  return false;
+}
+
+const isRecipeVegetableSide = (r) => {
+  if (!r) return false;
+  return r.m === 'Pranzo' || r.m === 'Cena' || r.kind === 'savory';
+};
+
+export const calcOne = (r, tC, tP, tF, omitVeggies = false) => {
   const vArr = Array.isArray(r.v) ? r.v : [r.v, 0, 0, 0, 0];
   const cArr = Array.isArray(r.c) ? r.c : [r.c, 0, 0, 0];
   const pArr = Array.isArray(r.p) ? r.p : [r.p, 0, 0, 0];
@@ -1409,10 +1427,12 @@ export const calcOne = (r, tC, tP, tF) => {
   const nomeF = String(fArr.at(0) || '');
   const nomeV = String(vArr.at(0) || '');
 
-  const vG = Number(vArr.at(1)) || 0;
-  const vC = Number(vArr.at(2)) || 0;
-  const vP = Number(vArr.at(3)) || 0;
-  const vF = Number(vArr.at(4)) || 0;
+  const rawVg = Number(vArr.at(1)) || 0;
+  const veggiesOmitted = Boolean(omitVeggies && isRecipeVegetableSide(r) && rawVg > 10);
+  const vG = veggiesOmitted ? 0 : rawVg;
+  const vC = veggiesOmitted ? 0 : (Number(vArr.at(2)) || 0);
+  const vP = veggiesOmitted ? 0 : (Number(vArr.at(3)) || 0);
+  const vF = veggiesOmitted ? 0 : (Number(vArr.at(4)) || 0);
 
   const cC = Number(cArr.at(1)) || 0;
   const cP = Number(cArr.at(2)) || 0;
@@ -1506,6 +1526,7 @@ export const calcOne = (r, tC, tP, tF) => {
     gPCotto,
     gF,
     gV: round5(vG),
+    veggiesOmitted,
     totC,
     totP,
     totF,
@@ -1544,6 +1565,7 @@ export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season 
 
   const freshPool = basePool.filter((r) => !excludeIds.includes(r.id));
   const poolToUse = onlyFresh ? freshPool : (freshPool.length >= 5 ? freshPool : basePool);
+  const omitV = shouldOmitPeriVeggies(targetObj, daily?.peso);
 
   return poolToUse
     .map((r) => {
@@ -1560,7 +1582,7 @@ export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season 
       const prepPriority = matchPrep(r) ? 1 : 0;
       const hits = expandedPantry.filter((w) => w.length >= 2 && txt.includes(w)).length;
       return {
-        ...calcOne(r, tC, tP, tF),
+        ...calcOne(r, tC, tP, tF, omitV),
         hits,
         seasonPriority,
         prepPriority,
@@ -1662,8 +1684,9 @@ export const shuffleAndRebalance = (recipes, currentResults, targetMeal, params)
     };
     const existing = updated[m] || [];
     if (existing.length > 0) {
+      const omitV = shouldOmitPeriVeggies(baseT, daily?.peso);
       updated[m] = existing.map((r) => ({
-        ...calcOne(r, adjTarget.c, adjTarget.p, adjTarget.f),
+        ...calcOne(r, adjTarget.c, adjTarget.p, adjTarget.f, omitV),
         hits: r.hits,
         seasonPriority: r.seasonPriority,
         prepPriority: r.prepPriority,
@@ -2183,7 +2206,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
       carbo: processCat('C'),
       protein: processCat('P'),
       fat: processCat('F'),
-      veggies: (m === 'Pranzo' || m === 'Cena') ? processCat('V') : { primary: [], alternatives: [] },
+      veggies: ((m === 'Pranzo' || m === 'Cena') && !shouldOmitPeriVeggies(t, daily?.peso)) ? processCat('V') : { primary: [], alternatives: [] },
       fruits: (m === 'Merenda' || m === 'Spuntino mattina' || (!isAthlete && m === 'Colazione')) ? processCat('FR') : { primary: [], alternatives: [] },
     };
   });
