@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { s } from './stile';
 import * as M from './motore';
-import { generaCodiceSicuro } from './antropometria';
+import { calcolaAntropometria, generaCodiceSicuro } from './antropometria';
 import { assistiPianoAI, getIntervalsConfig, importIntervalsWeek } from './supabase';
 
 const safeNum = (v) => parseFloat(String(v ?? 0).replace(',', '.')) || 0;
@@ -126,6 +126,8 @@ function mergeDraft(prevDraft, patch) {
     if (val === undefined || val === null) return;
     if (k === 'target_benessere' || k === 'riposo_fitness') {
       next[k] = { ...(next[k] || {}), ...val };
+    } else if (k === 'nuova_rilevazione' && typeof val === 'object') {
+      next.nuova_rilevazione = { ...(next.nuova_rilevazione || {}), ...val };
     } else if (k === 'workouts_fitness' && Array.isArray(val) && val.length > 0) {
       next.workouts_fitness = val;
     } else if (k === 'giorni_atleta' && Array.isArray(val) && val.length > 0) {
@@ -530,8 +532,128 @@ export default function PlanAssistantModal({
     }
 
     const metodo = draft.metodo || baseSrc?.metodo || 'BENESSERE';
-    const pesoNum = safeNum(draft.peso_visita ?? baseSrc?.peso_visita) || 70;
     const rawPiano = baseSrc?.piano_dati ? JSON.parse(JSON.stringify(baseSrc.piano_dati)) : {};
+
+    // Calcolo eventuale nuova rilevazione antropometrica / plicometrica dettata all'AI
+    let updatedVisites = Array.isArray(baseSrc?.visite_antropometriche)
+      ? JSON.parse(JSON.stringify(baseSrc.visite_antropometriche))
+      : (Array.isArray(rawPiano.visite_antropometriche) ? JSON.parse(JSON.stringify(rawPiano.visite_antropometriche)) : []);
+    let haAntropoFlag = Boolean(baseSrc?.ha_antropometria || rawPiano.ha_antropometria || updatedVisites.length > 0);
+    let computedFromNewAntropo = null;
+
+    const nr = draft.nuova_rilevazione;
+    const hasNewMeasurements = nr && typeof nr === 'object' && Object.values(nr).some((v) => String(v ?? '').trim() !== '');
+    if (hasNewMeasurements) {
+      const prevVisits = updatedVisites;
+      const lastVis = prevVisits.length > 0 ? prevVisits[prevVisits.length - 1] : null;
+      const prevInp = lastVis?.input || {};
+      const dobRaw = draft.data_nascita ?? baseSrc?.anagrafica?.data_nascita ?? '';
+      let calculatedEta = 25;
+      if (dobRaw) {
+        const parts = String(dobRaw).split(/[\/\-\.]/);
+        if (parts.length === 3) {
+          const isIso = parts[0].length === 4;
+          const d = parseInt(isIso ? parts[2] : parts[0], 10);
+          const m = parseInt(parts[1], 10) - 1;
+          const y = parseInt(isIso ? parts[0] : parts[2], 10);
+          const birth = new Date(y, m, d);
+          if (!isNaN(birth.getTime())) {
+            const now = new Date();
+            calculatedEta = now.getFullYear() - birth.getFullYear();
+            if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) {
+              calculatedEta--;
+            }
+          }
+        }
+      }
+      const safeEta = calculatedEta > 5 ? calculatedEta : 25;
+      const mergedInput = {
+        dataVisita: String(nr.dataVisita || M.formatDateDMY(new Date())),
+        peso: String(nr.peso ?? draft.peso_visita ?? baseSrc?.peso_visita ?? '70'),
+        altezza: String(nr.altezza ?? draft.altezza ?? baseSrc?.anagrafica?.altezza ?? prevInp.altezza ?? '175'),
+        fcr: String(nr.fcr ?? prevInp.fcr ?? '60'),
+        tricipite: String(nr.tricipite ?? ''),
+        scapola: String(nr.scapola ?? ''),
+        torace: String(nr.torace ?? ''),
+        addominale: String(nr.addominale ?? ''),
+        iliaca: String(nr.iliaca ?? ''),
+        coscia: String(nr.coscia ?? ''),
+        braccio: String(nr.braccio ?? ''),
+        vita: String(nr.vita ?? ''),
+        fianchi: String(nr.fianchi ?? ''),
+        cosciaRadice: String(nr.cosciaRadice ?? ''),
+        cosciaMediana: String(nr.cosciaMediana ?? ''),
+        polso: String(nr.polso ?? prevInp.polso ?? ''),
+        gomito: String(nr.gomito ?? prevInp.gomito ?? ''),
+        ginocchio: String(nr.ginocchio ?? prevInp.ginocchio ?? ''),
+        caviglia: String(nr.caviglia ?? prevInp.caviglia ?? ''),
+      };
+      const antParams = {
+        sesso: draft.sesso ?? baseSrc?.anagrafica?.sesso ?? 'M',
+        eta: safeEta,
+        altezza: safeNum(mergedInput.altezza) || 175,
+        peso: safeNum(mergedInput.peso) || 70,
+        fcr: safeNum(mergedInput.fcr) || 60,
+        tricipite: safeNum(mergedInput.tricipite),
+        scapola: safeNum(mergedInput.scapola),
+        torace: safeNum(mergedInput.torace),
+        addominale: safeNum(mergedInput.addominale),
+        iliaca: safeNum(mergedInput.iliaca),
+        coscia: safeNum(mergedInput.coscia),
+        braccio: safeNum(mergedInput.braccio),
+        vita: safeNum(mergedInput.vita),
+        fianchi: safeNum(mergedInput.fianchi),
+        cosciaRadice: safeNum(mergedInput.cosciaRadice),
+        cosciaMediana: safeNum(mergedInput.cosciaMediana),
+        polso: safeNum(mergedInput.polso),
+        gomito: safeNum(mergedInput.gomito),
+        ginocchio: safeNum(mergedInput.ginocchio),
+        caviglia: safeNum(mergedInput.caviglia),
+        dataVisita: mergedInput.dataVisita,
+        pliche: {
+          tricipite: safeNum(mergedInput.tricipite),
+          sottoscapola: safeNum(mergedInput.scapola),
+          scapola: safeNum(mergedInput.scapola),
+          torace: safeNum(mergedInput.torace),
+          addominale: safeNum(mergedInput.addominale),
+          iliaca: safeNum(mergedInput.iliaca),
+          coscia: safeNum(mergedInput.coscia),
+        },
+        circonferenze: {
+          braccio: safeNum(mergedInput.braccio),
+          vita: safeNum(mergedInput.vita),
+          fianchi: safeNum(mergedInput.fianchi),
+          coscia_radice: safeNum(mergedInput.cosciaRadice),
+          coscia_mediana: safeNum(mergedInput.cosciaMediana),
+        },
+        diametri: {
+          polso: safeNum(mergedInput.polso),
+          gomito: safeNum(mergedInput.gomito),
+          ginocchio: safeNum(mergedInput.ginocchio),
+          caviglia: safeNum(mergedInput.caviglia),
+        },
+      };
+      computedFromNewAntropo = calcolaAntropometria(antParams);
+      updatedVisites = [
+        ...updatedVisites,
+        {
+          id: `vis_${Date.now()}`,
+          data: computedFromNewAntropo.dataVisita,
+          timestamp: Date.now(),
+          risultati: computedFromNewAntropo,
+          input: mergedInput,
+        },
+      ];
+      haAntropoFlag = true;
+    }
+
+    const effectivePesoStr = String(
+      computedFromNewAntropo?.peso ?? (draft.peso_visita ?? baseSrc?.peso_visita ?? '')
+    );
+    const effectiveAltezzaStr = String(
+      computedFromNewAntropo?.altezza ?? (draft.altezza ?? baseSrc?.anagrafica?.altezza ?? '')
+    );
+    const pesoNum = safeNum(effectivePesoStr) || 70;
 
     // Build profile-specific targets
     if (metodo === 'BENESSERE' && draft.target_benessere) {
@@ -583,7 +705,12 @@ export default function PlanAssistantModal({
     }
 
     if (metodo === 'ATLETA') {
-      const bmrVal = String(draft.bmr_base ?? rawPiano.bmr_base ?? '1500');
+      const bmrVal = String(
+        draft.bmr_base ||
+        (computedFromNewAntropo?.metabolismo?.bmr ? String(Math.round(computedFromNewAntropo.metabolismo.bmr)) : '') ||
+        rawPiano.bmr_base ||
+        '1500'
+      );
       const lafVal = String(draft.coeff_laf ?? rawPiano.coeff_laf ?? '1.2');
       const startDate = draft.data_inizio || M.formatDateDMY(new Date());
       const numDays = Math.max(1, Math.min(30, parseInt(draft.num_giorni || draft.giorni_atleta?.length || 7, 10) || 7));
@@ -640,7 +767,9 @@ export default function PlanAssistantModal({
       codice: nextCode,
       patient_id: nextPatientId,
       attivo: true,
-      peso_visita: String(draft.peso_visita ?? baseSrc?.peso_visita ?? ''),
+      peso_visita: effectivePesoStr,
+      visite_antropometriche: updatedVisites,
+      ha_antropometria: haAntropoFlag,
       metodo,
       lingua: draft.lingua ?? baseSrc?.piano_dati?.lingua ?? 'it',
       modalita_uso: draft.modalita_uso ?? baseSrc?.modalita_uso ?? 'LIBERA',
@@ -660,11 +789,13 @@ export default function PlanAssistantModal({
         nome: nomeVal,
         cognome: cognomeVal,
         sesso: draft.sesso ?? baseSrc?.anagrafica?.sesso ?? 'M',
-        altezza: String(draft.altezza ?? baseSrc?.anagrafica?.altezza ?? ''),
+        altezza: effectiveAltezzaStr,
         data_nascita: String(draft.data_nascita ?? baseSrc?.anagrafica?.data_nascita ?? ''),
       },
       piano_dati: {
         ...rawPiano,
+        visite_antropometriche: updatedVisites,
+        ha_antropometria: haAntropoFlag,
         patient_id: nextPatientId,
         metodo,
         lingua: draft.lingua ?? baseSrc?.piano_dati?.lingua ?? 'it',
@@ -797,6 +928,7 @@ export default function PlanAssistantModal({
                   {draft.riposo_fitness ? `\n• Fitness Riposo: C ${draft.riposo_fitness.c}g / P ${draft.riposo_fitness.p}g / L ${draft.riposo_fitness.f}g` : ''}
                   {Array.isArray(draft.workouts_fitness) && draft.workouts_fitness.length > 0 ? `\n• Allenamenti Fitness: ${draft.workouts_fitness.map((w) => `${w.nome}${w.kj ? ` (${w.kj} kJ)` : ''}`).join(', ')}` : ''}
                   {draft.metodo === 'ATLETA' && (draft.bmr_base || draft.giorni_atleta?.length) ? `\n• Atleta: BMR ${draft.bmr_base || '—'} • LAF ${draft.coeff_laf || '1.2'} • ${draft.giorni_atleta?.length || draft.num_giorni || 0} giorni` : ''}
+                  {draft.nuova_rilevazione && Object.keys(draft.nuova_rilevazione).length > 0 ? `\n📏 Nuova rilevazione: ${Object.entries(draft.nuova_rilevazione).filter(([, v]) => String(v ?? '').trim() !== '').map(([k, v]) => `${k}: ${v}`).join(' • ')}` : ''}
                   {Array.isArray(draft.integratori) && draft.integratori.length > 0 ? `\n• Integratori: ${draft.integratori.map((i) => `${i.nome} (${i.dose})`).join(', ')}` : ''}
                   {draft.note_dottore ? `\n📢 Note utente: ${draft.note_dottore}` : ''}
                   {draft.note_private_dottore ? `\n🔒 Note private: ${draft.note_private_dottore}` : ''}
