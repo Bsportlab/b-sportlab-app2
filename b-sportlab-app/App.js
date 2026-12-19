@@ -223,6 +223,8 @@ const lastCloudDailyCoreRef = useRef(null);
         setSeason(data.stagione || 'all');
         if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
         setRole('patient');
+        setDayType('ON');
+        setFitnessWorkoutId(null);
         setQuizDone(false);
         setPassErr('');
       }
@@ -246,6 +248,8 @@ const lastCloudDailyCoreRef = useRef(null);
       if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
       setTab('calc');
       setRole('patient');
+      setDayType('ON');
+      setFitnessWorkoutId(null);
       setQuizDone(false);
       setPassErr('');
     } catch (e) {
@@ -263,6 +267,8 @@ const lastCloudDailyCoreRef = useRef(null);
     setRestoreAdminCur(retCur);
     setDoctorPreview(null);
     setPaziente(null);
+    setDayType('ON');
+    setFitnessWorkoutId(null);
     setQuizDone(false);
     setShowTour(false);
     setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
@@ -859,6 +865,8 @@ const lastCloudDailyCoreRef = useRef(null);
         setRole(null);
         setPaziente(null);
         setPassInput('');
+        setDayType('ON');
+        setFitnessWorkoutId(null);
         setQuizDone(false);
         setShowTour(false);
         setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
@@ -1599,9 +1607,11 @@ const allTargetDays = useMemo(() => {
         const ico = selfFitnessWorkout.activity === 'running' ? '🏃' : selfFitnessWorkout.activity === 'swimming' ? '🏊' : selfFitnessWorkout.activity === 'gym' ? '🏋️' : selfFitnessWorkout.activity === 'walking' ? '🚶' : '🚴';
         return `${ico} ${selfFitnessWorkout.durationMin}' (+${selfFitnessWorkout.deltaKcal} kcal)`;
       }
-      if (dayType === 'OFF' && !fitnessWorkoutId) return `🛌 ${t.dayOff}`;
-      const matched = (normPaz.piano_dati?.workouts_fitness || []).find((w) => w.id === fitnessWorkoutId);
-      return `🔥 ${matched?.nome || t.dayOn}`;
+      if (dayType === 'OFF' && !fitnessWorkoutId) return t.dayOff;
+      const workouts = normPaz.piano_dati?.workouts_fitness || [];
+      const matched = (fitnessWorkoutId ? workouts.find((w) => w.id === fitnessWorkoutId) : null) || workouts[0];
+      const workoutName = String(matched?.nome || '').trim();
+      return workoutName ? `🔥 ${workoutName}` : t.dayOn;
     }
     if (normPaz.metodo === 'ATLETA') {
       return `🔥 ${activeAthleteDay?.nome || activeAthleteDay?.data || (lang === 'de' ? 'Mikrozyklus' : lang === 'fr' ? 'Microcycle' : lang === 'en' ? 'Microcycle' : 'Microciclo')}`;
@@ -1609,7 +1619,7 @@ const allTargetDays = useMemo(() => {
     return (normPaz.metodo === 'KJ' || normPaz._rawMetodo === 'KJ')
       ? (t.days[dayName] || dayName)
       : (dayType === 'ON' ? t.dayOn : t.dayOff);
-  }, [normPaz, dayType, fitnessWorkoutId, activeAthleteDay, dayName, t, lang]);
+  }, [normPaz, dayType, fitnessWorkoutId, selfFitnessWorkout, activeAthleteDay, dayName, t, lang]);
 
   useEffect(() => {
     if (quizDone && daily && daily.mealTargets) {
@@ -1805,17 +1815,19 @@ const allTargetDays = useMemo(() => {
                   style={[s.mBtn, !selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF' && s.mAct, { minWidth: 100 }]}
                   onPress={() => { setSelfFitnessWorkout(null); setDayType('OFF'); setFitnessWorkoutId(null); }}
                 >
-                  <Text style={[s.mTxt, !selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF' && s.mTxtAct]}>🛌 {t.dayOff}</Text>
+                  <Text style={[s.mTxt, !selfFitnessWorkout?.active && !fitnessWorkoutId && dayType === 'OFF' && s.mTxtAct]}>{t.dayOff}</Text>
                 </TouchableOpacity>
-                {(normPaz.piano_dati?.workouts_fitness || []).map((w) => {
-                  const active = !selfFitnessWorkout?.active && (fitnessWorkoutId === w.id || (dayType === 'ON' && !fitnessWorkoutId && w.id === normPaz.piano_dati.workouts_fitness[0]?.id));
+                {(normPaz.piano_dati?.workouts_fitness || []).map((w, idx) => {
+                  const wKey = w.id || `w_${idx + 1}`;
+                  const active = !selfFitnessWorkout?.active && (fitnessWorkoutId === wKey || (dayType === 'ON' && !fitnessWorkoutId && idx === 0));
+                  const wLabel = String(w.nome || '').trim();
                   return (
                     <TouchableOpacity
-                      key={w.id}
+                      key={wKey}
                       style={[s.mBtn, active && s.mAct, { minWidth: 120 }]}
-                      onPress={() => { setSelfFitnessWorkout(null); setDayType('ON'); setFitnessWorkoutId(w.id); }}
+                      onPress={() => { setSelfFitnessWorkout(null); setDayType('ON'); setFitnessWorkoutId(wKey); }}
                     >
-                      <Text style={[s.mTxt, active && s.mTxtAct]}>🔥 {w.nome}</Text>
+                      <Text style={[s.mTxt, active && s.mTxtAct]}>{wLabel ? `🔥 ${wLabel}` : t.dayOn}</Text>
                     </TouchableOpacity>
                   );
                 })}
