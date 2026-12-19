@@ -549,6 +549,56 @@ export async function analizzaPastoAI({
   return parsed || { items: [] };
 }
 
+// ─── LISTA SPESA SETTIMANALE PRATICA AI (PAZIENTE / ANTEPRIMA COACH) ─────────
+export async function generaSpesaSettimanaAI({
+  codice,
+  weeklyTotals,
+  intolerances,
+  plannedMealsSample = [],
+  text = '',
+  hideMacros = false,
+  lang = 'it',
+}) {
+  const cleanCode = String(codice || '').trim().toUpperCase();
+  if (!cleanCode) throw new Error('Codice utente mancante.');
+
+  let authToken = '';
+  try {
+    authToken = (await getAccessToken()) || '';
+  } catch (_) {}
+
+  const res = await fetch(`${cleanUrl}/functions/v1/analyze-meal`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      codice: cleanCode,
+      mode: 'weekly_shop',
+      weeklyTotals,
+      intolerances,
+      plannedMealsSample,
+      text: text || undefined,
+      hideMacros: Boolean(hideMacros),
+      lang,
+    }),
+  });
+
+  const rawText = await res.text().catch(() => '');
+  let parsed = null;
+  try {
+    parsed = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    parsed = null;
+  }
+  if (!res.ok) {
+    throw new Error(parsed?.error || rawText || `HTTP ${res.status}`);
+  }
+  return parsed || {};
+}
+
 export async function calcolaAntropometriaServer(misure) {
   try {
     const formattedPayload = {
