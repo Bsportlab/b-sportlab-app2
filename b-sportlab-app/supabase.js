@@ -666,6 +666,32 @@ export async function scansionaSettimanaScreenshotAI({ imageBase64, mimeType = '
   });
 }
 
+// ─── ASSISTENTE AI PIANI COACH (VOCE / TESTO MULTI-TURNO) ───────────────────
+export async function assistiPianoAI({
+  audioBase64 = '',
+  mimeType = 'audio/webm',
+  text = '',
+  draft = null,
+  history = [],
+  patientDirectory = [],
+  activePatient = null,
+  copyFromPatient = null,
+  lang = 'it',
+}) {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/analyze-meal`, 'POST', {
+    mode: 'plan_assistant',
+    audioBase64: audioBase64 || undefined,
+    mimeType: audioBase64 ? mimeType : undefined,
+    text: text || undefined,
+    draft,
+    history,
+    patientDirectory,
+    activePatient,
+    copyFromPatient,
+    lang,
+  });
+}
+
 // ─── INTERVALS.ICU (SOLO DOTTORE) & WEB PUSH LIVELLO B ────────────────────────
 export async function getIntervalsConfig(codice) {
   const clean = String(codice || '').trim().toUpperCase();
