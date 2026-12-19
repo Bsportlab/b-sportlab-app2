@@ -49,6 +49,7 @@ export default function AdminForm({
   setCur,
   onBack,
   onSave,
+  onPersistImmediate = null,
   onDelete,
   onNewPlanForExisting,
   linkedPlans = [],
@@ -688,7 +689,7 @@ export default function AdminForm({
     setAntropoPreview(res);
   };
 
-  const handleSaveAntropo = () => {
+  const handleSaveAntropo = async () => {
     let res = antropoPreview;
     if (!res) {
       const params = getAntropoParams();
@@ -705,23 +706,36 @@ export default function AdminForm({
 
     const updatedVisite = [...(cur.visite_antropometriche || []), nuovaVisita];
 
-    setCur((prev) => ({
-      ...prev,
+    const nextCur = {
+      ...cur,
       peso_visita: String(res.peso),
       visite_antropometriche: updatedVisite,
       ha_antropometria: true,
       anagrafica: {
-        ...(prev.anagrafica || {}),
+        ...(cur.anagrafica || {}),
         altezza: String(res.altezza),
       },
       piano_dati: {
-        ...(prev.piano_dati || {}),
+        ...(cur.piano_dati || {}),
         visite_antropometriche: updatedVisite,
         ha_antropometria: true,
       },
-    }));
+    };
 
-    setAntropoSuccessMsg('✅ Visita salvata con successo!');
+    setCur(nextCur);
+
+    if (!isNew && cur.codice && onPersistImmediate) {
+      try {
+        setAntropoSuccessMsg('⏳ Salvataggio rilevazione su database...');
+        await onPersistImmediate(nextCur);
+        setAntropoSuccessMsg('✅ Rilevazione salvata sul database!');
+      } catch (e) {
+        setAntropoSuccessMsg(`⚠️ Salvata in bozza locale (premi Salva Scheda): ${e?.message || ''}`);
+      }
+    } else {
+      setAntropoSuccessMsg('✅ Rilevazione aggiunta! Premi Salva Scheda per confermare il nuovo utente.');
+    }
+
     setTimeout(() => {
       setAntropoSuccessMsg('');
       setShowAntropoModal(false);
@@ -753,18 +767,24 @@ export default function AdminForm({
       confirmText: 'Elimina',
       cancelText: 'Annulla',
       isDestructive: true,
-      onConfirm: () => {
+      onConfirm: async () => {
         const updated = (cur.visite_antropometriche || []).filter((v) => v.id !== vId);
-        setCur((prev) => ({
-          ...prev,
+        const nextCur = {
+          ...cur,
           visite_antropometriche: updated,
           ha_antropometria: updated.length > 0,
           piano_dati: {
-            ...(prev.piano_dati || {}),
+            ...(cur.piano_dati || {}),
             visite_antropometriche: updated,
             ha_antropometria: updated.length > 0,
           },
-        }));
+        };
+        setCur(nextCur);
+        if (!isNew && cur.codice && onPersistImmediate) {
+          try {
+            await onPersistImmediate(nextCur);
+          } catch (_) {}
+        }
       },
     });
   };
