@@ -1,5 +1,6 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Text, View, TextInput, TouchableOpacity, Linking, ScrollView, Share, Platform, Modal, Image } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { s } from './stile';
 import * as M from './motore';
 import { searchAlimenti, ALIMENTI_DB } from './alimenti_db';
@@ -8,7 +9,7 @@ import { confirmAction } from './confirm';
 import { copyToClipboard } from './clipboard';
 import { TipsTab, CONSIGLI_DATA } from './consigli_guida';
 import { COLORBLIND_PALETTE, formatDiagnosiClinica } from './antropometria';
-import { analizzaPastoAI } from './supabase';
+import { analizzaPastoAI, generaSpesaSettimanaAI } from './supabase';
 
 export { TipsTab, CONSIGLI_DATA };
 
@@ -528,6 +529,8 @@ export function ShopTab({
   daily = null,
   customFoods = [],
   hideMacros = false,
+  paziente = null,
+  athleteDays = [],
 }) {
   const activeDaysList = targetDays.length > 0
     ? targetDays
@@ -768,6 +771,152 @@ export function ShopTab({
     });
   };
 
+  // ─── LISTA SPESA SETTIMANALE PRATICA AI (POPUP MODAL) ──────────────────────
+  const normPazShop = useMemo(() => (paziente ? M.normalizePaziente(paziente) : null), [paziente]);
+  const fitnessWorkoutsList = useMemo(
+    () => (normPazShop?.metodo === 'FITNESS' ? (normPazShop.piano_dati?.workouts_fitness || []) : []),
+    [normPazShop]
+  );
+  const weeklyStorageKey = `@bsportlab_weekly_shop_${String(patientCode || 'guest').trim().toUpperCase()}`;
+
+  const [showWeeklyModal, setShowWeeklyModal] = useState(false);
+  const [wkWorkoutCounts, setWkWorkoutCounts] = useState({});
+  const [wkSelfDays, setWkSelfDays] = useState(3);
+  const [wkSelfDuration, setWkSelfDuration] = useState('60');
+  const [wkSelfIntensity, setWkSelfIntensity] = useState('media');
+  const [wkNotes, setWkNotes] = useState('');
+  const [wkLoading, setWkLoading] = useState(false);
+  const [wkError, setWkError] = useState('');
+  const [wkResult, setWkResult] = useState(null);
+  const [wkChecked, setWkChecked] = useState({});
+  const [wkCopiedMsg, setWkCopiedMsg] = useState('');
+
+  useEffect(() => {
+    if (fitnessWorkoutsList.length > 0) {
+      setWkWorkoutCounts((prev) => {
+        if (Object.keys(prev).length > 0) return prev;
+        const init = {};
+        fitnessWorkoutsList.forEach((w, idx) => {
+          init[w.id] = idx === 0 ? 2 : idx === 1 ? 1 : 0;
+        });
+        return init;
+      });
+    }
+  }, [fitnessWorkoutsList]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(weeklyStorageKey)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed?.result) setWkResult(parsed.result);
+        if (parsed?.checked) setWkChecked(parsed.checked);
+      })
+      .catch(() => {});
+  }, [weeklyStorageKey]);
+
+  const persistWeeklyShop = (nextResult, nextChecked) => {
+    AsyncStorage.setItem(
+      weeklyStorageKey,
+      JSON.stringify({ result: nextResult, checked: nextChecked, updatedAt: Date.now() })
+    ).catch(() => {});
+  };
+
+  const totalSelectedWorkoutDays = useMemo(() => {
+    if (normPazShop?.metodo !== 'FITNESS') return 0;
+    if (normPazShop.allow_self_fitness_workout) return Math.max(0, Math.min(7, wkSelfDays));
+    return Math.min(
+      7,
+      fitnessWorkoutsList.reduce((acc, w) => acc + (parseInt(wkWorkoutCounts[w.id], 10) || 0), 0)
+    );
+  }, [normPazShop, fitnessWorkoutsList, wkWorkoutCounts, wkSelfDays]);
+
+  const adjustWorkoutCount = (wId, delta) => {
+    setWkWorkoutCounts((prev) => {
+      const curVal = parseInt(prev[wId], 10) || 0;
+      const othersSum = fitnessWorkoutsList.reduce(
+        (acc, w) => (w.id === wId ? acc : acc + (parseInt(prev[w.id], 10) || 0)),
+        0
+      );
+      const maxForThis = Math.max(0, 7 - othersSum);
+      const nextVal = Math.max(0, Math.min(maxForThis, curVal + delta));
+      return { ...prev, [wId]: nextVal };
+    });
+  };
+
+  const handleGenerateWeeklyShop = async () => {
+    if (wkLoading) return;
+    setWkLoading(true);
+    setWkError('');
+    try {
+      const weeklyTotals = M.computeWeeklyNutritionBudget({
+        paziente: normPazShop || paziente,
+        workoutCounts: wkWorkoutCounts,
+        selfWorkoutDays: wkSelfDays,
+        selfWorkoutDurationMin: parseInt(wkSelfDuration, 10) || 60,
+        selfWorkoutIntensity: wkSelfIntensity,
+        athleteDays,
+      });
+
+      const sampleTitles = [];
+      Object.values(weekPlan || {}).forEach((dayObj) => {
+        Object.values(dayObj || {}).forEach((mealObj) => {
+          if (mealObj && (mealObj.n || mealObj.title) && sampleTitles.length < 12) {
+            const label = mealObj.title || mealObj.n;
+            if (!sampleTitles.includes(label)) sampleTitles.push(label);
+          }
+        });
+      });
+
+      const res = await generaSpesaSettimanaAI({
+        codice: String(patientCode || '').trim(),
+        weeklyTotals,
+        intolerances: { flt, bad },
+        plannedMealsSample: sampleTitles,
+        text: wkNotes.trim(),
+        hideMacros: Boolean(hideMacros),
+        lang,
+      });
+      if (!res?.weeklyShop || !Array.isArray(res.weeklyShop.aisles) || res.weeklyShop.aisles.length === 0) {
+        throw new Error(
+          lang === 'de' ? 'Keine Einkaufsliste erhalten.'
+          : lang === 'fr' ? 'Aucune liste reçue.'
+          : lang === 'en' ? 'No shopping list returned.'
+          : 'Nessuna lista ricevuta dall’AI.'
+        );
+      }
+      setWkResult(res.weeklyShop);
+      setWkChecked({});
+      persistWeeklyShop(res.weeklyShop, {});
+    } catch (e) {
+      setWkError(e?.message || 'Errore generazione lista');
+    } finally {
+      setWkLoading(false);
+    }
+  };
+
+  const toggleWkItem = (itemId) => {
+    setWkChecked((prev) => {
+      const next = { ...prev, [itemId]: !prev[itemId] };
+      persistWeeklyShop(wkResult, next);
+      return next;
+    });
+  };
+
+  const buildWeeklyAiShopText = () => {
+    if (!wkResult) return '';
+    const lines = [wkResult.title || (lang === 'en' ? '🛒 Weekly Shopping List' : '🛒 Lista della Spesa Settimanale'), ''];
+    (wkResult.aisles || []).forEach((a) => {
+      lines.push(a.name);
+      (a.items || []).forEach((it) => {
+        const mark = wkChecked[it.id] ? '✅' : '•';
+        lines.push(`${mark} ${it.item}: ${it.qty}${it.note ? ` (${it.note})` : ''}`);
+      });
+      lines.push('');
+    });
+    return lines.join('\n').trim();
+  };
+
   // ─── AI ANALISI & CONFRONTO PRODOTTI (LISTA SPESA) ─────────────────────────
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [cmpPhotoA, setCmpPhotoA] = useState(null);
@@ -1001,6 +1150,48 @@ export function ShopTab({
 
       <View style={s.card}>
         <Text style={s.bold}>{t.shopListLbl}</Text>
+
+        {/* Pulsante Lista della Spesa Pratica (Popup intuitivo da supermercato) */}
+        <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1.5, borderColor: '#4ADE80', borderRadius: 10, padding: 10, marginTop: 8, marginBottom: 8 }}>
+          <View style={[s.rowBet, { flexWrap: 'wrap', gap: 8 }]}>
+            <View style={{ flex: 1, minWidth: 190 }}>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#14532D' }}>
+                🛒 {lang === 'de' ? 'Praktische 7-Tage-Einkaufsliste' : lang === 'fr' ? 'Liste de Courses Pratique (7 jours)' : lang === 'en' ? 'Practical 7-Day Shopping List' : 'Lista della Spesa Pratica (7 giorni)'}
+              </Text>
+              <Text style={{ fontSize: 11, color: '#166534', marginTop: 2, lineHeight: 15 }}>
+                {normPazShop?.metodo === 'FITNESS'
+                  ? (lang === 'de'
+                      ? 'Wähle deine Trainingstage für diese Woche und erhalte reale Mengen für den Supermarkt.'
+                      : lang === 'fr'
+                      ? 'Indiquez vos jours d’entraînement et obtenez des quantités réalistes pour le supermarché.'
+                      : lang === 'en'
+                      ? 'Pick how many workout days you have this week and get realistic supermarket quantities.'
+                      : 'Scegli quanti giorni ti alleni questa settimana e ottieni le dosi reali da supermercato, senza compilare Lun–Dom.')
+                  : (lang === 'de'
+                      ? 'Rechnet deinen 7-Tage-Bedarf automatisch in praktische Supermarkt-Mengen um.'
+                      : lang === 'fr'
+                      ? 'Convertit votre semaine en quantités pratiques adaptées aux courses.'
+                      : lang === 'en'
+                      ? 'Converts your 7-day plan into realistic supermarket quantities with checkboxes.'
+                      : 'Trasforma il tuo programma di 7 giorni in quantità reali da supermercato con spunta al carrello.')}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => {
+                setWkError('');
+                setShowWeeklyModal(true);
+              }}
+              style={{ backgroundColor: '#16A34A', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 8 }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 12 }}>
+                {wkResult
+                  ? (lang === 'de' ? '📋 Öffnen / Neu' : lang === 'fr' ? '📋 Ouvrir / Modifier' : lang === 'en' ? '📋 Open / Edit' : '📋 Apri / Crea')
+                  : (lang === 'de' ? '✨ Erstellen' : lang === 'fr' ? '✨ Créer' : lang === 'en' ? '✨ Build List' : '✨ Crea Spesa')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {groupedAisles.length === 0 ? (
           <View style={{ marginTop: 8 }}>
             <Text style={[s.txt, { color: '#64748B', marginBottom: 4 }]}>
@@ -1044,6 +1235,243 @@ export function ShopTab({
           </View>
         )}
       </View>
+
+      {showWeeklyModal ? (
+        <Modal
+          visible={true}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowWeeklyModal(false)}
+        >
+          <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.75)', justifyContent: 'center', alignItems: 'center', padding: 12 }}>
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, width: '100%', maxWidth: 480, maxHeight: '92%', overflow: 'hidden', flex: 1 }}>
+              {/* Header Modal */}
+              <View style={{ backgroundColor: '#0F172A', paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <Text style={{ color: '#A3E635', fontWeight: '900', fontSize: 15 }}>
+                    🛒 {lang === 'de' ? 'Praktische Einkaufsliste' : lang === 'fr' ? 'Liste de Courses Pratique' : lang === 'en' ? 'Practical Shopping List' : 'Spesa Settimanale Pratica'}
+                  </Text>
+                  <Text style={{ color: '#CBD5E1', fontSize: 11, marginTop: 2 }}>
+                    {lang === 'de' ? 'Reale Mengen für deinen Einkaufswagen' : lang === 'fr' ? 'Quantités réelles pour le supermarché' : lang === 'en' ? 'Real grocery quantities for your cart' : 'Quantità reali da supermercato per tutta la settimana'}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setShowWeeklyModal(false)} style={{ paddingHorizontal: 9, paddingVertical: 5, backgroundColor: '#1E293B', borderRadius: 8 }}>
+                  <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 13 }}>✕ {lang === 'en' || lang === 'fr' ? 'Close' : lang === 'de' ? 'Zu' : 'Chiudi'}</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={{ flex: 1, padding: 14 }} contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
+                {/* 1. Selettore Allenamenti Settimana (solo su Fitness) */}
+                {normPazShop?.metodo === 'FITNESS' ? (
+                  <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, padding: 12, marginBottom: 12 }}>
+                    <View style={[s.rowBet, { marginBottom: 8 }]}>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A' }}>
+                        1. {lang === 'de' ? 'Trainingstage diese Woche:' : lang === 'fr' ? 'Séances cette semaine :' : lang === 'en' ? 'Workouts this week:' : 'Quanti allenamenti fai questa settimana?'}
+                      </Text>
+                      <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12 }}>
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                          🛌 {7 - totalSelectedWorkoutDays} {lang === 'de' ? 'Ruhetage' : lang === 'fr' ? 'jours repos' : lang === 'en' ? 'rest days' : 'gg Riposo'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {normPazShop.allow_self_fitness_workout ? (
+                      <View style={{ gap: 8 }}>
+                        <View style={[s.rowBet, { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 8 }]}>
+                          <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0F172A', flex: 1 }}>
+                            ⚡ {lang === 'de' ? 'Trainingstage (0–7)' : lang === 'fr' ? 'Jours d’entraînement (0–7)' : lang === 'en' ? 'Workout days (0–7)' : 'Giorni di allenamento (0–7)'}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <TouchableOpacity
+                              onPress={() => setWkSelfDays((d) => Math.max(0, d - 1))}
+                              style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#0F172A' }}>-</Text>
+                            </TouchableOpacity>
+                            <Text style={{ fontSize: 15, fontWeight: '900', color: '#0F172A', minWidth: 20, textAlign: 'center' }}>{wkSelfDays}</Text>
+                            <TouchableOpacity
+                              onPress={() => setWkSelfDays((d) => Math.min(7, d + 1))}
+                              style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: '#0F172A', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#A3E635' }}>+</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>
+                            {lang === 'de' ? 'Ø Dauer:' : lang === 'fr' ? 'Durée moy. :' : lang === 'en' ? 'Avg duration:' : 'Durata media:'}
+                          </Text>
+                          {['30', '45', '60', '90'].map((mOpt) => (
+                            <TouchableOpacity
+                              key={mOpt}
+                              onPress={() => setWkSelfDuration(mOpt)}
+                              style={[s.chip, wkSelfDuration === mOpt && s.chipAct, { paddingVertical: 4, paddingHorizontal: 8 }]}
+                            >
+                              <Text style={[s.cTxt, wkSelfDuration === mOpt && s.cTxtAct, { fontSize: 11 }]}>{mOpt}'</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={{ gap: 6 }}>
+                        {fitnessWorkoutsList.map((w) => {
+                          const cnt = parseInt(wkWorkoutCounts[w.id], 10) || 0;
+                          return (
+                            <View key={w.id} style={[s.rowBet, { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: cnt > 0 ? '#84CC16' : '#E2E8F0', borderRadius: 8, padding: 8 }]}>
+                              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0F172A', flex: 1, marginRight: 8 }}>
+                                🔥 {w.nome}
+                              </Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <TouchableOpacity
+                                  onPress={() => adjustWorkoutCount(w.id, -1)}
+                                  style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' }}
+                                >
+                                  <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#0F172A' }}>-</Text>
+                                </TouchableOpacity>
+                                <Text style={{ fontSize: 15, fontWeight: '900', color: '#0F172A', minWidth: 20, textAlign: 'center' }}>{cnt}</Text>
+                                <TouchableOpacity
+                                  onPress={() => adjustWorkoutCount(w.id, 1)}
+                                  style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: '#0F172A', alignItems: 'center', justifyContent: 'center' }}
+                                >
+                                  <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#A3E635' }}>+</Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                ) : null}
+
+                {/* 2. Preferenze / Dispensa (opzionale) */}
+                <View style={{ marginBottom: 12 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                    {normPazShop?.metodo === 'FITNESS' ? '2. ' : ''}{lang === 'de' ? 'Vorlieben / schon zu Hause (optional):' : lang === 'fr' ? 'Préférences / déjà à la maison (opt.) :' : lang === 'en' ? 'Preferences / already at home (opt.):' : 'Preferenze o cosa hai già in casa (opzionale):'}
+                  </Text>
+                  <TextInput
+                    style={[s.inp, { textAlign: 'left', paddingHorizontal: 10, backgroundColor: '#F8FAFC', marginBottom: 0 }]}
+                    placeholder={lang === 'de' ? 'z. B. Hähnchen und Eier, Reis ist schon da...' : lang === 'fr' ? 'Ex. poulet et œufs, j’ai déjà du riz...' : lang === 'en' ? 'E.g. prefer chicken and eggs, already have rice...' : 'Es. preferisco pollo e uova, ho già il riso in dispensa...'}
+                    value={wkNotes}
+                    onChangeText={setWkNotes}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  disabled={wkLoading}
+                  onPress={handleGenerateWeeklyShop}
+                  style={{
+                    backgroundColor: wkLoading ? '#94A3B8' : '#16A34A',
+                    borderRadius: 10,
+                    paddingVertical: 12,
+                    alignItems: 'center',
+                    marginBottom: 12,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 13.5 }}>
+                    {wkLoading
+                      ? (lang === 'de' ? '⏳ Liste wird erstellt...' : lang === 'fr' ? '⏳ Génération en cours...' : lang === 'en' ? '⏳ Building shopping list...' : '⏳ Creazione lista carrello...')
+                      : wkResult
+                      ? (lang === 'de' ? '🔄 Liste neu generieren' : lang === 'fr' ? '🔄 Régénérer la liste' : lang === 'en' ? '🔄 Regenerate Shopping List' : '🔄 Aggiorna / Rigenera Spesa')
+                      : (lang === 'de' ? '✨ Einkaufsliste erstellen' : lang === 'fr' ? '✨ Créer la liste de courses' : lang === 'en' ? '✨ Generate Shopping List' : '✨ Genera Spesa per il Carrello')}
+                  </Text>
+                </TouchableOpacity>
+
+                {wkError ? (
+                  <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: 'bold', marginBottom: 10 }}>⚠️ {wkError}</Text>
+                ) : null}
+
+                {/* Risultato Spesa Pratica per Reparti */}
+                {wkResult ? (
+                  <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, padding: 12 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '900', color: '#0F172A' }}>
+                      {wkResult.title || (lang === 'en' ? '🛒 Weekly Shopping List' : '🛒 La tua Spesa Settimanale')}
+                    </Text>
+                    {wkResult.summary ? (
+                      <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 3, lineHeight: 16 }}>
+                        {wkResult.summary}
+                      </Text>
+                    ) : null}
+
+                    {(wkResult.aisles || []).map((aisle, aIdx) => (
+                      <View key={aIdx} style={{ marginTop: 10 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: LIME_TEXT, marginBottom: 4 }}>
+                          {aisle.name}
+                        </Text>
+                        <View style={{ gap: 4 }}>
+                          {(aisle.items || []).map((it) => {
+                            const done = Boolean(wkChecked[it.id]);
+                            return (
+                              <TouchableOpacity
+                                key={it.id}
+                                onPress={() => toggleWkItem(it.id)}
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  backgroundColor: done ? '#DCFCE7' : '#FFFFFF',
+                                  borderWidth: 1,
+                                  borderColor: done ? '#86EFAC' : '#E2E8F0',
+                                  borderRadius: 8,
+                                  paddingVertical: 8,
+                                  paddingHorizontal: 10,
+                                  gap: 8,
+                                }}
+                              >
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                  <Text style={{ fontSize: 15 }}>{done ? '☑️' : '⬜'}</Text>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: done ? '#166534' : '#0F172A', textDecorationLine: done ? 'line-through' : 'none' }}>
+                                      {it.item}
+                                    </Text>
+                                    {it.note ? (
+                                      <Text style={{ fontSize: 10.5, color: '#64748B' }}>{it.note}</Text>
+                                    ) : null}
+                                  </View>
+                                </View>
+                                <View style={{ backgroundColor: done ? '#BBF7D0' : '#F1F5F9', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>{it.qty}</Text>
+                                </View>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    ))}
+
+                    {wkResult.tip ? (
+                      <Text style={{ fontSize: 11, color: '#15803D', marginTop: 10, fontStyle: 'italic' }}>
+                        💡 {wkResult.tip}
+                      </Text>
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#25D366', paddingVertical: 9, borderRadius: 8, alignItems: 'center' }}
+                        onPress={() => Linking.openURL(`https://wa.me/?text=${encodeURIComponent(buildWeeklyAiShopText())}`)}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 12 }}>📲 WhatsApp</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{ flex: 1, backgroundColor: '#0F172A', paddingVertical: 9, borderRadius: 8, alignItems: 'center' }}
+                        onPress={async () => {
+                          const ok = await copyToClipboard(buildWeeklyAiShopText());
+                          if (ok) {
+                            setWkCopiedMsg('✅ Copiata!');
+                            setTimeout(() => setWkCopiedMsg(''), 2000);
+                          }
+                        }}
+                      >
+                        <Text style={{ color: '#A3E635', fontWeight: 'bold', fontSize: 12 }}>{wkCopiedMsg || '📋 Copia'}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : null}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
 
       {allowAiDiario && showCompareModal ? (
         <Modal
