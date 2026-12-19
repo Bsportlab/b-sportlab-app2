@@ -1502,12 +1502,15 @@ export const calcOne = (r, tC, tP, tF) => {
   };
 };
 
-export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season = 'all', bad, pantry, targetObj, excludeIds = [], onlyFresh = false }) => {
+export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season = 'all', bad, pantry, targetObj, excludeIds = [], onlyFresh = false, daily = null, hasWorkout = null }) => {
   const tP = parseFloat(targetObj.p) || 0;
   const tF = parseFloat(targetObj.f) || 0;
   const tC = parseFloat(targetObj.c) || 0;
   if (!tC && !tP && !tF) return [];
 
+  const isWorkoutDay = hasWorkout !== null && hasWorkout !== undefined
+    ? Boolean(hasWorkout)
+    : Boolean(daily?.hasWorkout);
   const expandedPantry = expandFoodTerms(pantry[meal] || '');
   const kind = mealKinds[meal] || 'all';
   const isMorningGroup = meal === 'Colazione' || meal === 'Merenda';
@@ -1516,6 +1519,7 @@ export const filterRecipes = (recipes, { meal, prepMode, mealKinds, flt, season 
     const rIsMorning = r.m === 'Colazione' || r.m === 'Merenda';
     if (isMorningGroup !== rIsMorning) return false;
     if (isMorningGroup && kind !== 'all' && r.kind !== kind) return false;
+    if (r.restOnly && isWorkoutDay) return false;
     if (targetObj.isPeriWorkout && ['ceci', 'lenticchie', 'fagioli', 'lupini'].some((leg) => r.n.toLowerCase().includes(leg))) return false;
     return isRecipeCompatible(r, flt, bad);
   });
