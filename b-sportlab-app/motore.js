@@ -483,7 +483,7 @@ export const normalizePaziente = (p) => {
       // 2. Fitness
       riposo_fitness: piano.riposo_fitness || piano.off || { p: '135', f: '60', c: '180' },
       workouts_fitness: Array.isArray(piano.workouts_fitness) && piano.workouts_fitness.length > 0
-        ? piano.workouts_fitness
+        ? piano.workouts_fitness.map((w, idx) => ({ ...w, id: w.id || `w_${idx + 1}` }))
         : [
             { id: 'w1', nome: 'Allenamento A (Palestra)', delta_kcal: '300' },
             { id: 'w2', nome: 'Allenamento B (Corsa / Cardio)', delta_kcal: '450' },
@@ -1050,7 +1050,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const weightsP = { Colazione: 0.20, 'Spuntino mattina': 0.10, Pranzo: 0.30, Merenda: 0.12, Cena: 0.28 };
     const weightsF = { Colazione: 0.18, 'Spuntino mattina': 0.10, Pranzo: 0.32, Merenda: 0.12, Cena: 0.28 };
     const baseWeightsC = { Colazione: 0.22, 'Spuntino mattina': 0.10, Pranzo: 0.33, Merenda: 0.12, Cena: 0.23 };
-    const fitnessMeals = COMPONI_MEALS_WITH_SNACK;
+    const skipMorningSnack = hasWorkout && fitSlots.includes('morning');
+    const fitnessMeals = skipMorningSnack ? MEALS : COMPONI_MEALS_WITH_SNACK;
 
     let boostMult = 1.0;
     if (hasWorkout) {
@@ -1070,6 +1071,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const remF = Math.max(0, totF - fitIntraF - fitPostF);
     const remC = Math.max(0, totC - fitIntraC - fitPostC);
 
+    const sumPW = fitnessMeals.reduce((acc, m) => acc + (weightsP[m] || 0), 0);
+    const sumFW = fitnessMeals.reduce((acc, m) => acc + (weightsF[m] || 0), 0);
+
     const rawCW = {};
     let sumCW = 0;
     fitnessMeals.forEach((m) => {
@@ -1079,20 +1083,28 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     });
 
     const mealTargets = {};
+    let sumAssignedP = 0;
+    let sumAssignedF = 0;
     let sumAssignedC = 0;
     fitnessMeals.forEach((m) => {
       const isProt = protectedMeals.has(m);
+      const autoP = sumPW > 0 ? Math.round((remP * weightsP[m]) / sumPW) : 0;
+      const autoF = sumFW > 0 ? Math.round((remF * weightsF[m]) / sumFW) : 0;
       const autoC = sumCW > 0 ? Math.round((remC * rawCW[m]) / sumCW) : 0;
+      sumAssignedP += autoP;
+      sumAssignedF += autoF;
       sumAssignedC += autoC;
       mealTargets[m] = {
-        p: Math.round(remP * weightsP[m]),
-        f: Math.round(remF * weightsF[m]),
+        p: autoP,
+        f: autoF,
         c: autoC,
         isPeriWorkout: isProt,
       };
     });
-    if (sumAssignedC !== remC && mealTargets.Pranzo) {
-      mealTargets.Pranzo.c = Math.max(0, mealTargets.Pranzo.c + (remC - sumAssignedC));
+    if (mealTargets.Pranzo) {
+      if (sumAssignedP !== remP) mealTargets.Pranzo.p = Math.max(0, mealTargets.Pranzo.p + (remP - sumAssignedP));
+      if (sumAssignedF !== remF) mealTargets.Pranzo.f = Math.max(0, mealTargets.Pranzo.f + (remF - sumAssignedF));
+      if (sumAssignedC !== remC) mealTargets.Pranzo.c = Math.max(0, mealTargets.Pranzo.c + (remC - sumAssignedC));
     }
 
     return {
