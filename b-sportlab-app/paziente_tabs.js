@@ -150,6 +150,17 @@ export function RecipeCard({
         <Text style={[s.txt, { marginBottom: 6 }]}>
           <Text style={s.bTxt}>{t.useWord} </Text>{dosi.join(', ')}.
         </Text>
+        {it.veggiesOmitted ? (
+          <Text style={{ fontSize: 11, color: '#92400E', backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, marginBottom: 6, fontWeight: '600' }}>
+            {lang === 'de'
+              ? '🌿 Gemüsebeilage automatisch weggelassen (Peri-Workout / hohe Kohlenhydrate).'
+              : lang === 'fr'
+              ? '🌿 Légumes d’accompagnement retirés automatiquement (péri-workout / charge glucidique).'
+              : lang === 'en'
+              ? '🌿 Vegetable side omitted automatically (peri-workout / high-carb meal).'
+              : '🌿 Verdure omesse automaticamente per digeribilità (pasto peri-workout / 2 g/kg carbo).'}
+          </Text>
+        ) : null}
         <Text style={s.txt}>{trRec.steps}</Text>
         {canAdd ? (
           <TouchableOpacity style={[s.sBtn, isAdded && s.sBtnOk]} onPress={onAdd}>
@@ -330,12 +341,13 @@ export function FavsTab({
       .filter((r) => (favs || []).includes(r.id))
       .map((r) => {
         const compatible = M.isRecipeCompatible(r, flt, bad);
+        const omitV = M.shouldOmitPeriVeggies(curTarget, daily?.peso);
         return {
-          ...M.calcOne(r, curTarget.c, curTarget.p, curTarget.f),
+          ...M.calcOne(r, curTarget.c, curTarget.p, curTarget.f, omitV),
           _isCompatible: compatible,
         };
       });
-  }, [recipes, favs, curTarget.c, curTarget.p, curTarget.f, flt, bad]);
+  }, [recipes, favs, curTarget.c, curTarget.p, curTarget.f, curTarget.isPeriWorkout, daily?.peso, flt, bad]);
 
   const warningText =
     t.favIncompatibleWarning ||
