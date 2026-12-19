@@ -1794,6 +1794,110 @@ export const getWeekShopByAisle = (weekPlan, flt) => {
     .filter((group) => group.items.length > 0);
 };
 
+export const computeWeeklyNutritionBudget = ({
+  paziente,
+  workoutCounts = {},
+  selfWorkoutDays = 0,
+  selfWorkoutActivity = 'cycling',
+  selfWorkoutDurationMin = 60,
+  selfWorkoutIntensity = 'media',
+  athleteDays = [],
+} = {}) => {
+  const norm = normalizePaziente(paziente);
+  if (!norm) {
+    return { totalKcal: 14000, totC: 1400, totP: 950, totF: 420, restDays: 7, workoutDays: 0, breakdownLabel: '7 gg' };
+  }
+
+  let totC = 0;
+  let totP = 0;
+  let totF = 0;
+  let restDays = 7;
+  let workoutDays = 0;
+  let breakdownLabel = '';
+
+  if (norm.metodo === 'FITNESS') {
+    const restDaily = computeDailyTargets(norm, { dayType: 'OFF' });
+    if (norm.allow_self_fitness_workout) {
+      workoutDays = Math.max(0, Math.min(7, parseInt(selfWorkoutDays, 10) || 0));
+      restDays = 7 - workoutDays;
+      const woDaily = workoutDays > 0
+        ? computeDailyTargets(norm, {
+            dayType: 'ON',
+            selfFitnessWorkout: {
+              active: true,
+              activity: selfWorkoutActivity || 'cycling',
+              durationMin: selfWorkoutDurationMin || 60,
+              intensity: selfWorkoutIntensity || 'media',
+              slot: 'lunch',
+            },
+          })
+        : restDaily;
+      totC = (restDays * (restDaily?.remC ?? restDaily?.totC ?? 180)) + (workoutDays * (woDaily?.remC ?? woDaily?.totC ?? 220));
+      totP = (restDays * (restDaily?.remP ?? restDaily?.totP ?? 135)) + (workoutDays * (woDaily?.remP ?? woDaily?.totP ?? 145));
+      totF = (restDays * (restDaily?.remF ?? restDaily?.totF ?? 60)) + (workoutDays * (woDaily?.remF ?? woDaily?.totF ?? 65));
+      breakdownLabel = `${restDays}gg Riposo + ${workoutDays}gg Allenamento (~${selfWorkoutDurationMin}' ${selfWorkoutIntensity})`;
+    } else {
+      const workouts = norm.piano_dati?.workouts_fitness || [];
+      const parts = [];
+      let sumWo = 0;
+      workouts.forEach((w) => {
+        const rawCnt = Math.max(0, Math.min(7, parseInt(workoutCounts[w.id], 10) || 0));
+        const allowedCnt = Math.min(rawCnt, Math.max(0, 7 - sumWo));
+        if (allowedCnt > 0) {
+          sumWo += allowedCnt;
+          const wd = computeDailyTargets(norm, { dayType: 'ON', fitnessWorkoutId: w.id });
+          totC += allowedCnt * (wd?.remC ?? wd?.totC ?? 200);
+          totP += allowedCnt * (wd?.remP ?? wd?.totP ?? 140);
+          totF += allowedCnt * (wd?.remF ?? wd?.totF ?? 65);
+          parts.push(`${allowedCnt}x ${w.nome}`);
+        }
+      });
+      workoutDays = sumWo;
+      restDays = Math.max(0, 7 - sumWo);
+      totC += restDays * (restDaily?.remC ?? restDaily?.totC ?? 180);
+      totP += restDays * (restDaily?.remP ?? restDaily?.totP ?? 135);
+      totF += restDays * (restDaily?.remF ?? restDaily?.totF ?? 60);
+      breakdownLabel = [`${restDays}x Riposo`, ...parts].join(', ');
+    }
+  } else if (norm.metodo === 'ATLETA') {
+    const days = Array.isArray(athleteDays) && athleteDays.length > 0 ? athleteDays : (norm.piano_dati?.giorni_atleta || []);
+    const slice = days.slice(0, 7);
+    const count = slice.length || 1;
+    let sC = 0;
+    let sP = 0;
+    let sF = 0;
+    let wDays = 0;
+    slice.forEach((g, idx) => {
+      const d = computeDailyTargets(norm, { athleteDayIndex: idx });
+      sC += d?.remC ?? d?.totC ?? 200;
+      sP += d?.remP ?? d?.totP ?? 140;
+      sF += d?.remF ?? d?.totF ?? 60;
+      if (d?.hasWorkout) wDays++;
+    });
+    const factor = 7 / count;
+    totC = Math.round(sC * factor);
+    totP = Math.round(sP * factor);
+    totF = Math.round(sF * factor);
+    workoutDays = Math.round(wDays * factor);
+    restDays = Math.max(0, 7 - workoutDays);
+    breakdownLabel = `Microciclo 7gg (${workoutDays} allenamenti, ${restDays} riposo)`;
+  } else {
+    const d = computeDailyTargets(norm, {});
+    totC = 7 * (d?.remC ?? d?.totC ?? 180);
+    totP = 7 * (d?.remP ?? d?.totP ?? 130);
+    totF = 7 * (d?.remF ?? d?.totF ?? 55);
+    restDays = 7;
+    workoutDays = 0;
+    breakdownLabel = '7gg costanti';
+  }
+
+  totC = Math.round(totC);
+  totP = Math.round(totP);
+  totF = Math.round(totF);
+  const totalKcal = Math.round(totC * 4 + totP * 4 + totF * 9);
+  return { totalKcal, totC, totP, totF, restDays, workoutDays, breakdownLabel };
+};
+
 export const loadLocal = () => AsyncStorage.getItem(STORAGE_KEY).then((raw) => (raw ? JSON.parse(raw) : null)).catch(() => null);
 export const saveLocal = (data) => AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data)).catch(() => {});
 
