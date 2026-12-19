@@ -127,6 +127,435 @@ export const RECIPES_INTOL_VARIETY = [
   { id: "ce29", m: "Cena", prep: ["cook"], sea: ["all"], n: "Gnocchi di patate al basilico con straccetti di manzo e fagiolini", ico: "", bg: "#FEE2E2", t: ["gf", "lf"], c: ["Gnocchi di patate", 34, 2.5, 0.5], p: ["Fesa di manzo a straccetti", 0, 21, 3], f: ["Olio EVO", 0, 0, 100], v: ["Fagiolini lessi", 150, 7, 2.7, 0.2], st: "1. Lessa gli gnocchi di patate e condiscili con basilico fresco.\n2. Scotta gli straccetti di manzo in padella e servi con fagiolini lessi e olio EVO.", tr: { en: { title: "Basil potato gnocchi with beef strips and green beans", steps: "1. Boil potato gnocchi and toss with fresh basil.\n2. Sear beef strips in a pan and serve with boiled green beans and olive oil." }, fr: { title: "Gnocchis de pommes de terre au basilic à l’émincé de bœuf et haricots verts", steps: "1. Faites cuire les gnocchis de pommes de terre et assaisonnez-les de basilic frais.\n2. Saisissez l’émincé de bœuf à la poêle et servez avec haricots verts bouillis et huile d’olive." }, de: { title: "Kartoffel-Gnocchi mit Basilikum, Rinderstreifen und grünen Bohnen", steps: "1. Kartoffel-Gnocchi kochen und mit frischem Basilikum schwenken.\n2. Rinderstreifen in der Pfanne anbraten und mit gekochten grünen Bohnen und Olivenöl extra servieren." } } },
 ];
 
+// ─── INSALATONE COMPLETE (VISIBILI SOLO NEI GIORNI DI RIPOSO) ───────────────
+export const RECIPES_SALADS_REST = [
+  // PRANZO (7 Insalatone)
+  {
+    id: "p29",
+    m: "Pranzo",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona mediterranea con petto di pollo, quinoa, avocado e pomodorini",
+    ico: "🥗",
+    bg: "#DCFCE7",
+    t: ["gf", "lf"],
+    c: ["Quinoa precotta", 64, 14, 6],
+    p: ["Petto di pollo grigliato", 0, 23, 1.2],
+    f: ["Avocado maturo", 8.5, 2, 15],
+    v: ["Lattuga e pomodorini", 180, 4.5, 1.5, 0.3],
+    st: "1. Prepara una base abbondante con lattuga e pomodorini.\n2. Aggiungi la quinoa sgranata, il pollo grigliato a straccetti e l’avocado a cubetti.\n3. Condisci con succo di limone, origano ed erbe aromatiche.",
+    tr: {
+      en: {
+        title: "Mediterranean bowl salad with grilled chicken, quinoa, avocado and cherry tomatoes",
+        steps: "1. Build a generous base of lettuce and cherry tomatoes.\n2. Add fluffed quinoa, sliced grilled chicken breast and diced avocado.\n3. Dress with lemon juice, oregano and herbs."
+      },
+      fr: {
+        title: "Grande salade méditerranéenne au poulet grillé, quinoa, avocat et tomates cerises",
+        steps: "1. Préparez une base généreuse de laitue et tomates cerises.\n2. Ajoutez le quinoa égrené, le poulet grillé en lamelles et l’avocat en dés.\n3. Assaisonnez de jus de citron, origan et herbes."
+      },
+      de: {
+        title: "Mediterrane Bowl mit Hähnchenbrust, Quinoa, Avocado und Kirschtomaten",
+        steps: "1. Eine großzügige Basis aus Kopfsalat und Kirschtomaten anrichten.\n2. Aufgelockerte Quinoa, gegrillte Hähnchenstreifen und gewürfelte Avocado zugeben.\n3. Mit Zitronensaft, Oregano und Kräutern abschmecken."
+      }
+    }
+  },
+  {
+    id: "p30",
+    m: "Pranzo",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona di salmone al vapore, patate lesse, rucola e olio EVO",
+    ico: "🥗",
+    bg: "#FFE4E6",
+    t: ["gf", "lf"],
+    c: ["Patate comuni", 18, 2, 0.1],
+    p: ["Salmone al vapore", 0, 20, 13],
+    f: ["Olio EVO", 0, 0, 100],
+    v: ["Rucola e cetrioli", 180, 3.8, 1.8, 0.3],
+    st: "1. Taglia a tocchetti le patate lesse raffreddate.\n2. Uniscile a rucola, cetrioli a rondelle e salmone al vapore sfaldato.\n3. Condisci a crudo con olio EVO, succo di limone e aneto.",
+    tr: {
+      en: {
+        title: "Steamed salmon salad with boiled potatoes, arugula and olive oil",
+        steps: "1. Cut cooled boiled potatoes into chunks.\n2. Toss with arugula, sliced cucumber and flaked steamed salmon.\n3. Drizzle raw with extra virgin olive oil, lemon juice and dill."
+      },
+      fr: {
+        title: "Grande salade de saumon vapeur, pommes de terre bouillies, roquette et huile d’olive",
+        steps: "1. Coupez les pommes de terre bouillies refroidies en dés.\n2. Mélangez avec roquette, concombres en rondelles et saumon vapeur émietté.\n3. Arrosez d’huile d’olive crue, citron et aneth."
+      },
+      de: {
+        title: "Großer Salat mit gedämpftem Lachs, Salzkartoffeln, Rucola und Olivenöl",
+        steps: "1. Abgekühlte Salzkartoffeln würfeln.\n2. Mit Rucola, Gurkenscheiben und zerzupftem Lachs mischen.\n3. Mit rohem Olivenöl extra, Zitronensaft und Dill verfeinern."
+      }
+    }
+  },
+  {
+    id: "p31",
+    m: "Pranzo",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona greca proteica con fesa di tacchino, farro, feta e cetrioli",
+    ico: "🥗",
+    bg: "#DBEAFE",
+    t: [],
+    c: ["Farro perlato", 67, 15, 2.5],
+    p: ["Fesa di tacchino + Feta", 0.5, 21, 6],
+    f: ["Olio EVO", 0, 0, 100],
+    v: ["Cetrioli, pomodori e cipolla rossa", 200, 4.5, 1.5, 0.3],
+    st: "1. Unisci in ciotola farro freddo, cetrioli, pomodori e cipolla rossa affettata sottile.\n2. Aggiungi fesa di tacchino a cubetti e feta sbriciolata.\n3. Condisci con origano secco, aceto di mele e olio EVO.",
+    tr: {
+      en: {
+        title: "High-protein Greek salad with turkey breast, spelt, feta and cucumbers",
+        steps: "1. Combine cold cooked spelt with cucumber, tomatoes and thinly sliced red onion.\n2. Add diced turkey breast and crumbled feta.\n3. Dress with dried oregano, apple cider vinegar and olive oil."
+      },
+      fr: {
+        title: "Grande salade grecque protéinée à la dinde, épeautre, feta et concombres",
+        steps: "1. Mélangez l’épeautre froid avec concombres, tomates et oignon rouge émincé.\n2. Ajoutez la dinde en dés et la feta émiettée.\n3. Assaisonnez d’origan, vinaigre de cidre et huile d’olive."
+      },
+      de: {
+        title: "Proteinreicher Griechischer Salat mit Putenbrust, Dinkel, Feta und Gurke",
+        steps: "1. Kalten Dinkel mit Gurke, Tomaten und fein geschnittenen roten Zwiebeln mischen.\n2. Gewürfelte Putenbrust und zerbröckelten Feta zugeben.\n3. Mit Oregano, Apfelessig und Olivenöl extra abschmecken."
+      }
+    }
+  },
+  {
+    id: "p32",
+    m: "Pranzo",
+    prep: ["fast", "box"],
+    sea: ["summer", "all"],
+    restOnly: true,
+    n: "Insalatona mare e orto con gamberetti, riso venere, avocado e lime",
+    ico: "🥗",
+    bg: "#E0F2FE",
+    t: ["gf", "lf"],
+    c: ["Riso venere", 74, 8, 2.5],
+    p: ["Code di gambero", 0, 18, 0.8],
+    f: ["Avocado maturo", 8.5, 2, 15],
+    v: ["Valeriana e zucchine a julienne", 180, 4, 1.5, 0.3],
+    st: "1. Disponi valeriana e zucchine crude a julienne come base.\n2. Aggiungi riso venere freddo, gamberetti scottati e avocado a cubetti.\n3. Completa con scorza e succo di lime e pepe rosa.",
+    tr: {
+      en: {
+        title: "Sea & garden salad with shrimp, black Venere rice, avocado and lime",
+        steps: "1. Arrange lamb’s lettuce and raw julienned zucchini as a base.\n2. Top with cold black Venere rice, seared shrimp and diced avocado.\n3. Finish with lime zest, lime juice and pink pepper."
+      },
+      fr: {
+        title: "Grande salade mer & jardin aux crevettes, riz noir Venere, avocat et citron vert",
+        steps: "1. Disposez mâche et courgettes crues en julienne comme base.\n2. Ajoutez riz Venere froid, crevettes saisies et avocat en dés.\n3. Terminez avec zeste et jus de citron vert."
+      },
+      de: {
+        title: "Meeres-Garten-Salat mit Garnelen, Venere-Reis, Avocado und Limette",
+        steps: "1. Feldsalat und rohe Zucchinistreifen als Basis anrichten.\n2. Kalten schwarzen Venere-Reis, angebratene Garnelen und Avocadowürfel zugeben.\n3. Mit Limettenabrieb, Limettensaft und rosa Pfeffer abrunden."
+      }
+    }
+  },
+  {
+    id: "p33",
+    m: "Pranzo",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona di tonno al naturale, patate dolci, olive e finocchi",
+    ico: "🥗",
+    bg: "#FEF3C7",
+    t: ["gf", "lf"],
+    c: ["Patate dolci", 20, 1.6, 0.1],
+    p: ["Tonno al naturale", 0, 24, 0.8],
+    f: ["Olio EVO + Olive", 1, 0.2, 65],
+    v: ["Finocchi e insalata mista", 200, 4, 1.5, 0.3],
+    st: "1. Affetta i finocchi sottili e uniscili all’insalata mista.\n2. Aggiungi le patate dolci lesse a cubetti e il tonno ben sgocciolato.\n3. Condisci con olive snocciolate, olio EVO e limone.",
+    tr: {
+      en: {
+        title: "Tuna salad with sweet potatoes, olives and crunchy fennel",
+        steps: "1. Thinly slice fennel and toss with mixed greens.\n2. Add diced boiled sweet potatoes and well-drained tuna.\n3. Dress with pitted olives, extra virgin olive oil and lemon."
+      },
+      fr: {
+        title: "Grande salade de thon au naturel, patates douces, olives et fenouil",
+        steps: "1. Émincez finement le fenouil et mélangez-le avec la salade verte.\n2. Ajoutez les patates douces bouillies en dés et le thon égoutté.\n3. Assaisonnez d’olives, huile d’olive et citron."
+      },
+      de: {
+        title: "Thunfischsalat mit Süßkartoffeln, Oliven und knackigem Fenchel",
+        steps: "1. Fenchel fein hobeln und mit gemischtem Salat mischen.\n2. Gekochte Süßkartoffelwürfel und abgetropften Thunfisch zugeben.\n3. Mit Oliven, Olivenöl extra und Zitrone anmachen."
+      }
+    }
+  },
+  {
+    id: "p34",
+    m: "Pranzo",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona proteica con uova sode, pane di segale tostato, noci e spinacini",
+    ico: "🥗",
+    bg: "#FEF9C3",
+    t: ["lf", "veg"],
+    c: ["Pane di segale", 48, 8.5, 1.5],
+    p: ["Uova intere sode", 0.7, 12.5, 9.5],
+    f: ["Gherigli di noce", 14, 15, 65],
+    v: ["Spinacini freschi e ravanelli", 180, 4, 2, 0.3],
+    st: "1. Tosta il pane di segale e taglialo a crostini.\n2. Unisci spinacini freschi, ravanelli a rondelle e uova sode a spicchi.\n3. Completa con noci spezzettate, senape e aceto di mele.",
+    tr: {
+      en: {
+        title: "Protein salad with hard-boiled eggs, toasted rye croutons, walnuts and baby spinach",
+        steps: "1. Toast rye bread and cut into crunchy croutons.\n2. Combine baby spinach, sliced radishes and quartered hard-boiled eggs.\n3. Top with chopped walnuts, a touch of mustard and apple cider vinegar."
+      },
+      fr: {
+        title: "Grande salade protéinée aux œufs durs, croûtons de seigle, noix et jeunes épinards",
+        steps: "1. Faites griller le pain de seigle et coupez-le en croûtons.\n2. Mélangez pousses d’épinards, radis en rondelles et œufs durs.\n3. Garnissez de noix concassées, moutarde et vinaigre de cidre."
+      },
+      de: {
+        title: "Proteinsalat mit hartgekochten Eiern, Roggencroutons, Walnüssen und Babyspinat",
+        steps: "1. Roggenbrot toasten und in knusprige Croutons schneiden.\n2. Babyspinat, Radieschenscheiben und geviertelte Eier mischen.\n3. Mit gehackten Walnüssen, Senf und Apfelessig verfeinern."
+      }
+    }
+  },
+  {
+    id: "p35",
+    m: "Pranzo",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona vegana con tofu alle erbe, quinoa, semi di zucca e cavolo rosso",
+    ico: "🥗",
+    bg: "#D1FAE5",
+    soy: true,
+    t: ["gf", "lf", "veg", "vegan"],
+    c: ["Quinoa precotta", 64, 14, 6],
+    p: ["Tofu naturale", 2, 16, 8],
+    f: ["Semi di zucca + Olio EVO", 5, 14, 72],
+    v: ["Cavolo rosso e carote julienne", 180, 5, 1.5, 0.3],
+    st: "1. Affetta finemente cavolo rosso e carote.\n2. Aggiungi quinoa sgranata e tofu a cubetti insaporito con erbe provenzali e limone.\n3. Completa con semi di zucca tostati e un filo d’olio EVO.",
+    tr: {
+      en: {
+        title: "Vegan bowl salad with herb tofu, quinoa, pumpkin seeds and red cabbage",
+        steps: "1. Thinly shred red cabbage and carrots.\n2. Add fluffed quinoa and cubed tofu seasoned with herbs and lemon.\n3. Top with pumpkin seeds and a drizzle of olive oil."
+      },
+      fr: {
+        title: "Grande salade vegan au tofu aux herbes, quinoa, graines de courge et chou rouge",
+        steps: "1. Émincez finement le chou rouge et les carottes.\n2. Ajoutez le quinoa et le tofu en dés assaisonné d’herbes et de citron.\n3. Garnissez de graines de courge et d’un filet d’huile d’olive."
+      },
+      de: {
+        title: "Vegane Bowl mit Kräuter-Tofu, Quinoa, Kürbiskernen und Rotkohl",
+        steps: "1. Rotkohl und Karotten fein raspeln.\n2. Aufgelockerte Quinoa und mit Kräutern sowie Zitrone gewürzte Tofuwürfel zugeben.\n3. Mit Kürbiskernen und etwas Olivenöl extra garnieren."
+      }
+    }
+  },
+
+  // CENA (7 Insalatone)
+  {
+    id: "ce30",
+    m: "Cena",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona fresca con bresaola, scaglie di grana, gallette di mais e rucola",
+    ico: "🥗",
+    bg: "#FEE2E2",
+    t: ["gf"],
+    c: ["Gallette di mais", 81, 7, 1.5],
+    p: ["Bresaola", 0, 33, 2],
+    f: ["Olio EVO", 0, 0, 100],
+    v: ["Rucola e champignon crudi", 180, 3.5, 2.2, 0.3],
+    st: "1. Prepara un letto di rucola e funghi champignon crudi affettati sottili.\n2. Disponi la bresaola con una spolverata di limone e qualche scaglia di grana.\n3. Condisci con olio EVO a crudo e accompagna con gallette di mais.",
+    tr: {
+      en: {
+        title: "Fresh salad with bresaola, parmesan shavings, corn cakes and arugula",
+        steps: "1. Make a bed of arugula and thinly sliced raw button mushrooms.\n2. Arrange bresaola with lemon juice and a few parmesan shavings.\n3. Drizzle with olive oil and serve with crunchy corn cakes."
+      },
+      fr: {
+        title: "Grande salade fraîche à la bresaola, copeaux de parmesan, galettes de maïs et roquette",
+        steps: "1. Préparez un lit de roquette et champignons crus émincés.\n2. Disposez la bresaola avec citron et quelques copeaux de parmesan.\n3. Arrosez d’huile d’olive et servez avec des galettes de maïs."
+      },
+      de: {
+        title: "Frischer Salat mit Bresaola, Parmesanspänen, Maiswaffeln und Rucola",
+        steps: "1. Ein Bett aus Rucola und dünn geschnittenen rohen Champignons anrichten.\n2. Bresaola mit Zitronensaft und etwas Parmesanspänen darauf verteilen.\n3. Mit Olivenöl beträufeln und Maiswaffeln dazu reichen."
+      }
+    }
+  },
+  {
+    id: "ce31",
+    m: "Cena",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona di merluzzo al vapore, patate lesse, olive e pomodorini",
+    ico: "🥗",
+    bg: "#E0F2FE",
+    t: ["gf", "lf"],
+    c: ["Patate comuni", 18, 2, 0.1],
+    p: ["Filetto di merluzzo", 0, 18, 0.7],
+    f: ["Olio EVO + Olive", 1, 0.2, 65],
+    v: ["Valeriana e pomodorini", 200, 4.5, 1.5, 0.3],
+    st: "1. Unisci in una ciotola valeriana, pomodorini tagliati a metà e patate lesse a tocchetti.\n2. Aggiungi il filetto di merluzzo al vapore sfaldato a grossi pezzi.\n3. Completa con olive, prezzemolo tritato, limone e olio EVO.",
+    tr: {
+      en: {
+        title: "Steamed cod salad with boiled potatoes, olives and cherry tomatoes",
+        steps: "1. Combine lamb’s lettuce, halved cherry tomatoes and diced boiled potatoes.\n2. Add flaked steamed cod fillet.\n3. Finish with olives, chopped parsley, lemon and olive oil."
+      },
+      fr: {
+        title: "Grande salade de cabillaud vapeur, pommes de terre bouillies, olives et tomates cerises",
+        steps: "1. Mélangez mâche, tomates cerises coupées en deux et pommes de terre bouillies.\n2. Ajoutez le filet de cabillaud vapeur effeuillé.\n3. Terminez avec olives, persil, citron et huile d’olive."
+      },
+      de: {
+        title: "Gedämpfter Kabeljau-Salat mit Salzkartoffeln, Oliven und Kirschtomaten",
+        steps: "1. Feldsalat, halbierte Kirschtomaten und gekochte Kartoffelwürfel mischen.\n2. Gedämpftes Kabeljaufilet in groben Stücken zugeben.\n3. Mit Oliven, Petersilie, Zitrone und Olivenöl extra vollenden."
+      }
+    }
+  },
+  {
+    id: "ce32",
+    m: "Cena",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona di sgombro, riso basmati freddo, limone, sedano e olio EVO",
+    ico: "🥗",
+    bg: "#BAE6FD",
+    t: ["gf", "lf"],
+    c: ["Riso basmati", 78, 7, 0.6],
+    p: ["Filetti di sgombro al naturale", 0, 21, 6],
+    f: ["Olio EVO", 0, 0, 100],
+    v: ["Lattuga e sedano croccante", 180, 3.5, 1.4, 0.3],
+    st: "1. Trita il sedano a fettine sottili e uniscilo alla lattuga.\n2. Aggiungi riso basmati freddo sgranato e filetti di sgombro al naturale.\n3. Condisci con olio EVO, succo di limone ed erba cipollina.",
+    tr: {
+      en: {
+        title: "Mackerel salad with cold basmati rice, lemon, crunchy celery and olive oil",
+        steps: "1. Finely slice celery and mix with crisp lettuce.\n2. Add fluffed cold basmati rice and natural mackerel fillets.\n3. Dress with extra virgin olive oil, lemon juice and chives."
+      },
+      fr: {
+        title: "Grande salade de maquereau, riz basmati froid, citron, céleri et huile d’olive",
+        steps: "1. Émincez le céleri et mélangez-le avec la laitue.\n2. Ajoutez le riz basmati froid et les filets de maquereau au naturel.\n3. Assaisonnez d’huile d’olive, jus de citron et ciboulette."
+      },
+      de: {
+        title: "Makrelensalat mit kaltem Basmatireis, Zitrone, Sellerie und Olivenöl",
+        steps: "1. Sellerie fein schneiden und mit knackigem Salat mischen.\n2. Kalten Basmatireis und Makrelenfilets natur unterheben.\n3. Mit Olivenöl extra, Zitronensaft und Schnittlauch abschmecken."
+      }
+    }
+  },
+  {
+    id: "ce33",
+    m: "Cena",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona con fiocchi di latte, crostini di segale, mandorle e cetrioli",
+    ico: "🥗",
+    bg: "#F3E8FF",
+    t: ["veg"],
+    c: ["Pane di segale", 48, 8.5, 1.5],
+    p: ["Fiocchi di latte", 2.5, 13, 4.3],
+    f: ["Mandorle a lamelle", 19, 21, 52],
+    v: ["Cetrioli, pomodorini e lattuga", 200, 4.2, 1.5, 0.3],
+    st: "1. Mescola lattuga, cetrioli e pomodorini con un pizzico di origano.\n2. Aggiungi i fiocchi di latte al centro e il pane di segale tostato a cubetti.\n3. Completa con mandorle a lamelle tostate.",
+    tr: {
+      en: {
+        title: "Cottage cheese salad with rye croutons, sliced almonds and cucumbers",
+        steps: "1. Toss lettuce, cucumbers and cherry tomatoes with oregano.\n2. Spoon cottage cheese on top and add toasted rye croutons.\n3. Garnish with toasted sliced almonds."
+      },
+      fr: {
+        title: "Grande salade au fromage cottage, croûtons de seigle, amandes effilées et concombres",
+        steps: "1. Mélangez laitue, concombres et tomates cerises avec de l’origan.\n2. Ajoutez le fromage cottage au centre et les croûtons de seigle grillés.\n3. Parsemez d’amandes effilées toastées."
+      },
+      de: {
+        title: "Hüttenkäse-Salat mit Roggencroutons, Mandelblättchen und Gurke",
+        steps: "1. Kopfsalat, Gurken und Kirschtomaten mit Oregano mischen.\n2. Hüttenkäse in die Mitte geben und geröstete Roggenbrotwürfel zufügen.\n3. Mit gerösteten Mandelblättchen toppen."
+      }
+    }
+  },
+  {
+    id: "ce34",
+    m: "Cena",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona vegana con tempeh alla piastra, riso integrale, avocado e valeriana",
+    ico: "🥗",
+    bg: "#ECFDF5",
+    soy: true,
+    t: ["gf", "lf", "veg", "vegan"],
+    c: ["Riso integrale", 75, 7.5, 2.5],
+    p: ["Tempeh al naturale", 9, 19, 11],
+    f: ["Avocado maturo", 8.5, 2, 15],
+    v: ["Valeriana e zucchine grigliate", 180, 4.5, 1.8, 0.3],
+    st: "1. Scotta il tempeh a cubetti in padella antiaderente con rosmarino e zenzero.\n2. Uniscilo in ciotola a valeriana, zucchine fredde, riso integrale e avocado.\n3. Condisci con succo di lime e prezzemolo.",
+    tr: {
+      en: {
+        title: "Vegan salad with seared tempeh, brown rice, avocado and lamb’s lettuce",
+        steps: "1. Sear diced tempeh in a non-stick pan with rosemary and ginger.\n2. Toss in a bowl with lamb’s lettuce, cooled zucchini, brown rice and avocado.\n3. Finish with lime juice and fresh parsley."
+      },
+      fr: {
+        title: "Grande salade vegan au tempeh poêlé, riz complet, avocat et mâche",
+        steps: "1. Faites revenir le tempeh en dés à la poêle avec romarin et gingembre.\n2. Mélangez avec mâche, courgettes refroidies, riz complet et avocat.\n3. Assaisonnez de jus de citron vert et persil."
+      },
+      de: {
+        title: "Vegane Bowl mit angebratenem Tempeh, Vollkornreis, Avocado und Feldsalat",
+        steps: "1. Gewürfelten Tempeh mit Rosmarin und Ingwer in der Pfanne anbraten.\n2. Mit Feldsalat, abgekühlten Zucchini, Vollkornreis und Avocado mischen.\n3. Mit Limettensaft und Petersilie abrunden."
+      }
+    }
+  },
+  {
+    id: "ce35",
+    m: "Cena",
+    prep: ["fast", "box"],
+    sea: ["summer", "all"],
+    restOnly: true,
+    n: "Insalatona estiva con pollo a straccetti, riso basmati, carote e olio EVO",
+    ico: "🥗",
+    bg: "#FEF08A",
+    t: ["gf", "lf"],
+    c: ["Riso basmati", 78, 7, 0.6],
+    p: ["Petto di pollo grigliato", 0, 23, 1.2],
+    f: ["Olio EVO", 0, 0, 100],
+    v: ["Lattuga, carote e pomodorini", 200, 5, 1.5, 0.3],
+    st: "1. Prepara una base fresca con lattuga croccante, carote alla julienne e pomodorini.\n2. Aggiungi riso basmati freddo e straccetti di pollo grigliati.\n3. Condisci con olio EVO, succo di limone ed erba cipollina.",
+    tr: {
+      en: {
+        title: "Summer chicken strips salad with basmati rice, carrots and olive oil",
+        steps: "1. Prepare a crisp base of lettuce, julienned carrots and cherry tomatoes.\n2. Add cold basmati rice and grilled chicken breast strips.\n3. Dress with extra virgin olive oil, lemon juice and chives."
+      },
+      fr: {
+        title: "Grande salade d’été au poulet émincé, riz basmati, carottes et huile d’olive",
+        steps: "1. Préparez une base de laitue croquante, carottes râpées et tomates cerises.\n2. Ajoutez riz basmati froid et lanières de poulet grillé.\n3. Arrosez d’huile d’olive, citron et ciboulette."
+      },
+      de: {
+        title: "Sommersalat mit Hähnchenstreifen, Basmatireis, Karotten und Olivenöl",
+        steps: "1. Eine knackige Basis aus Kopfsalat, geraspelten Karotten und Kirschtomaten vorbereiten.\n2. Kalten Basmatireis und gegrillte Hähnchenstreifen dazugeben.\n3. Mit Olivenöl extra, Zitrone und Schnittlauch anmachen."
+      }
+    }
+  },
+  {
+    id: "ce36",
+    m: "Cena",
+    prep: ["fast", "box"],
+    sea: ["all"],
+    restOnly: true,
+    n: "Insalatona caprese con primo sale, farro freddo, pomodori e basilico",
+    ico: "🥗",
+    bg: "#DCFCE7",
+    t: ["veg"],
+    c: ["Farro perlato", 67, 15, 2.5],
+    p: ["Primo sale / Mozzarella light", 1, 18, 11],
+    f: ["Olio EVO", 0, 0, 100],
+    v: ["Pomodori, lattuga e basilico", 200, 4.5, 1.5, 0.3],
+    st: "1. Taglia pomodori e primo sale a cubetti regolari e uniscili alla lattuga.\n2. Aggiungi il farro freddo e abbondante basilico fresco spezzettato a mano.\n3. Condisci con olio EVO a crudo e un pizzico di origano.",
+    tr: {
+      en: {
+        title: "Caprese-style spelt salad with light fresh cheese, tomatoes and basil",
+        steps: "1. Dice tomatoes and light fresh cheese and toss with lettuce.\n2. Add cold spelt and plenty of hand-torn fresh basil.\n3. Finish with raw extra virgin olive oil and oregano."
+      },
+      fr: {
+        title: "Grande salade caprese à l’épeautre, fromage frais léger, tomates et basilic",
+        steps: "1. Coupez tomates et fromage frais léger en dés et mélangez avec la laitue.\n2. Ajoutez l’épeautre froid et beaucoup de basilic frais.\n3. Assaisonnez d’huile d’olive crue et d’origan."
+      },
+      de: {
+        title: "Caprese-Dinkelsalat mit leichtem Frischkäse, Tomaten und Basilikum",
+        steps: "1. Tomaten und leichten Frischkäse würfeln und mit Kopfsalat mischen.\n2. Kalten Dinkel und reichlich gezupften frischen Basilikum zugeben.\n3. Mit rohem Olivenöl extra und Oregano verfeinern."
+      }
+    }
+  }
+];
+
 export const ALL_RECIPES = [
   ...RECIPES_A,
   ...RECIPES_B,
@@ -134,4 +563,5 @@ export const ALL_RECIPES = [
   ...RECIPES_NEW,
   ...RECIPES_FROM_INITIAL,
   ...RECIPES_INTOL_VARIETY,
+  ...RECIPES_SALADS_REST,
 ];
