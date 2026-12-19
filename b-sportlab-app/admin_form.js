@@ -16,6 +16,7 @@ import {
   getPatientStravaDoctorSummary,
 } from './supabase';
 import { pickAndCompressPhotoWeb, openAntropoReportPdf, AntropoReportDetails } from './paziente_tabs';
+import PlanAssistantModal from './plan_assistant_modal';
 
 const LIME_DARK = '#4D7C0F';
 const LIME_TEXT = '#3F6212';
@@ -52,6 +53,7 @@ export default function AdminForm({
   linkedPlans = [],
   onSelectPlan,
   existingCodes = [],
+  allPatients = [],
   isNew = false,
   initialCodice = '',
   onOpenPatientView = null,
@@ -128,6 +130,7 @@ export default function AdminForm({
 
   // Stato Strava Amatore (Riepilogo sola lettura lato Dottore)
   const [stravaDocSummary, setStravaDocSummary] = useState(null);
+  const [showAiAssistant, setShowAiAssistant] = useState(false);
 
   useEffect(() => {
     const code = String(cur?.codice || '').trim().toUpperCase();
@@ -1419,6 +1422,19 @@ export default function AdminForm({
             )}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <TouchableOpacity
+              style={{
+                backgroundColor: '#0F172A',
+                paddingHorizontal: 11,
+                paddingVertical: 9,
+                borderRadius: 8,
+              }}
+              onPress={() => setShowAiAssistant(true)}
+            >
+              <Text style={{ color: '#A3E635', fontWeight: '800', fontSize: 12.5 }}>
+                🎙️ AI Piano
+              </Text>
+            </TouchableOpacity>
             {onOpenPatientView ? (
               <TouchableOpacity
                 style={{
@@ -5519,6 +5535,23 @@ export default function AdminForm({
           </View>
         </View>
       </Modal>
+
+      <PlanAssistantModal
+        visible={showAiAssistant}
+        onClose={() => setShowAiAssistant(false)}
+        allPatients={allPatients}
+        currentPatient={cur}
+        currentIvAthleteId={ivAthleteId}
+        existingCodes={existingCodes}
+        onApplyToPatient={(built) => {
+          setCur(built);
+          if (built?.piano_dati?.data_inizio) setAthStartDate(built.piano_dati.data_inizio);
+          if (Array.isArray(built?.piano_dati?.giorni_atleta) && built.piano_dati.giorni_atleta.length > 0) {
+            setAthNumDays(String(built.piano_dati.giorni_atleta.length));
+          }
+          setShowAiAssistant(false);
+        }}
+      />
 
     </View>
   );
