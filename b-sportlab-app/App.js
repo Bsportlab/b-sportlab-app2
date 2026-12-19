@@ -219,6 +219,7 @@ const lastCloudDailyCoreRef = useRef(null);
       } else {
         setPaziente(data);
         setFlt(data.intolleranze || []);
+        if (data.piano_dati?.bad) setBad(data.piano_dati.bad);
         setSeason(data.stagione || 'all');
         if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
         setRole('patient');
@@ -240,6 +241,7 @@ const lastCloudDailyCoreRef = useRef(null);
       setDoctorPreview({ returnCur: fromFormCur || null });
       setPaziente(data);
       setFlt(data.intolleranze || []);
+      if (data.piano_dati?.bad) setBad(data.piano_dati.bad);
       setSeason(data.stagione || 'all');
       if (data.piano_dati?.lingua) setLang(data.piano_dati.lingua);
       setTab('calc');
