@@ -692,6 +692,24 @@ export async function assistiPianoAI({
   });
 }
 
+// ─── DETTATURA MISURE ANTROPOMETRICHE / PLICOMETRIA (AI COACH) ───────────────
+export async function estraiAntropometriaAI({
+  audioBase64 = '',
+  mimeType = 'audio/webm',
+  text = '',
+  currentValues = null,
+  lang = 'it',
+}) {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/analyze-meal`, 'POST', {
+    mode: 'anthropometry_dictation',
+    audioBase64: audioBase64 || undefined,
+    mimeType: audioBase64 ? mimeType : undefined,
+    text: text || undefined,
+    currentValues,
+    lang,
+  });
+}
+
 // ─── INTERVALS.ICU (SOLO DOTTORE) & WEB PUSH LIVELLO B ────────────────────────
 export async function getIntervalsConfig(codice) {
   const clean = String(codice || '').trim().toUpperCase();
