@@ -1620,7 +1620,8 @@ const allTargetDays = useMemo(() => {
         let hasChanges = false;
         M.MEALS.forEach((m) => {
           const curT = daily.mealTargets[m];
-          const curList = prev[m] || [];
+          const curList = (prev[m] || []).filter((r) => !(r?.restOnly && daily.hasWorkout));
+          if (curList.length !== (prev[m] || []).length) hasChanges = true;
           if (curList.length > 0 && curT) {
             hasChanges = true;
             next[m] = curList.map((r) => M.calcOne(r, curT.c, curT.p, curT.f));
@@ -1633,7 +1634,7 @@ const allTargetDays = useMemo(() => {
     }
   }, [daily, quizDone, dietMode]);
 
-  // Aggiornamento automatico delle 5 ricette quando si cambia Dolce/Salato, tempo di cucina o ingredienti in dispensa
+  // Aggiornamento automatico delle 5 ricette quando si cambia Dolce/Salato, tempo di cucina, ingredienti in dispensa o giorno Riposo/Allenamento
   useEffect(() => {
     if (!quizDone || !daily || !daily.mealTargets || dietMode !== 'RICETTE') return;
     const timer = setTimeout(() => {
@@ -1641,7 +1642,7 @@ const allTargetDays = useMemo(() => {
       setResults(next);
     }, 220);
     return () => clearTimeout(timer);
-  }, [mealKinds, pantry, prepMode, flt, season, bad, quizDone, dietMode]);
+  }, [mealKinds, pantry, prepMode, flt, season, bad, quizDone, dietMode, daily?.hasWorkout]);
 
   const startWithQuiz = (selectedMood) => {
     setPrepMode(selectedMood);
