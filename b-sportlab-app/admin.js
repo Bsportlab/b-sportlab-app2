@@ -376,6 +376,19 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     setLoading(false);
   };
 
+  const handleSavePatientImmediate = async (patientObj) => {
+    if (!patientObj || !patientObj.codice || !String(patientObj.codice).trim()) return false;
+    const cleanCode = String(patientObj.codice).trim().toUpperCase();
+    const toSave = { ...patientObj, codice: cleanCode, _initialCodice: cleanCode, _isNew: false };
+    await savePaziente(toSave);
+    setCur((prev) => (prev ? toSave : prev));
+    baselineSnapshotRef.current = JSON.stringify(toSave);
+    await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
+    setDraft(null);
+    await loadList();
+    return true;
+  };
+
   const handleSave = async () => {
     const code = cur.codice ? cur.codice.trim().toUpperCase() : '';
     if (!code) {
@@ -1023,6 +1036,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
             setCur={setCur}
             onBack={handleBackFromForm}
             onSave={handleSave}
+            onPersistImmediate={handleSavePatientImmediate}
             onDelete={() => handleDeletePaziente(cur.codice)}
             onNewPlanForExisting={handleNewPlanForExistingPatient}
             linkedPlans={list.filter((p) => p.patient_id && cur.patient_id && p.patient_id === cur.patient_id)}
