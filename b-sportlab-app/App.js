@@ -2730,7 +2730,7 @@ const allTargetDays = useMemo(() => {
         ) : null}
 
         {tab === 'tips' ? (
-          <TipsTab lang={lang} />
+          <TipsTab lang={lang} metodo={normPaz?.metodo} />
         ) : null}
 
         {tab === 'prefs' ? (
@@ -2775,6 +2775,8 @@ const allTargetDays = useMemo(() => {
             allowAiDiario={Boolean(normPaz?.allow_ai_diario)}
             patientCode={paziente?.codice || ''}
             daily={daily}
+            paziente={normPaz}
+            athleteDays={athleteDays}
             customFoods={customFoods}
             hideMacros={hideMacros}
             lang={lang}
