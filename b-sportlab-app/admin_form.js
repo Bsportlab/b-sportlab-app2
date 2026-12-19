@@ -2523,6 +2523,33 @@ export default function AdminForm({
                       </View>
                     ) : null}
 
+                    {/* Toggle 2° orario di allenamento in giornata (Fitness) */}
+                    <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
+                      <TouchableOpacity
+                        style={[
+                          s.sBtn,
+                          {
+                            backgroundColor: (cur.allow_fitness_second_slot || cur.piano_dati?.allow_fitness_second_slot) ? '#ECFDF5' : '#F8FAFC',
+                            borderColor: (cur.allow_fitness_second_slot || cur.piano_dati?.allow_fitness_second_slot) ? '#16A34A' : '#CBD5E1',
+                            marginTop: 0,
+                          },
+                        ]}
+                        onPress={() => {
+                          const nextSecond = !Boolean(cur.allow_fitness_second_slot || cur.piano_dati?.allow_fitness_second_slot);
+                          updPianoRoot('allow_fitness_second_slot', nextSecond);
+                        }}
+                      >
+                        <Text style={[s.sBtnTxt, { color: (cur.allow_fitness_second_slot || cur.piano_dati?.allow_fitness_second_slot) ? '#15803D' : '#475569' }]}>
+                          {(cur.allow_fitness_second_slot || cur.piano_dati?.allow_fitness_second_slot)
+                            ? '⚡ 2° orario di allenamento in giornata: ATTIVO'
+                            : '⚡ 2° orario di allenamento in giornata: DISATTIVATO'}
+                        </Text>
+                      </TouchableOpacity>
+                      <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 3 }}>
+                        Consente al paziente di aggiungere un 2° orario (es. Mattina + Sera) per distribuire i carboidrati su entrambi i momenti, mantenendo i kJ totali della giornata scelta.
+                      </Text>
+                    </View>
+
                     {/* Toggle Strava Amatore */}
                     <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
                       <TouchableOpacity
