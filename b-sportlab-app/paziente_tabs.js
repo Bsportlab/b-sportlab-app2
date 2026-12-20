@@ -2110,7 +2110,7 @@ export function SupplementsPanel({ paziente, daily, lang = 'it' }) {
   );
 }
 
-// ─── PERI-WORKOUT CARD PER ATLETA ────────────────────────────────────────────
+// ─── PERI-WORKOUT CARD PER ATLETA E FITNESS ─────────────────────────────────
 export function PeriWorkoutCard({
   daily,
   lang = 'it',
@@ -2122,6 +2122,7 @@ export function PeriWorkoutCard({
   onChangeCustomIntra = null,
 }) {
   const t = UI[lang] || UI.it;
+  const ml = macroLetters(lang);
   const [editingRec, setEditingRec] = useState(false);
   if (!daily || (daily.metodo !== 'ATLETA' && daily.metodo !== 'FITNESS') || !daily.hasWorkout) return null;
 
@@ -2132,6 +2133,26 @@ export function PeriWorkoutCard({
     : (daily.intraC || 0);
 
   if (!hasIntra && !hasRecovery) return null;
+
+  const hasWo2 = Boolean(daily.hasWorkout2);
+  const post1P = daily.post1?.p ?? daily.postP ?? 0;
+  const post1C = daily.post1?.c ?? daily.postC ?? 0;
+  const post1F = daily.post1?.f ?? daily.postF ?? 0;
+  const post2P = daily.post2?.p || 0;
+  const post2C = daily.post2?.c || 0;
+  const post2F = daily.post2?.f || 0;
+  const hasPost2 = hasWo2 && (post2P + post2C + post2F > 0);
+  const hasIntra2 = hasWo2 && (daily.intra2?.c || 0) > 0;
+
+  const slotLabels = daily.metodo === 'FITNESS' && Array.isArray(daily.slots)
+    ? daily.slots.map((sl) => t.slots?.[sl] || sl).filter(Boolean)
+    : [];
+  const slot1Lbl = slotLabels[0] || '';
+  const slot2Lbl = slotLabels[1] || '';
+
+  const carbsLabel = lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo';
+  const wo1Title = lang === 'de' ? '1. Training' : lang === 'fr' ? '1re séance' : lang === 'en' ? '1st Workout' : '1° Allenamento';
+  const wo2Title = lang === 'de' ? '2. Training' : lang === 'fr' ? '2e séance' : lang === 'en' ? '2nd Workout' : '2° Allenamento';
 
   return (
     <View
@@ -2149,7 +2170,21 @@ export function PeriWorkoutCard({
         {lang === 'de' ? '⚡ Peri-Workout-Strategie' : lang === 'fr' ? '⚡ Stratégie Péri-Workout' : lang === 'en' ? '⚡ Peri-Workout Strategy' : '⚡ Strategia Peri-Workout'}
       </Text>
       <Text style={[s.wSub, { color: '#15803D', marginBottom: 8 }]}>
-        {lang === 'de' ? 'Abgestimmt auf maximale Leistungsfähigkeit und schnelle Muskelregeneration.' : lang === 'fr' ? 'Calibré pour soutenir la performance et optimiser la récupération musculaire.' : lang === 'en' ? 'Calibrated to support performance and optimize muscle recovery.' : 'Calibrato per sostenere la performance e ottimizzare il recupero muscolare.'}
+        {slotLabels.length > 1
+          ? (lang === 'de'
+              ? `2 Trainingszeiten aktiv (${slotLabels.join(' + ')}): Die Mahlzeiten rund um beide Einheiten werden mit Kohlenhydraten unterstützt.`
+              : lang === 'fr'
+              ? `2 créneaux actifs (${slotLabels.join(' + ')}) : les repas autour des deux séances sont enrichis en glucides.`
+              : lang === 'en'
+              ? `2 workout times active (${slotLabels.join(' + ')}): meals around both sessions are boosted with carbs.`
+              : `2 allenamenti oggi (${slotLabels.join(' + ')}): i pasti vicino a entrambe le sedute sono potenziati con più carboidrati.`)
+          : (lang === 'de'
+              ? 'Abgestimmt auf maximale Leistungsfähigkeit und schnelle Muskelregeneration.'
+              : lang === 'fr'
+              ? 'Calibré pour soutenir la performance et optimiser la récupération musculaire.'
+              : lang === 'en'
+              ? 'Calibrated to support performance and optimize muscle recovery.'
+              : 'Calibrato per sostenere la performance e ottimizzare il recupero muscolare.')}
       </Text>
 
       {hasIntra ? (
@@ -2164,16 +2199,50 @@ export function PeriWorkoutCard({
           }}
         >
           <View style={s.rowBet}>
-            <Text style={[s.bold, { color: '#15803D' }]}>
+            <Text style={[s.bold, { color: '#15803D', flex: 1, marginRight: 8 }]}>
               {t.intraTitle || '🍶 Intra-Workout (in borraccia)'}
             </Text>
             <Text style={{ fontWeight: 'bold', color: '#166534', fontSize: 13 }}>
-              {effIntraC}g {lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo'}
+              {hasIntra2 ? `Tot ${effIntraC}g ${carbsLabel}` : `${effIntraC}g ${carbsLabel}`}
             </Text>
           </View>
-          <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
-            {daily.intraNome || 'Maltodestrine / Gel'} {lang === 'de' ? 'in Wasser in der Trinkflasche aufgelöst' : lang === 'fr' ? 'dissous dans la gourde avec de l’eau' : lang === 'en' ? 'dissolved in water bottle' : 'sciolti in borraccia con acqua'} ({daily.curAthleteDay?.intra?.ore ?? daily.intraOre ?? 2}h @ {daily.curAthleteDay?.intra?.gh_carbo ?? daily.intraGh ?? 60}g/h).
-          </Text>
+          {hasIntra2 ? (
+            <View style={{ marginTop: 6, gap: 5 }}>
+              <View style={{ backgroundColor: '#F8FAFC', borderRadius: 6, padding: 7, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A' }}>
+                  🚴 {wo1Title}{slot1Lbl ? ` (${slot1Lbl})` : ''}: {daily.intra1?.c || 0}g {carbsLabel}
+                </Text>
+                <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 1 }}>
+                  {daily.intra1?.nome || 'Maltodestrine / Gel'} ({daily.intra1?.ore ?? daily.curAthleteDay?.intra?.ore ?? daily.intraOre ?? 0}h @ {daily.intra1?.gh ?? daily.curAthleteDay?.intra?.gh_carbo ?? daily.intraGh ?? 0}g/h)
+                </Text>
+              </View>
+              <View style={{ backgroundColor: '#F8FAFC', borderRadius: 6, padding: 7, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A' }}>
+                  🏃‍♂️ {wo2Title}{slot2Lbl ? ` (${slot2Lbl})` : ''}: {daily.intra2?.c || 0}g {carbsLabel}
+                </Text>
+                <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 1 }}>
+                  {daily.intra2?.nome || 'Gel / Maltodestrine'} ({daily.intra2?.ore ?? daily.curAthleteDay?.intra2?.ore ?? 0}h @ {daily.intra2?.gh ?? daily.curAthleteDay?.intra2?.gh_carbo ?? 0}g/h)
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View>
+              <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
+                {daily.intra1?.nome || daily.intraNome || 'Maltodestrine / Gel'} {lang === 'de' ? 'in Wasser in der Trinkflasche aufgelöst' : lang === 'fr' ? 'dissous dans la gourde avec de l’eau' : lang === 'en' ? 'dissolved in water bottle' : 'sciolti in borraccia con acqua'} ({daily.intra1?.ore ?? daily.curAthleteDay?.intra?.ore ?? daily.intraOre ?? 2}h @ {daily.intra1?.gh ?? daily.curAthleteDay?.intra?.gh_carbo ?? daily.intraGh ?? 60}g/h).
+              </Text>
+              {slotLabels.length > 1 ? (
+                <Text style={{ fontSize: 11, color: '#B45309', fontWeight: '600', marginTop: 4 }}>
+                  {lang === 'de'
+                    ? '📌 Bei 2 Einheiten während der längeren/intensiveren Einheit einnehmen.'
+                    : lang === 'fr'
+                    ? '📌 Avec 2 séances, à utiliser pendant la séance principale ou la plus longue.'
+                    : lang === 'en'
+                    ? '📌 With 2 sessions, use during your main or longer workout.'
+                    : '📌 Con 2 sedute nella giornata, usalo durante l’allenamento principale o più lungo.'}
+                </Text>
+              ) : null}
+            </View>
+          )}
           {allowCustomIntra && onChangeCustomIntra ? (
             <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderColor: '#DCFCE7', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D', flex: 1 }}>
@@ -2231,12 +2300,46 @@ export function PeriWorkoutCard({
               {t.recoveryTitle || '🥤 Post-Workout Immediato (Recovery Shake)'}
             </Text>
             <Text style={{ fontWeight: 'bold', color: '#166534', fontSize: 13 }}>
-              {macroLetters(lang).p}: {daily.postP}g | {macroLetters(lang).c}: {daily.postC}g{daily.postF > 0 ? ` | ${macroLetters(lang).f}: ${daily.postF}g` : ''}
+              {hasPost2 ? 'Tot ' : ''}{ml.p}: {daily.postP}g | {ml.c}: {daily.postC}g{daily.postF > 0 ? ` | ${ml.f}: ${daily.postF}g` : ''}
             </Text>
           </View>
-          <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
-            {daily.postNome || 'Recovery Shake'}: {lang === 'de' ? 'innerhalb von 30 Minuten nach Trainingsende einnehmen.' : lang === 'fr' ? 'à consommer dans les 30 minutes suivant l’entraînement.' : lang === 'en' ? 'consume within 30 minutes of finishing workout.' : 'assumere entro 30 minuti dal termine dell’allenamento.'}
-          </Text>
+          {hasPost2 ? (
+            <View style={{ marginTop: 6, gap: 5 }}>
+              <View style={{ backgroundColor: '#F8FAFC', borderRadius: 6, padding: 7, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534' }}>
+                  🥤 {wo1Title}{slot1Lbl ? ` (${slot1Lbl})` : ''}: {ml.p} {post1P}g | {ml.c} {post1C}g{post1F > 0 ? ` | ${ml.f} ${post1F}g` : ''}
+                </Text>
+                <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 1 }}>
+                  {daily.post1?.nome || 'Recovery Shake'}: {lang === 'de' ? 'innerhalb von 30 Min. nach dem 1. Training.' : lang === 'fr' ? 'dans les 30 min après la 1re séance.' : lang === 'en' ? 'within 30 min after 1st workout.' : 'entro 30 min dal termine del 1° allenamento.'}
+                </Text>
+              </View>
+              <View style={{ backgroundColor: '#F8FAFC', borderRadius: 6, padding: 7, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534' }}>
+                  🥤 {wo2Title}{slot2Lbl ? ` (${slot2Lbl})` : ''}: {ml.p} {post2P}g | {ml.c} {post2C}g{post2F > 0 ? ` | ${ml.f} ${post2F}g` : ''}
+                </Text>
+                <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 1 }}>
+                  {daily.post2?.nome || 'Recovery Shake 2'}: {lang === 'de' ? 'innerhalb von 30 Min. nach dem 2. Training.' : lang === 'fr' ? 'dans les 30 min après la 2e séance.' : lang === 'en' ? 'within 30 min after 2nd workout.' : 'entro 30 min dal termine del 2° allenamento.'}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View>
+              <Text style={[s.txt, { fontSize: 12, marginTop: 2 }]}>
+                {daily.post1?.nome || daily.postNome || 'Recovery Shake'}: {lang === 'de' ? 'innerhalb von 30 Minuten nach Trainingsende einnehmen.' : lang === 'fr' ? 'à consommer dans les 30 minutes suivant l’entraînement.' : lang === 'en' ? 'consume within 30 minutes of finishing workout.' : 'assumere entro 30 minuti dal termine dell’allenamento.'}
+              </Text>
+              {slotLabels.length > 1 ? (
+                <Text style={{ fontSize: 11, color: '#15803D', fontWeight: '600', marginTop: 4 }}>
+                  {lang === 'de'
+                    ? '📌 Bei 2 Einheiten nach der intensiveren Einheit (oder vor dem nächsten Training) einnehmen.'
+                    : lang === 'fr'
+                    ? '📌 Avec 2 séances, à prendre après la séance la plus intense (ou entre les deux séances).'
+                    : lang === 'en'
+                    ? '📌 With 2 sessions, take after the harder workout (or between sessions).'
+                    : '📌 Con 2 sedute oggi, assumilo dopo l’allenamento più intenso (o tra le due sedute per velocizzare il recupero).'}
+                </Text>
+              ) : null}
+            </View>
+          )}
 
           {allowSelfRecovery && onChangeCustomRecovery ? (
             <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderColor: '#DCFCE7' }}>
@@ -4707,18 +4810,49 @@ export function ProfileTab({
             <Text style={[s.bold, { color: "#166534", fontSize: 14, marginBottom: 4 }]}>
               {lang === 'de' ? '⚡ PERI-WORKOUT-STRATEGIE' : lang === 'fr' ? '⚡ STRATÉGIE PÉRI-WORKOUT' : lang === 'en' ? '⚡ PERI-WORKOUT STRATEGY' : '⚡ STRATEGIA PERI-WORKOUT'}
             </Text>
-            {daily.intraC > 0 ? (
-              <Text style={[s.txt, { color: "#15803D", fontSize: 13, marginBottom: 3 }]}>
-                🍶 <Text style={s.bTxt}>{lang === 'de' ? 'Während des Trainings: ' : lang === 'fr' ? 'Pendant l’entraînement : ' : lang === 'en' ? 'During workout: ' : 'Durante l’allenamento: '}</Text>
-                {daily.intraC}g {lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'glucides' : lang === 'en' ? 'carbs' : 'carboidrati'} ({daily.intraNome || "Maltodestrine / Gel"}) {lang === 'de' ? 'in Wasser in der Trinkflasche gelöst.' : lang === 'fr' ? 'dissous dans la gourde avec de l’eau.' : lang === 'en' ? 'dissolved in water bottle.' : 'sciolti in borraccia con acqua.'}
-              </Text>
-            ) : null}
-            {daily.postNome ? (
-              <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
-                🥤 <Text style={s.bTxt}>{lang === 'de' ? 'Direkt nach dem Training: ' : lang === 'fr' ? 'Post-Workout Immédiat : ' : lang === 'en' ? 'Immediate Post-Workout: ' : 'Post-Workout Immediato: '}</Text>
-                {daily.postNome}: {lang === 'de' ? 'innerhalb von 30 Minuten nach Ende des Trainings einnehmen.' : lang === 'fr' ? 'à prendre dans les 30 minutes suivant l’activité.' : lang === 'en' ? 'take within 30 minutes of finishing activity.' : 'assumere entro 30 minuti dal termine dell’attività.'}
-              </Text>
-            ) : null}
+            {daily.hasWorkout2 ? (
+              <View style={{ gap: 4 }}>
+                {(daily.intra1?.c || 0) > 0 ? (
+                  <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
+                    🚴 <Text style={s.bTxt}>Intra 1° Allenamento: </Text>
+                    {daily.intra1.c}g carboidrati ({daily.intra1.nome || "Maltodestrine / Gel"}, {daily.intra1.ore || 0}h @ {daily.intra1.gh || 0}g/h).
+                  </Text>
+                ) : null}
+                {(daily.intra2?.c || 0) > 0 ? (
+                  <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
+                    🏃‍♂️ <Text style={s.bTxt}>Intra 2° Allenamento: </Text>
+                    {daily.intra2.c}g carboidrati ({daily.intra2.nome || "Gel / Maltodestrine"}, {daily.intra2.ore || 0}h @ {daily.intra2.gh || 0}g/h).
+                  </Text>
+                ) : null}
+                {((daily.post1?.p || 0) + (daily.post1?.c || 0) + (daily.post1?.f || 0)) > 0 ? (
+                  <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
+                    🥤 <Text style={s.bTxt}>Recovery 1° Allenamento: </Text>
+                    {daily.post1.nome || "Recovery Shake"} ({daily.post1.p}g P / {daily.post1.c}g C{daily.post1.f > 0 ? ` / ${daily.post1.f}g L` : ""}) entro 30 minuti dalla 1ª seduta.
+                  </Text>
+                ) : null}
+                {((daily.post2?.p || 0) + (daily.post2?.c || 0) + (daily.post2?.f || 0)) > 0 ? (
+                  <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
+                    🥤 <Text style={s.bTxt}>Recovery 2° Allenamento: </Text>
+                    {daily.post2.nome || "Recovery Shake 2"} ({daily.post2.p}g P / {daily.post2.c}g C{daily.post2.f > 0 ? ` / ${daily.post2.f}g L` : ""}) entro 30 minuti dalla 2ª seduta.
+                  </Text>
+                ) : null}
+              </View>
+            ) : (
+              <>
+                {daily.intraC > 0 ? (
+                  <Text style={[s.txt, { color: "#15803D", fontSize: 13, marginBottom: 3 }]}>
+                    🍶 <Text style={s.bTxt}>{lang === 'de' ? 'Während des Trainings: ' : lang === 'fr' ? 'Pendant l’entraînement : ' : lang === 'en' ? 'During workout: ' : 'Durante l’allenamento: '}</Text>
+                    {daily.intraC}g {lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'glucides' : lang === 'en' ? 'carbs' : 'carboidrati'} ({daily.intraNome || "Maltodestrine / Gel"}) {lang === 'de' ? 'in Wasser in der Trinkflasche gelöst.' : lang === 'fr' ? 'dissous dans la gourde avec de l’eau.' : lang === 'en' ? 'dissolved in water bottle.' : 'sciolti in borraccia con acqua.'}
+                  </Text>
+                ) : null}
+                {daily.postNome ? (
+                  <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
+                    🥤 <Text style={s.bTxt}>{lang === 'de' ? 'Direkt nach dem Training: ' : lang === 'fr' ? 'Post-Workout Immédiat : ' : lang === 'en' ? 'Immediate Post-Workout: ' : 'Post-Workout Immediato: '}</Text>
+                    {daily.postNome}: {lang === 'de' ? 'innerhalb von 30 Minuten nach Ende des Trainings einnehmen.' : lang === 'fr' ? 'à prendre dans les 30 minutes suivant l’activité.' : lang === 'en' ? 'take within 30 minutes of finishing activity.' : 'assumere entro 30 minuti dal termine dell’attività.'}
+                  </Text>
+                ) : null}
+              </>
+            )}
           </View>
         ) : null}
 
