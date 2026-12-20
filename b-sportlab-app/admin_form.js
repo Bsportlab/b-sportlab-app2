@@ -300,47 +300,61 @@ export default function AdminForm({
   };
 
   const applyExtractedDaysToAthlete = (extractedDays, sourceLabel) => {
-    const existing = [...(cur.piano_dati?.giorni_atleta || [])];
-    let updated = existing;
-    if (existing.length === 0) {
-      const startD = M.parseDMY(athStartDate || M.formatDateDMY(new Date()));
-      updated = extractedDays.map((d, i) => {
-        const dt = new Date(startD.getTime());
-        dt.setDate(dt.getDate() + i);
-        const dateStr = d.dateDMY || d.date || M.formatDateDMY(dt);
-        return {
-          id: `ath_imp_${i + 1}_${Date.now()}`,
-          data: dateStr,
-          nome: d.dayName || `Giorno ${i + 1}`,
-          kj: String(Math.round(Number(d.kj) || 0)),
-          intra: { ore: '0', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
-          recovery: { nome: 'Recovery Shake', p: '30', c: '40', f: '2' },
-          nota_giorno: d.workoutTitle || (Array.isArray(d.titles) ? d.titles.join(', ') : '') || '',
-          mostra_nota_giorno: true,
-          pasti_custom: {},
-        };
-      });
-    } else {
-      updated = existing.map((g, idx) => {
-        const byDate = extractedDays.find((x) => {
-          const xd = String(x.dateDMY || x.date || '').trim();
-          return xd && String(g.data || '').trim() === xd;
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const existing = [...(prevPiano.giorni_atleta || [])];
+      const hasSingleDatedItem =
+        extractedDays.length === 1 &&
+        Boolean(extractedDays[0]?.dateDMY || extractedDays[0]?.date || extractedDays[0]?.dateIso);
+
+      let updated = existing;
+      if (existing.length === 0) {
+        const startD = M.parseDMY(athStartDate || M.formatDateDMY(new Date()));
+        updated = extractedDays.map((d, i) => {
+          const dt = new Date(startD.getTime());
+          dt.setDate(dt.getDate() + i);
+          const dateStr = M.formatDateDMY(d.dateDMY || d.date || d.dateIso || dt);
+          const kjStr = String(Math.round(Number(d.kj) || 0));
+          const baseDay = {
+            id: `ath_imp_${i + 1}_${Date.now()}`,
+            data: dateStr,
+            nome: d.dayName || `Giorno ${i + 1}`,
+            kj: kjStr,
+            intra: { ore: '0', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
+            recovery: { p: '0', c: '0', f: '0', nome: '' },
+            nota_giorno: d.workoutTitle || (Array.isArray(d.titles) ? d.titles.join(', ') : '') || '',
+            mostra_nota_giorno: true,
+            pasti_custom: {},
+          };
+          return recalcDayWithState(prev, baseDay, kjStr);
         });
-        const match = byDate || extractedDays[idx];
-        if (!match) return g;
-        const wTitle = match.workoutTitle || (Array.isArray(match.titles) ? match.titles.join(', ') : '');
-        return {
-          ...g,
-          kj: String(Math.round(Number(match.kj) || 0)),
-          ...(wTitle ? { nota_giorno: g.nota_giorno ? g.nota_giorno : wTitle } : {}),
-        };
-      });
-    }
-    setCur((prev) => ({
-      ...prev,
-      piano_dati: { ...(prev?.piano_dati || {}), giorni_atleta: updated },
-    }));
-    setDupFeedback(`✅ ${sourceLabel}: aggiornati ${updated.length} giorni (ricorda di premere Salva in basso).`);
+      } else {
+        updated = existing.map((g, idx) => {
+          const gDateDMY = M.formatDateDMY(g.data);
+          const byDate = extractedDays.find((x) => {
+            const rawXd = x.dateDMY || x.date || x.dateIso;
+            if (!rawXd) return false;
+            const xd = M.formatDateDMY(rawXd);
+            return Boolean(xd && gDateDMY && gDateDMY === xd);
+          });
+          const match = byDate || (hasSingleDatedItem ? null : extractedDays[idx]);
+          if (!match) return g;
+          const kjStr = String(Math.round(Number(match.kj) || 0));
+          const wTitle = match.workoutTitle || (Array.isArray(match.titles) ? match.titles.join(', ') : '');
+          const mergedDay = {
+            ...g,
+            ...(wTitle ? { nota_giorno: g.nota_giorno ? g.nota_giorno : wTitle } : {}),
+          };
+          return recalcDayWithState(prev, mergedDay, kjStr);
+        });
+      }
+
+      return {
+        ...prev,
+        piano_dati: { ...prevPiano, giorni_atleta: updated },
+      };
+    });
+    setDupFeedback(`✅ ${sourceLabel}: kJ e target giornaliero aggiornati (${extractedDays.length} giorni, ricorda di premere Salva in basso).`);
     setTimeout(() => setDupFeedback(''), 6000);
   };
 
@@ -918,10 +932,84 @@ export default function AdminForm({
   const startWeight = safeNum(cur.peso_visita || 70);
 
   const updPiano = (sec, k, v) =>
-    setCur({ ...cur, piano_dati: { ...cur.piano_dati, [sec]: { ...cur.piano_dati[sec], [k]: v } } });
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      return {
+        ...prev,
+        piano_dati: {
+          ...prevPiano,
+          [sec]: { ...(prevPiano[sec] || {}), [k]: v },
+        },
+      };
+    });
+
+  // Aggiorna bmr_base / coeff_laf e ricalcola i macro basati su kJ (Atleta e Fitness)
+  const handleUpdBmrOrLaf = (field, val) => {
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const nextBmr = field === 'bmr_base' ? (safeNum(val) || 1500) : (safeNum(prevPiano.bmr_base) || 1500);
+      const nextLaf = field === 'coeff_laf' ? (safeNum(val) || 1.2) : (safeNum(prevPiano.coeff_laf) || 1.2);
+      const curPeso = safeNum(prev?.peso_visita) || 70;
+      const curMetodo = prev?.metodo || prevPiano.metodo;
+
+      const updatedGiorni =
+        curMetodo === 'ATLETA' && Array.isArray(prevPiano.giorni_atleta)
+          ? prevPiano.giorni_atleta.map((g) => {
+              const calc = M.calcAthleteMacrosFromKj({
+                peso: curPeso,
+                bmr: nextBmr,
+                coeffLaf: nextLaf,
+                kj: (safeNum(g.kj) || 0) + (g.has_wo2 ? (safeNum(g.kj2) || 0) : 0),
+              });
+              return {
+                ...g,
+                target_macro: {
+                  ...(g.target_macro || {}),
+                  p: String(calc.p),
+                  f: String(calc.f),
+                  c: String(calc.c),
+                },
+              };
+            })
+          : prevPiano.giorni_atleta;
+
+      const updatedWorkouts =
+        curMetodo === 'FITNESS' && Array.isArray(prevPiano.workouts_fitness)
+          ? prevPiano.workouts_fitness.map((w) => {
+              const wKj = safeNum(w.kj) || 0;
+              if (!(wKj > 0)) return w;
+              const calc = M.calcAthleteMacrosFromKj({
+                peso: curPeso,
+                bmr: nextBmr,
+                coeffLaf: nextLaf,
+                kj: wKj,
+              });
+              return {
+                ...w,
+                p: String(calc.p),
+                f: String(calc.f),
+                c: String(calc.c),
+              };
+            })
+          : prevPiano.workouts_fitness;
+
+      return {
+        ...prev,
+        piano_dati: {
+          ...prevPiano,
+          [field]: val,
+          ...(updatedGiorni ? { giorni_atleta: updatedGiorni } : {}),
+          ...(updatedWorkouts ? { workouts_fitness: updatedWorkouts } : {}),
+        },
+      };
+    });
+  };
 
   const updPianoRoot = (k, v) =>
-    setCur({ ...cur, piano_dati: { ...cur.piano_dati, [k]: v } });
+    setCur((prev) => ({
+      ...prev,
+      piano_dati: { ...(prev?.piano_dati || {}), [k]: v },
+    }));
 
   const handleSelectMetodo = (m) => {
     setCur((prev) => ({
@@ -1025,15 +1113,17 @@ export default function AdminForm({
     updPianoRoot('workouts_fitness', [...list, newW]);
   };
 
-  const getWorkoutEffectiveMacros = (w, baseP, baseF, baseC) => {
+  const getWorkoutEffectiveMacros = (w, baseP, baseF, baseC, { peso = 70, bmr = 1500, coeffLaf = 1.2 } = {}) => {
     const isLegacyUninitialized = w.p === undefined && w.f === undefined && w.c === undefined;
     if (isLegacyUninitialized) {
       if (safeNum(w.kj) > 0) {
-        return {
-          p: baseP,
-          f: baseF,
-          c: baseC + Math.round(safeNum(w.kj) / 4),
-        };
+        const calc = M.calcAthleteMacrosFromKj({
+          peso,
+          bmr,
+          coeffLaf,
+          kj: safeNum(w.kj),
+        });
+        return { p: calc.p, f: calc.f, c: calc.c };
       }
       const deltaKcal = safeNum(w.delta_kcal) || 350;
       return {
@@ -1065,20 +1155,52 @@ export default function AdminForm({
     setCur((prev) => {
       const prevPiano = prev?.piano_dati || {};
       const list = prevPiano.workouts_fitness || [];
-      const baseP = safeNum(prevPiano.riposo_fitness?.p) || 135;
-      const baseF = safeNum(prevPiano.riposo_fitness?.f) || 60;
-      const baseC = safeNum(prevPiano.riposo_fitness?.c) || 180;
+      const baseP = safeNum(prevPiano.riposo_fitness?.p ?? 135);
+      const baseF = safeNum(prevPiano.riposo_fitness?.f ?? 60);
+      const baseC = safeNum(prevPiano.riposo_fitness?.c ?? 180);
+      const curPeso = safeNum(prev?.peso_visita) || 70;
+      const curBmr = safeNum(prevPiano.bmr_base) || 1500;
+      const curLaf = safeNum(prevPiano.coeff_laf) || 1.2;
+
       const updated = list.map((w, i) => {
         const isMatch = id ? w.id === id : i === idxFallback;
         if (!isMatch) return w;
-        const eff = getWorkoutEffectiveMacros(w, baseP, baseF, baseC);
-        return {
+        const eff = getWorkoutEffectiveMacros(w, baseP, baseF, baseC, {
+          peso: curPeso,
+          bmr: curBmr,
+          coeffLaf: curLaf,
+        });
+        const merged = {
           ...w,
           p: w.p !== undefined ? w.p : String(eff.p),
           f: w.f !== undefined ? w.f : String(eff.f),
           c: w.c !== undefined ? w.c : String(eff.c),
           ...patch,
         };
+
+        // Quando vengono inseriti o modificati i kJ consumati, applica la formula Atleta pura (BMR x LAF + kJ)
+        if (Object.prototype.hasOwnProperty.call(patch, 'kj')) {
+          const nextKjRaw = String(patch.kj ?? '').replace(/[^0-9]/g, '');
+          merged.kj = nextKjRaw;
+          if (nextKjRaw !== '') {
+            const nextKj = safeNum(nextKjRaw) || 0;
+            const calc = M.calcAthleteMacrosFromKj({
+              peso: curPeso,
+              bmr: curBmr,
+              coeffLaf: curLaf,
+              kj: nextKj,
+            });
+            merged.p = String(calc.p);
+            merged.f = String(calc.f);
+            merged.c = String(calc.c);
+          } else {
+            merged.p = String(Math.round(baseP));
+            merged.f = String(Math.round(baseF));
+            merged.c = String(Math.round(baseC));
+          }
+        }
+
+        return merged;
       });
       return {
         ...prev,
@@ -1111,99 +1233,83 @@ export default function AdminForm({
   };
 
   const handleUpdAthleteNested = (idx, parent, field, val) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[idx]) return;
-    list[idx] = {
-      ...list[idx],
-      [parent]: {
-        ...(list[idx][parent] || {}),
-        [field]: val,
-      },
-    };
-    updPianoRoot('giorni_atleta', list);
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[idx]) return prev;
+      list[idx] = {
+        ...list[idx],
+        [parent]: {
+          ...(list[idx][parent] || {}),
+          [field]: val,
+        },
+      };
+      return {
+        ...prev,
+        piano_dati: {
+          ...prevPiano,
+          giorni_atleta: list,
+        },
+      };
+    });
   };
 
   // Aggiornamento kJ (1° o 2° allenamento) con ricalcolo automatico dei macro
-  const recalcDayWithKj = (dayObj, nextKj1Val, nextKj2Val) => {
-    const b = safeNum(cur.piano_dati?.bmr_base) || 1500;
-    const c = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
-    const kj1Num = safeNum(nextKj1Val) || 0;
-    const kj2Num = dayObj.has_wo2 ? (safeNum(nextKj2Val) || 0) : 0;
-    const totalKj = kj1Num + kj2Num;
-
-    const calcAtleta = M.calcAthleteMacrosFromKj({
-      peso: startWeight,
-      bmr: b,
-      coeffLaf: c,
-      kj: totalKj,
+  const recalcDayWithState = (prevState, dayObj, nextKj1Val, nextKj2Val) => {
+    const prevPiano = prevState?.piano_dati || {};
+    return M.recalcAthleteDayWithKj({
+      dayObj,
+      nextKj1: nextKj1Val,
+      nextKj2: nextKj2Val,
+      peso: safeNum(prevState?.peso_visita) || 70,
+      bmr: safeNum(prevPiano.bmr_base) || 1500,
+      coeffLaf: safeNum(prevPiano.coeff_laf) || 1.2,
+      defaultPost: prevState?.peri_workout?.post || null,
     });
-
-    const curRec = dayObj.recovery || {};
-    const recIsEmpty =
-      (!curRec.nome || !String(curRec.nome).trim()) &&
-      safeNum(curRec.p) === 0 &&
-      safeNum(curRec.c) === 0 &&
-      safeNum(curRec.f) === 0;
-    const defaultPost = cur.peri_workout?.post || {};
-    const nextRecovery =
-      totalKj < 1500
-        ? { p: '0', c: '0', f: '0', nome: '' }
-        : recIsEmpty
-        ? {
-            nome: defaultPost.nome || 'Recovery Shake',
-            p: String(defaultPost.p || '30'),
-            c: String(defaultPost.c || '40'),
-            f: String(defaultPost.f || '2'),
-          }
-        : dayObj.recovery;
-
-    return {
-      ...dayObj,
-      kj: nextKj1Val,
-      ...(dayObj.has_wo2 ? { kj2: nextKj2Val } : {}),
-      recovery: nextRecovery,
-      target_macro: {
-        ...(dayObj.target_macro || {}),
-        p: String(calcAtleta.p),
-        f: String(calcAtleta.f),
-        c: String(calcAtleta.c),
-      },
-    };
   };
 
   const handleUpdAthleteKj = (idx, val) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[idx]) return;
-    list[idx] = recalcDayWithKj(list[idx], val, list[idx].kj2 ?? '0');
-    updPianoRoot('giorni_atleta', list);
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[idx]) return prev;
+      list[idx] = recalcDayWithState(prev, list[idx], val, list[idx].kj2 ?? '0');
+      return { ...prev, piano_dati: { ...prevPiano, giorni_atleta: list } };
+    });
   };
 
   const handleUpdAthleteKj2 = (idx, val) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[idx]) return;
-    list[idx] = recalcDayWithKj(list[idx], list[idx].kj ?? '0', val);
-    updPianoRoot('giorni_atleta', list);
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[idx]) return prev;
+      list[idx] = recalcDayWithState(prev, list[idx], list[idx].kj ?? '0', val);
+      return { ...prev, piano_dati: { ...prevPiano, giorni_atleta: list } };
+    });
   };
 
   const handleToggleSecondWorkout = (idx) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[idx]) return;
-    const enabling = !Boolean(list[idx].has_wo2);
-    const updatedDay = {
-      ...list[idx],
-      has_wo2: enabling,
-      kj2: enabling ? (list[idx].kj2 && safeNum(list[idx].kj2) > 0 ? list[idx].kj2 : '600') : '0',
-      intra2: enabling
-        ? (list[idx].intra2 && (safeNum(list[idx].intra2.ore) > 0 || safeNum(list[idx].intra2.gh_carbo) > 0)
-            ? list[idx].intra2
-            : { ore: '1', gh_carbo: '50', nome: 'Gel / Maltodestrine (2° WO)' })
-        : { ore: '0', gh_carbo: '0', nome: '' },
-      recovery2: enabling
-        ? (list[idx].recovery2 || { nome: 'Recovery Shake (2° WO)', p: '25', c: '30', f: '2' })
-        : { p: '0', c: '0', f: '0', nome: '' },
-    };
-    list[idx] = recalcDayWithKj(updatedDay, updatedDay.kj ?? '0', updatedDay.kj2 ?? '0');
-    updPianoRoot('giorni_atleta', list);
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[idx]) return prev;
+      const enabling = !Boolean(list[idx].has_wo2);
+      const updatedDay = {
+        ...list[idx],
+        has_wo2: enabling,
+        kj2: enabling ? (list[idx].kj2 && safeNum(list[idx].kj2) > 0 ? list[idx].kj2 : '600') : '0',
+        intra2: enabling
+          ? (list[idx].intra2 && (safeNum(list[idx].intra2.ore) > 0 || safeNum(list[idx].intra2.gh_carbo) > 0)
+              ? list[idx].intra2
+              : { ore: '1', gh_carbo: '50', nome: 'Gel / Maltodestrine (2° WO)' })
+          : { ore: '0', gh_carbo: '0', nome: '' },
+        recovery2: enabling
+          ? (list[idx].recovery2 || { nome: 'Recovery Shake (2° WO)', p: '25', c: '30', f: '2' })
+          : { p: '0', c: '0', f: '0', nome: '' },
+      };
+      list[idx] = recalcDayWithState(prev, updatedDay, updatedDay.kj ?? '0', updatedDay.kj2 ?? '0');
+      return { ...prev, piano_dati: { ...prevPiano, giorni_atleta: list } };
+    });
   };
 
   // Tasto per azzerare Intra e Post Workout
@@ -1237,85 +1343,108 @@ export default function AdminForm({
 
   // Aggiornamento macro custom di un singolo pasto per la giornata selezionata
   const handleUpdAthleteCustomMeal = (dayIdx, mealName, macroField, val) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[dayIdx]) return;
-    const existingPasti = list[dayIdx].pasti_custom || {};
-    const existingMeal = existingPasti[mealName] || {};
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[dayIdx]) return prev;
+      const existingPasti = list[dayIdx].pasti_custom || {};
+      const existingMeal = existingPasti[mealName] || {};
 
-    list[dayIdx] = {
-      ...list[dayIdx],
-      pasti_custom: {
-        ...existingPasti,
-        [mealName]: {
-          ...existingMeal,
-          [macroField]: val,
+      list[dayIdx] = {
+        ...list[dayIdx],
+        pasti_custom: {
+          ...existingPasti,
+          [mealName]: {
+            ...existingMeal,
+            [macroField]: val,
+          },
         },
-      },
-    };
-    updPianoRoot('giorni_atleta', list);
+      };
+      return { ...prev, piano_dati: { ...prevPiano, giorni_atleta: list } };
+    });
   };
 
   // Reset dei macro custom di tutti i pasti della giornata selezionata
   const handleResetAthleteCustomMeals = (dayIdx) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[dayIdx]) return;
-    list[dayIdx] = {
-      ...list[dayIdx],
-      pasti_custom: {},
-    };
-    updPianoRoot('giorni_atleta', list);
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[dayIdx]) return prev;
+      list[dayIdx] = {
+        ...list[dayIdx],
+        pasti_custom: {},
+      };
+      return { ...prev, piano_dati: { ...prevPiano, giorni_atleta: list } };
+    });
   };
 
   // Precompilazione di un singolo pasto con i valori calcolati in automatico
   const handlePrefillSingleMeal = (dayIdx, mealName, autoM) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[dayIdx]) return;
-    const existingPasti = list[dayIdx].pasti_custom || {};
-    list[dayIdx] = {
-      ...list[dayIdx],
-      pasti_custom: {
-        ...existingPasti,
-        [mealName]: {
-          c: String(autoM.c),
-          p: String(autoM.p),
-          f: String(autoM.f),
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[dayIdx]) return prev;
+      const existingPasti = list[dayIdx].pasti_custom || {};
+      list[dayIdx] = {
+        ...list[dayIdx],
+        pasti_custom: {
+          ...existingPasti,
+          [mealName]: {
+            c: String(autoM.c),
+            p: String(autoM.p),
+            f: String(autoM.f),
+          },
         },
-      },
-    };
-    updPianoRoot('giorni_atleta', list);
+      };
+      return { ...prev, piano_dati: { ...prevPiano, giorni_atleta: list } };
+    });
   };
 
   // Reimposta un singolo pasto su ripartizione automatica
   const handleResetSingleMeal = (dayIdx, mealName) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[dayIdx]) return;
-    const existingPasti = { ...(list[dayIdx].pasti_custom || {}) };
-    delete existingPasti[mealName];
-    list[dayIdx] = {
-      ...list[dayIdx],
-      pasti_custom: existingPasti,
-    };
-    updPianoRoot('giorni_atleta', list);
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[dayIdx]) return prev;
+      const existingPasti = { ...(list[dayIdx].pasti_custom || {}) };
+      delete existingPasti[mealName];
+      list[dayIdx] = {
+        ...list[dayIdx],
+        pasti_custom: existingPasti,
+      };
+      return { ...prev, piano_dati: { ...prevPiano, giorni_atleta: list } };
+    });
   };
 
   // Precompila tutti i pasti con i valori calcolati in automatico
-  const handlePrefillAllMeals = (dayIdx, autoTargets) => {
-    const list = [...(cur.piano_dati?.giorni_atleta || [])];
-    if (!list[dayIdx]) return;
-    const allCustom = {};
-    (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']).forEach((m) => {
-      const at = autoTargets[m] || { c: 0, p: 0, f: 0 };
-      allCustom[m] = {
-        c: String(at.c),
-        p: String(at.p),
-        f: String(at.f),
+  const handlePrefillAllMeals = (dayIdx, autoTargets, mealsList = null) => {
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[dayIdx]) return prev;
+      const day = list[dayIdx];
+      const dayKj = (safeNum(day.kj) || 0) + (day.has_wo2 ? (safeNum(day.kj2) || 0) : 0);
+      const targetMeals =
+        Array.isArray(mealsList) && mealsList.length > 0
+          ? mealsList
+          : dayKj > 0
+          ? (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'])
+          : (M.ATHLETE_REST_MEALS || ['Colazione', 'Spuntino mattina', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']);
+      const allCustom = {};
+      targetMeals.forEach((m) => {
+        const at = autoTargets[m] || { c: 0, p: 0, f: 0 };
+        allCustom[m] = {
+          c: String(at.c),
+          p: String(at.p),
+          f: String(at.f),
+        };
+      });
+      list[dayIdx] = {
+        ...day,
+        pasti_custom: allCustom,
       };
+      return { ...prev, piano_dati: { ...prevPiano, giorni_atleta: list } };
     });
-    list[dayIdx] = {
-      ...list[dayIdx],
-      pasti_custom: allCustom,
-    };
-    updPianoRoot('giorni_atleta', list);
   };
 
   // Copia i parametri dal giorno sorgente al giorno destinazione MANTENENDO nome e data del giorno destinazione
@@ -1394,12 +1523,30 @@ export default function AdminForm({
     });
   };
 
-  // Preset post-workout per il giorno Atleta
-  const handleApplyPostWorkoutPreset = (dayIdx, preset) => {
-    handleUpdAthleteNested(dayIdx, 'recovery', 'nome', preset.nome);
-    handleUpdAthleteNested(dayIdx, 'recovery', 'p', preset.p);
-    handleUpdAthleteNested(dayIdx, 'recovery', 'c', preset.c);
-    handleUpdAthleteNested(dayIdx, 'recovery', 'f', preset.f);
+  // Preset post-workout per il giorno Atleta (1° o 2° allenamento)
+  const handleApplyPostWorkoutPreset = (dayIdx, preset, isSecond = false) => {
+    const recKey = isSecond ? 'recovery2' : 'recovery';
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const list = [...(prevPiano.giorni_atleta || [])];
+      if (!list[dayIdx]) return prev;
+      list[dayIdx] = {
+        ...list[dayIdx],
+        [recKey]: {
+          nome: preset.nome,
+          p: String(preset.p),
+          c: String(preset.c),
+          f: String(preset.f),
+        },
+      };
+      return {
+        ...prev,
+        piano_dati: {
+          ...prevPiano,
+          giorni_atleta: list,
+        },
+      };
+    });
   };
 
   const sendWhatsApp = () => {
@@ -2231,41 +2378,7 @@ export default function AdminForm({
                 style={s.inp}
                 keyboardType="numeric"
                 value={String(cur.piano_dati?.bmr_base ?? '1500')}
-                onChangeText={(v) => {
-                  setCur((prev) => {
-                    const prevPiano = prev?.piano_dati || {};
-                    const nextLaf = safeNum(prevPiano.coeff_laf) || 1.2;
-                    const nextBmr = safeNum(v) || 1500;
-                    const updatedGiorni =
-                      (prev?.metodo === 'ATLETA' || prevPiano.metodo === 'ATLETA') && Array.isArray(prevPiano.giorni_atleta)
-                        ? prevPiano.giorni_atleta.map((g) => {
-                            const calc = M.calcAthleteMacrosFromKj({
-                              peso: startWeight,
-                              bmr: nextBmr,
-                              coeffLaf: nextLaf,
-                              kj: (safeNum(g.kj) || 0) + (g.has_wo2 ? (safeNum(g.kj2) || 0) : 0),
-                            });
-                            return {
-                              ...g,
-                              target_macro: {
-                                ...(g.target_macro || {}),
-                                p: String(calc.p),
-                                f: String(calc.f),
-                                c: String(calc.c),
-                              },
-                            };
-                          })
-                        : prevPiano.giorni_atleta;
-                    return {
-                      ...prev,
-                      piano_dati: {
-                        ...prevPiano,
-                        bmr_base: v,
-                        ...(updatedGiorni ? { giorni_atleta: updatedGiorni } : {}),
-                      },
-                    };
-                  });
-                }}
+                onChangeText={(v) => handleUpdBmrOrLaf('bmr_base', v)}
               />
             </View>
             <View style={s.col}>
@@ -2274,41 +2387,7 @@ export default function AdminForm({
                 style={s.inp}
                 keyboardType="numeric"
                 value={String(cur.piano_dati?.coeff_laf ?? '1.2')}
-                onChangeText={(v) => {
-                  setCur((prev) => {
-                    const prevPiano = prev?.piano_dati || {};
-                    const nextBmr = safeNum(prevPiano.bmr_base) || 1500;
-                    const nextLaf = safeNum(v) || 1.2;
-                    const updatedGiorni =
-                      (prev?.metodo === 'ATLETA' || prevPiano.metodo === 'ATLETA') && Array.isArray(prevPiano.giorni_atleta)
-                        ? prevPiano.giorni_atleta.map((g) => {
-                            const calc = M.calcAthleteMacrosFromKj({
-                              peso: startWeight,
-                              bmr: nextBmr,
-                              coeffLaf: nextLaf,
-                              kj: (safeNum(g.kj) || 0) + (g.has_wo2 ? (safeNum(g.kj2) || 0) : 0),
-                            });
-                            return {
-                              ...g,
-                              target_macro: {
-                                ...(g.target_macro || {}),
-                                p: String(calc.p),
-                                f: String(calc.f),
-                                c: String(calc.c),
-                              },
-                            };
-                          })
-                        : prevPiano.giorni_atleta;
-                    return {
-                      ...prev,
-                      piano_dati: {
-                        ...prevPiano,
-                        coeff_laf: v,
-                        ...(updatedGiorni ? { giorni_atleta: updatedGiorni } : {}),
-                      },
-                    };
-                  });
-                }}
+                onChangeText={(v) => handleUpdBmrOrLaf('coeff_laf', v)}
               />
             </View>
           </View>
@@ -2450,6 +2529,7 @@ export default function AdminForm({
                         onChangeText={(v) => updPiano('riposo_fitness', 'c', v)}
                       />
                       <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
+                      <Text style={{ fontSize: 10, color: '#64748B' }}>{M.calcGPerKg(c, startWeight)} g/kg</Text>
                     </View>
                     <View style={s.col}>
                       <Text style={s.lbl}>Prot P (g):</Text>
@@ -2460,6 +2540,7 @@ export default function AdminForm({
                         onChangeText={(v) => updPiano('riposo_fitness', 'p', v)}
                       />
                       <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{pKcal} kcal ({pPct}%)</Text>
+                      <Text style={{ fontSize: 10, color: '#64748B' }}>{M.calcGPerKg(p, startWeight)} g/kg</Text>
                     </View>
                     <View style={s.col}>
                       <Text style={s.lbl}>Grassi L (g):</Text>
@@ -2470,6 +2551,7 @@ export default function AdminForm({
                         onChangeText={(v) => updPiano('riposo_fitness', 'f', v)}
                       />
                       <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{fKcal} kcal ({fPct}%)</Text>
+                      <Text style={{ fontSize: 10, color: '#64748B' }}>{M.calcGPerKg(f, startWeight)} g/kg</Text>
                     </View>
                   </View>
 
@@ -2640,8 +2722,14 @@ export default function AdminForm({
                 const baseF = safeNum(cur.piano_dati?.riposo_fitness?.f || 60);
                 const baseC = safeNum(cur.piano_dati?.riposo_fitness?.c || 180);
                 const restKcal = (baseP * 4) + (baseF * 9) + (baseC * 4);
+                const fitBmr = safeNum(cur.piano_dati?.bmr_base) || 1500;
+                const fitLaf = safeNum(cur.piano_dati?.coeff_laf) || 1.2;
 
-                const { p, f, c } = getWorkoutEffectiveMacros(w, baseP, baseF, baseC);
+                const { p, f, c } = getWorkoutEffectiveMacros(w, baseP, baseF, baseC, {
+                  peso: startWeight,
+                  bmr: fitBmr,
+                  coeffLaf: fitLaf,
+                });
 
                 const pKcal = Math.round(p * 4);
                 const fKcal = Math.round(f * 9);
@@ -2652,7 +2740,12 @@ export default function AdminForm({
                 const cPct = totKcal > 0 ? Math.round((cKcal / totKcal) * 100) : 0;
                 const diffKcal = totKcal - restKcal;
                 const kjNum = safeNum(w.kj) || 0;
-                const extraCarbsFromKj = Math.round(kjNum / 4);
+                const athCalcPreview = M.calcAthleteMacrosFromKj({
+                  peso: startWeight,
+                  bmr: fitBmr,
+                  coeffLaf: fitLaf,
+                  kj: kjNum,
+                });
 
                 return (
                   <View key={w.id || idx} style={[s.card, { marginTop: 10, padding: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1' }]}>
@@ -2670,15 +2763,15 @@ export default function AdminForm({
                       ) : null}
                     </View>
 
-                    {/* kJ consumati -> calcolo automatico grammi di carboidrati */}
+                    {/* kJ consumati -> formula Atleta pura (BMR x LAF + kJ) */}
                     <View style={{ marginTop: 8, padding: 8, backgroundColor: '#EFF6FF', borderRadius: 8, borderWidth: 1, borderColor: '#BFDBFE' }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                         <View style={{ flex: 1 }}>
                           <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E3A8A' }}>⚡ kJ consumati allenamento:</Text>
                           <Text style={{ fontSize: 10.5, color: '#1D4ED8', marginTop: 2 }}>
                             {kjNum > 0
-                              ? `+${extraCarbsFromKj}g Carbo automatici (Base ${baseC}g + ${extraCarbsFromKj}g = ${baseC + extraCarbsFromKj}g)`
-                              : 'Inserisci i kJ per calcolare i Carbo (C) in automatico'}
+                              ? `Formula Atleta (${Math.round(fitBmr * fitLaf)} + ${kjNum} kJ = ${athCalcPreview.kcalGiorno} kcal): ${athCalcPreview.c}C • ${athCalcPreview.p}P • ${athCalcPreview.f}L`
+                              : 'Inserisci i kJ per calcolare C, P, L con formula Atleta (BMR × LAF + kJ)'}
                           </Text>
                         </View>
                         <TextInput
@@ -2688,13 +2781,7 @@ export default function AdminForm({
                           value={String(w.kj ?? '')}
                           onChangeText={(v) => {
                             const cleanKj = v.replace(/[^0-9]/g, '');
-                            if (cleanKj !== '') {
-                              const nextKj = safeNum(cleanKj) || 0;
-                              const nextC = Math.round(baseC + nextKj / 4);
-                              handleUpdWorkout(w.id, { kj: cleanKj, c: String(nextC) }, undefined, idx);
-                            } else {
-                              handleUpdWorkout(w.id, { kj: '' }, undefined, idx);
-                            }
+                            handleUpdWorkout(w.id, { kj: cleanKj }, undefined, idx);
                           }}
                         />
                       </View>
@@ -2711,6 +2798,7 @@ export default function AdminForm({
                           onChangeText={(v) => handleUpdWorkout(w.id, 'c', v.replace(/[^0-9.,]/g, ''), idx)}
                         />
                         <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{cKcal} kcal ({cPct}%)</Text>
+                        <Text style={{ fontSize: 10, color: '#64748B' }}>{M.calcGPerKg(c, startWeight)} g/kg</Text>
                       </View>
                       <View style={s.col}>
                         <Text style={s.lbl}>Prot P (g):</Text>
@@ -2721,6 +2809,7 @@ export default function AdminForm({
                           onChangeText={(v) => handleUpdWorkout(w.id, 'p', v.replace(/[^0-9.,]/g, ''), idx)}
                         />
                         <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{pKcal} kcal ({pPct}%)</Text>
+                        <Text style={{ fontSize: 10, color: '#64748B' }}>{M.calcGPerKg(p, startWeight)} g/kg</Text>
                       </View>
                       <View style={s.col}>
                         <Text style={s.lbl}>Grassi L (g):</Text>
@@ -2731,6 +2820,7 @@ export default function AdminForm({
                           onChangeText={(v) => handleUpdWorkout(w.id, 'f', v.replace(/[^0-9.,]/g, ''), idx)}
                         />
                         <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{fKcal} kcal ({fPct}%)</Text>
+                        <Text style={{ fontSize: 10, color: '#64748B' }}>{M.calcGPerKg(f, startWeight)} g/kg</Text>
                       </View>
                     </View>
 
@@ -3416,8 +3506,10 @@ export default function AdminForm({
                   (k) => g.pasti_custom[k]?.c || g.pasti_custom[k]?.p || g.pasti_custom[k]?.f
                 );
 
-                // Somma macro dei 5 pasti solidi + Bici (Intra) + Post-Workout vs Target Giornata
-                const athleteMealsList = M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
+                // Somma macro dei pasti solidi (5 con allenamento, 6 a riposo con Spuntino mattina) + Bici (Intra) + Post-Workout vs Target Giornata
+                const athleteMealsList = hasWorkoutDay
+                  ? (M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'])
+                  : (M.ATHLETE_REST_MEALS || ['Colazione', 'Spuntino mattina', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']);
                 const effMealsMap = {};
                 let sumMealsC = 0;
                 let sumMealsP = 0;
@@ -3812,6 +3904,18 @@ export default function AdminForm({
                             </TouchableOpacity>
                           </View>
                         </View>
+                        {/* Preset rapidi per il 2° recovery */}
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 4 }}>
+                          {M.POST_WORKOUT_PRESETS.map((pst, pIdx) => (
+                            <TouchableOpacity
+                              key={pIdx}
+                              style={{ backgroundColor: '#DCFCE7', borderColor: '#4ADE80', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}
+                              onPress={() => handleApplyPostWorkoutPreset(idx, pst, true)}
+                            >
+                              <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#14532D' }}>{pst.label}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
                         <TextInput
                           style={[s.tInp, { marginTop: 2, backgroundColor: '#FFFFFF' }]}
                           placeholder="Shake post 2° allenamento (es. Recovery Shake 2)"
@@ -4085,7 +4189,7 @@ export default function AdminForm({
                                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                                     <TouchableOpacity
                                       style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 }}
-                                      onPress={() => handlePrefillAllMeals(idx, dayAutoMealTargets)}
+                                      onPress={() => handlePrefillAllMeals(idx, dayAutoMealTargets, athleteMealsList)}
                                     >
                                       <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: 'bold' }}>
                                         ⚡ Precompila tutti i pasti con i valori calcolati
@@ -4273,7 +4377,7 @@ export default function AdminForm({
                                   I campi mostrano i grammi esatti calcolati. Per modificare un pasto puoi toccare <Text style={{ fontWeight: 'bold', color: '#1D4ED8' }}>"✏️ Modifica"</Text> oppure digitare direttamente i grammi desiderati.
                                 </Text>
 
-                                {(M.ATHLETE_MEALS || ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna']).map((meal) => {
+                                {athleteMealsList.map((meal) => {
                                   const autoM = dayAutoMealTargets[meal] || { p: 0, c: 0, f: 0, kcal: 0 };
                                   const customMeal = g.pasti_custom?.[meal] || {};
                                   const mP = customMeal.p;
