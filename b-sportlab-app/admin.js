@@ -18,7 +18,7 @@ import {
 import AdminForm from './admin_form';
 import PlanAssistantModal from './plan_assistant_modal';
 import { confirmAction } from './confirm';
-import { normalizePaziente, parseDMY, generaNuovoCodicePiano, getPatientAiUsageStats } from './motore';
+import { normalizePaziente, parseDMY, formatDateDMY, generaNuovoCodicePiano, getPatientAiUsageStats, recalcAthleteDayWithKj } from './motore';
 
 const LIME_DARK = '#4D7C0F';
 const DRAFT_KEY = '@bsportlab_admin_draft_v1';
@@ -183,14 +183,30 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
   const handleApplyReportKj = async (rep) => {
     const p = list.find((x) => x.codice === rep.codice);
     if (!p) return;
-    const targetDMY = isoToDMYShort(rep.activity_date);
+    const targetDMY = formatDateDMY(rep.activity_date) || isoToDMYShort(rep.activity_date);
     const giorni = Array.isArray(p.piano_dati?.giorni_atleta) ? p.piano_dati.giorni_atleta : [];
-    const idx = giorni.findIndex((g) => String(g.data || '').trim() === targetDMY);
+    const idx = giorni.findIndex((g) => formatDateDMY(g.data) === targetDMY || String(g.data || '').trim() === targetDMY);
     if (idx === -1) {
       setMsg(`⚠️ Giorno ${targetDMY} non presente nel microciclo di ${p.codice}: apri la scheda per modificarlo.`);
       return;
     }
-    const updatedGiorni = giorni.map((g, i) => (i === idx ? { ...g, kj: String(rep.actual_kj) } : g));
+    const nextKjStr = String(Math.round(Number(rep.actual_kj) || 0));
+    const pesoNum = parseFloat(String(p.peso_visita || 70).replace(',', '.')) || 70;
+    const bmrNum = parseFloat(String(p.piano_dati?.bmr_base || 1500).replace(',', '.')) || 1500;
+    const lafNum = parseFloat(String(p.piano_dati?.coeff_laf || 1.2).replace(',', '.')) || 1.2;
+    const defaultPost = p.peri_workout?.post || null;
+    const updatedGiorni = giorni.map((g, i) =>
+      i === idx
+        ? recalcAthleteDayWithKj({
+            dayObj: g,
+            nextKj1: nextKjStr,
+            peso: pesoNum,
+            bmr: bmrNum,
+            coeffLaf: lafNum,
+            defaultPost,
+          })
+        : g,
+    );
     const updatedPatient = {
       ...p,
       piano_dati: { ...(p.piano_dati || {}), giorni_atleta: updatedGiorni },
