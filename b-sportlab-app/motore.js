@@ -201,6 +201,62 @@ export function calcAthleteMacrosFromKj({
   return { p, f, c, kcalGiorno };
 }
 
+// Ricalcola kJ, recovery e target_macro giornalieri per un giorno Atleta
+export function recalcAthleteDayWithKj({
+  dayObj = {},
+  nextKj1,
+  nextKj2,
+  peso = 70,
+  bmr = 1500,
+  coeffLaf = 1.2,
+  defaultPost = null,
+} = {}) {
+  const kj1Raw = nextKj1 !== undefined ? nextKj1 : (dayObj.kj ?? '0');
+  const kj2Raw = nextKj2 !== undefined ? nextKj2 : (dayObj.kj2 ?? '0');
+  const kj1Num = Math.max(0, toNum(kj1Raw) || 0);
+  const kj2Num = dayObj.has_wo2 ? Math.max(0, toNum(kj2Raw) || 0) : 0;
+  const totalKj = kj1Num + kj2Num;
+
+  const calcAtleta = calcAthleteMacrosFromKj({
+    peso,
+    bmr,
+    coeffLaf,
+    kj: totalKj,
+  });
+
+  const curRec = dayObj.recovery || {};
+  const recIsEmpty =
+    (!curRec.nome || !String(curRec.nome).trim()) &&
+    (toNum(curRec.p) || 0) === 0 &&
+    (toNum(curRec.c) || 0) === 0 &&
+    (toNum(curRec.f) || 0) === 0;
+  const postDef = defaultPost || {};
+  const nextRecovery =
+    totalKj < 1500
+      ? { p: '0', c: '0', f: '0', nome: '' }
+      : recIsEmpty
+      ? {
+          nome: postDef.nome || 'Recovery Shake',
+          p: String(postDef.p || '30'),
+          c: String(postDef.c || '40'),
+          f: String(postDef.f || '2'),
+        }
+      : curRec;
+
+  return {
+    ...dayObj,
+    kj: String(kj1Raw),
+    ...(dayObj.has_wo2 ? { kj2: String(kj2Raw) } : {}),
+    recovery: nextRecovery,
+    target_macro: {
+      ...(dayObj.target_macro || {}),
+      p: String(calcAtleta.p),
+      f: String(calcAtleta.f),
+      c: String(calcAtleta.c),
+    },
+  };
+}
+
 export function calcAthleteMealCarbs({ peso = 70, remC = 200, kjOggi = 0 } = {}) {
   const w = parseFloat(String(peso || 70).replace(',', '.')) || 70;
   const totalRemC = Math.max(0, Math.round(parseFloat(String(remC || 0).replace(',', '.')) || 0));
@@ -996,21 +1052,31 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         ? (matched?.recovery?.nome || 'Recovery Shake')
         : '';
       
-      // Se sono definiti i grammi specifici del giorno di allenamento (P, F, C) o i kJ consumati:
+      // Se sono definiti i grammi specifici del giorno di allenamento (P, F, C) o i kJ consumati (formula Atleta BMR x LAF + kJ):
       const hasAnyMacro =
         (matched.p !== undefined && matched.p !== '') ||
         (matched.f !== undefined && matched.f !== '') ||
         (matched.c !== undefined && matched.c !== '');
+      const fitBmr = toNum(piano.bmr_base) || 1500;
+      const fitLaf = toNum(piano.coeff_laf) || 1.2;
       if (hasAnyMacro) {
         totP = matched.p !== undefined && matched.p !== '' ? toNum(matched.p) : toNum(riposo.p);
         totF = matched.f !== undefined && matched.f !== '' ? toNum(matched.f) : toNum(riposo.f);
         totC = matched.c !== undefined && matched.c !== ''
           ? toNum(matched.c)
-          : (toNum(matched.kj) > 0 ? toNum(riposo.c) + Math.round(toNum(matched.kj) / 4) : toNum(riposo.c));
+          : (toNum(matched.kj) > 0
+              ? calcAthleteMacrosFromKj({ peso, bmr: fitBmr, coeffLaf: fitLaf, kj: toNum(matched.kj) }).c
+              : toNum(riposo.c));
       } else if (toNum(matched.kj) > 0) {
-        totP = toNum(riposo.p);
-        totF = toNum(riposo.f);
-        totC = toNum(riposo.c) + Math.round(toNum(matched.kj) / 4);
+        const fitCalcAth = calcAthleteMacrosFromKj({
+          peso,
+          bmr: fitBmr,
+          coeffLaf: fitLaf,
+          kj: toNum(matched.kj),
+        });
+        totP = fitCalcAth.p;
+        totF = fitCalcAth.f;
+        totC = fitCalcAth.c;
       } else {
         // Stima di default bilanciata: aumentano proteine, lipidi e carboidrati
         const deltaKcal = toNum(matched.delta_kcal) || 350;
