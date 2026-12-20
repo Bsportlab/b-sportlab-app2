@@ -3478,21 +3478,7 @@ export default function AdminForm({
                       </TouchableOpacity>
                     </View>
 
-                    {isDayCollapsed ? (
-                      <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                        📅 {g.data} • ⚡ {kj} kJ{athleteSelfKj !== null ? ` (🏃 Atleta: ${athleteSelfKj} kJ)` : ''} • 🔥 {totKcalEst} kcal (P:{totP}g • C:{totC}g • G:{totF}g)
-                      </Text>
-                    ) : (
-                      <>
-                    {athleteSelfKj !== null ? (
-                      <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5, marginTop: 4, marginBottom: 4 }}>
-                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#065F46' }}>
-                          🏃 kJ inseriti dall’atleta in autonomia: {athleteSelfKj} kJ (piano: {kj} kJ)
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    {/* SELETTORE DESTINAZIONE DUPLICAZIONE (Mantiene nome e data del giorno scelto) */}
+                    {/* SELETTORE DESTINAZIONE DUPLICAZIONE (Visibile anche a giornata chiusa) */}
                     {isDupOpen ? (
                       <View style={{ backgroundColor: '#EFF6FF', borderColor: '#3B82F6', borderWidth: 1.5, borderRadius: 8, padding: 10, marginVertical: 8 }}>
                         <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1E40AF', marginBottom: 4 }}>
@@ -3525,6 +3511,20 @@ export default function AdminForm({
                             </Text>
                           </TouchableOpacity>
                         </View>
+                      </View>
+                    ) : null}
+
+                    {isDayCollapsed ? (
+                      <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                        📅 {g.data} • ⚡ {kj} kJ{athleteSelfKj !== null ? ` (🏃 Atleta: ${athleteSelfKj} kJ)` : ''} • 🔥 {totKcalEst} kcal (P:{totP}g • C:{totC}g • G:{totF}g)
+                      </Text>
+                    ) : (
+                      <>
+                    {athleteSelfKj !== null ? (
+                      <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5, marginTop: 4, marginBottom: 4 }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#065F46' }}>
+                          🏃 kJ inseriti dall’atleta in autonomia: {athleteSelfKj} kJ (piano: {kj} kJ)
+                        </Text>
                       </View>
                     ) : null}
 
