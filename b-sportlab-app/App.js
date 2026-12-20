@@ -2352,8 +2352,8 @@ const allTargetDays = useMemo(() => {
                 </View>
               ) : null}
 
-              {/* Nota Specifica Giornaliera per Atleta */}
-              {normPaz?.metodo === 'ATLETA' && daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
+              {/* Nota Specifica Giornaliera per Atleta / Fitness */}
+              {(normPaz?.metodo === 'ATLETA' || normPaz?.metodo === 'FITNESS') && daily?.curAthleteDay?.nota_giorno && daily.curAthleteDay.mostra_nota_giorno !== false ? (
                 <View style={{ marginTop: 10, padding: 9, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }}>
                   <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', marginBottom: 2 }}>
                     {t.doctorDayNotesFor || 'Indicazioni di Federico Baldassarre per'} {trDayLabel(currentDayLabel, lang)}:
