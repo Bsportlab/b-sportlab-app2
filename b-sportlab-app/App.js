@@ -419,6 +419,7 @@ const lastCloudDailyCoreRef = useRef(null);
           };
           const nextPlate = chosen.consumedPlateItems && typeof chosen.consumedPlateItems === 'object' ? chosen.consumedPlateItems : {};
           const nextConsumedRecipes = chosen.consumedRecipes && typeof chosen.consumedRecipes === 'object' ? chosen.consumedRecipes : {};
+          const nextSkippedMeals = Array.isArray(chosen.skippedPlateMeals) ? chosen.skippedPlateMeals : [];
           const nextPeri = chosen.periConsumed && typeof chosen.periConsumed === 'object'
             ? { intra: Boolean(chosen.periConsumed.intra), post: Boolean(chosen.periConsumed.post) }
             : { intra: false, post: false };
@@ -431,6 +432,7 @@ const lastCloudDailyCoreRef = useRef(null);
           setDiaryEntries(nextDiary);
           setConsumedPlateItems(nextPlate);
           setConsumedRecipes(nextConsumedRecipes);
+          setSkippedPlateMeals(nextSkippedMeals);
           setPeriConsumed(nextPeri);
           setCustomIntraC(nextIntra);
           setIntraAdjustMode(nextAdjustMode);
@@ -456,6 +458,7 @@ const lastCloudDailyCoreRef = useRef(null);
         setDiaryEntries(emptyDiary);
         setConsumedPlateItems({});
         setConsumedRecipes({});
+        setSkippedPlateMeals([]);
         setPeriConsumed({ intra: false, post: false });
         setCustomIntraC(null);
         setIntraAdjustMode(null);
@@ -488,13 +491,14 @@ const lastCloudDailyCoreRef = useRef(null);
         diaryEntries,
         consumedPlateItems,
         consumedRecipes,
+        skippedPlateMeals,
         periConsumed,
         customIntraC,
         intraAdjustMode,
         selfFitnessWorkout,
       })
     ).catch(() => {});
-  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
+  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, skippedPlateMeals, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
 
   // ─── ALIMENTI PERSONALI PERSISTENTI DEL PAZIENTE ────────────────────────
   const activeCustomFoodsKey = (role === 'patient' && savedCode)
@@ -740,6 +744,7 @@ const lastCloudDailyCoreRef = useRef(null);
         stravaAutoAppliedRef.current = '';
         if (!doctorPreview) {
           setSelfFitnessWorkout(null);
+          setSkippedPlateMeals([]);
           setQuizDone(false);
         }
       }
