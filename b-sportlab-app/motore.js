@@ -1176,6 +1176,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         c: Math.round(fitIntraOre * fitIntraGh),
         p: toNum(matched?.intra?.p) || 0,
         f: toNum(matched?.intra?.f) || 0,
+        ore: fitIntraOre,
+        gh: fitIntraGh,
         nome: Math.round(fitIntraOre * fitIntraGh) > 0 ? (matched?.intra?.nome || 'Maltodestrine / Gel') : '',
       };
       if (wo2Flag) {
@@ -1186,6 +1188,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
           c: c2,
           p: toNum(matched?.intra2?.p) || 0,
           f: toNum(matched?.intra2?.f) || 0,
+          ore: ore2,
+          gh: gh2,
           nome: c2 > 0 ? (matched?.intra2?.nome || 'Gel / Maltodestrine (2° WO)') : '',
         };
       }
@@ -1333,6 +1337,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       postNome: fitPostNome,
       post1: fitPost1,
       post2: fitPost2,
+      slots: fitSlots,
       curAthleteDay: activeFitDayObj,
       gPerKg: {
         p: calcGPerKg(totP, peso),
@@ -1402,6 +1407,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         c: Math.round(ore1 * ghCarbo1),
         p: toNum(curAthleteDay?.intra?.p) || 0,
         f: toNum(curAthleteDay?.intra?.f) || 0,
+        ore: ore1,
+        gh: ghCarbo1,
         nome: curAthleteDay?.intra?.nome || 'Maltodestrine / Gel (1° Allenamento)',
       };
 
@@ -1412,6 +1419,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
           c: Math.round(ore2 * ghCarbo2),
           p: toNum(curAthleteDay?.intra2?.p) || 0,
           f: toNum(curAthleteDay?.intra2?.f) || 0,
+          ore: ore2,
+          gh: ghCarbo2,
           nome: curAthleteDay?.intra2?.nome || 'Maltodestrine / Gel (2° Allenamento)',
         };
       }
