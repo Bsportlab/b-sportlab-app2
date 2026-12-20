@@ -309,6 +309,117 @@ export function calcAthleteMealCarbs({ peso = 70, remC = 200, kjOggi = 0 } = {})
   };
 }
 
+// Ripartizione pasti Fitness (con supporto opzionale per pasti_custom e fascia oraria)
+export function calcFitnessMealTargets({
+  remP = 0,
+  remF = 0,
+  remC = 0,
+  hasWorkout = false,
+  slots = ['afternoon'],
+  boostMult = 1.45,
+  pastiCustom = null,
+} = {}) {
+  const fitSlots = Array.isArray(slots) && slots.length > 0 ? slots : ['afternoon'];
+  const protectedMeals = new Set();
+  if (hasWorkout) {
+    fitSlots.forEach((sl) => {
+      if (sl === 'fasted') protectedMeals.add('Colazione');
+      if (sl === 'morning') { protectedMeals.add('Colazione'); protectedMeals.add('Pranzo'); }
+      if (sl === 'lunch') { protectedMeals.add('Colazione'); protectedMeals.add('Pranzo'); }
+      if (sl === 'afternoon') { protectedMeals.add('Pranzo'); protectedMeals.add('Merenda'); protectedMeals.add('Cena'); }
+      if (sl === 'evening') { protectedMeals.add('Merenda'); protectedMeals.add('Cena'); }
+    });
+    if (protectedMeals.size === 0) protectedMeals.add('Merenda');
+  }
+
+  const weightsP = { Colazione: 0.20, 'Spuntino mattina': 0.10, Pranzo: 0.30, Merenda: 0.12, Cena: 0.28 };
+  const weightsF = { Colazione: 0.18, 'Spuntino mattina': 0.10, Pranzo: 0.32, Merenda: 0.12, Cena: 0.28 };
+  const baseWeightsC = { Colazione: 0.22, 'Spuntino mattina': 0.10, Pranzo: 0.33, Merenda: 0.12, Cena: 0.23 };
+  const skipMorningSnack = hasWorkout && fitSlots.includes('morning');
+  const fitnessMeals = skipMorningSnack ? MEALS : COMPONI_MEALS_WITH_SNACK;
+
+  let customSumP = 0;
+  let customSumF = 0;
+  let customSumC = 0;
+  const customMap = {};
+  const autoMeals = [];
+
+  fitnessMeals.forEach((m) => {
+    const cm = pastiCustom?.[m];
+    const hasCustom = Boolean(
+      cm &&
+      ((cm.p !== undefined && cm.p !== null && cm.p !== '') ||
+       (cm.c !== undefined && cm.c !== null && cm.c !== '') ||
+       (cm.f !== undefined && cm.f !== null && cm.f !== ''))
+    );
+    if (hasCustom) {
+      const cp = toNum(cm.p);
+      const cf = toNum(cm.f);
+      const cc = toNum(cm.c);
+      customMap[m] = { p: cp, f: cf, c: cc };
+      customSumP += cp;
+      customSumF += cf;
+      customSumC += cc;
+    } else {
+      autoMeals.push(m);
+    }
+  });
+
+  const targetRemP = Math.max(0, remP - customSumP);
+  const targetRemF = Math.max(0, remF - customSumF);
+  const targetRemC = Math.max(0, remC - customSumC);
+
+  const sumPW = autoMeals.reduce((acc, m) => acc + (weightsP[m] || 0), 0);
+  const sumFW = autoMeals.reduce((acc, m) => acc + (weightsF[m] || 0), 0);
+  const rawCW = {};
+  let sumCW = 0;
+  autoMeals.forEach((m) => {
+    const w = baseWeightsC[m] * (protectedMeals.has(m) ? boostMult : 1.0);
+    rawCW[m] = w;
+    sumCW += w;
+  });
+
+  const mealTargets = {};
+  let sumAssignedP = 0;
+  let sumAssignedF = 0;
+  let sumAssignedC = 0;
+
+  fitnessMeals.forEach((m) => {
+    const isProt = protectedMeals.has(m);
+    if (customMap[m]) {
+      mealTargets[m] = {
+        p: customMap[m].p,
+        f: customMap[m].f,
+        c: customMap[m].c,
+        isPeriWorkout: isProt,
+        isCustom: true,
+      };
+    } else {
+      const autoP = sumPW > 0 ? Math.round((targetRemP * weightsP[m]) / sumPW) : 0;
+      const autoF = sumFW > 0 ? Math.round((targetRemF * weightsF[m]) / sumFW) : 0;
+      const autoC = sumCW > 0 ? Math.round((targetRemC * rawCW[m]) / sumCW) : 0;
+      sumAssignedP += autoP;
+      sumAssignedF += autoF;
+      sumAssignedC += autoC;
+      mealTargets[m] = {
+        p: autoP,
+        f: autoF,
+        c: autoC,
+        isPeriWorkout: isProt,
+      };
+    }
+  });
+
+  const adjMeal = autoMeals.includes('Pranzo') ? 'Pranzo' : autoMeals[autoMeals.length - 1];
+  if (adjMeal && mealTargets[adjMeal]) {
+    if (sumAssignedP !== targetRemP) mealTargets[adjMeal].p = Math.max(0, mealTargets[adjMeal].p + (targetRemP - sumAssignedP));
+    if (sumAssignedF !== targetRemF) mealTargets[adjMeal].f = Math.max(0, mealTargets[adjMeal].f + (targetRemF - sumAssignedF));
+    if (sumAssignedC !== targetRemC) mealTargets[adjMeal].c = Math.max(0, mealTargets[adjMeal].c + (targetRemC - sumAssignedC));
+  }
+
+  return { mealTargets, fitnessMeals };
+}
+
 export const formatDateDMY = (d = new Date()) => {
   if (!d) return '';
   if (typeof d === 'string') {
@@ -537,7 +648,15 @@ export const normalizePaziente = (p) => {
       // 1. Benessere
       target_benessere: piano.target_benessere || { p: '130', f: '55', c: '180' },
       // 2. Fitness
-      riposo_fitness: piano.riposo_fitness || piano.off || { p: '135', f: '60', c: '180' },
+      riposo_fitness: piano.riposo_fitness || piano.off || (() => {
+        const c = calcAthleteMacrosFromKj({
+          peso: toNum(p.peso_visita ?? 70) || 70,
+          bmr: toNum(piano.bmr_base ?? 1500) || 1500,
+          coeffLaf: toNum(piano.coeff_laf ?? 1.2) || 1.2,
+          kj: 0,
+        });
+        return { p: String(c.p), f: String(c.f), c: String(c.c) };
+      })(),
       workouts_fitness: Array.isArray(piano.workouts_fitness) && piano.workouts_fitness.length > 0
         ? piano.workouts_fitness.map((w, idx) => ({ ...w, id: w.id || `w_${idx + 1}` }))
         : [
@@ -1014,6 +1133,14 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     let fitPostC = 0;
     let fitPostNome = '';
     let fitKjOggi = 0;
+    let fitKj1 = 0;
+    let fitKj2 = 0;
+    let hasFitWo2 = false;
+    let fitIntra1 = { p: 0, c: 0, f: 0, nome: '' };
+    let fitIntra2 = { p: 0, c: 0, f: 0, nome: '' };
+    let fitPost1 = { p: 0, c: 0, f: 0, nome: '' };
+    let fitPost2 = { p: 0, c: 0, f: 0, nome: '' };
+    let activeFitDayObj = riposo;
 
     if (hasSelfFit) {
       hasWorkout = true;
@@ -1032,26 +1159,71 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       totP = toNum(riposo.p) + extraP;
       totF = toNum(riposo.f) + extraF;
       totC = toNum(riposo.c) + extraC;
+      activeFitDayObj = null;
     } else if (isWorkoutDay) {
       hasWorkout = true;
       const matched = workouts.find((w) => w.id === fitnessWorkoutId) || workouts[0] || { delta_kcal: 350 };
-      fitKjOggi = toNum(matched.kj) || 0;
+      activeFitDayObj = matched;
+      const wo2Flag = Boolean(matched?.has_wo2);
+      fitKj1 = toNum(matched.kj) || 0;
+      fitKj2 = wo2Flag ? (toNum(matched.kj2) || 0) : 0;
+      fitKjOggi = fitKj1 + fitKj2;
 
-      // Intra-workout (Carbo in bici / borraccia) e Post-workout (Recovery) configurati sull'allenamento Fitness
+      // Intra-workout (1° + eventuale 2° allenamento) e Post-workout (Recovery) configurati sull'allenamento Fitness
       fitIntraOre = toNum(matched?.intra?.ore) || 0;
       fitIntraGh = toNum(matched?.intra?.gh_carbo) || 0;
-      fitIntraC = Math.round(fitIntraOre * fitIntraGh);
-      fitIntraP = toNum(matched?.intra?.p) || 0;
-      fitIntraF = toNum(matched?.intra?.f) || 0;
-      fitIntraNome = fitIntraC > 0 ? (matched?.intra?.nome || 'Maltodestrine / Gel') : '';
+      fitIntra1 = {
+        c: Math.round(fitIntraOre * fitIntraGh),
+        p: toNum(matched?.intra?.p) || 0,
+        f: toNum(matched?.intra?.f) || 0,
+        nome: Math.round(fitIntraOre * fitIntraGh) > 0 ? (matched?.intra?.nome || 'Maltodestrine / Gel') : '',
+      };
+      if (wo2Flag) {
+        const ore2 = toNum(matched?.intra2?.ore) || 0;
+        const gh2 = toNum(matched?.intra2?.gh_carbo) || 0;
+        const c2 = Math.round(ore2 * gh2);
+        fitIntra2 = {
+          c: c2,
+          p: toNum(matched?.intra2?.p) || 0,
+          f: toNum(matched?.intra2?.f) || 0,
+          nome: c2 > 0 ? (matched?.intra2?.nome || 'Gel / Maltodestrine (2° WO)') : '',
+        };
+      }
+      fitIntraC = fitIntra1.c + fitIntra2.c;
+      fitIntraP = fitIntra1.p + fitIntra2.p;
+      fitIntraF = fitIntra1.f + fitIntra2.f;
+      fitIntraNome = fitIntra2.c > 0 && fitIntra1.c > 0
+        ? `${fitIntra1.nome} + ${fitIntra2.nome}`
+        : (fitIntra1.nome || fitIntra2.nome || '');
 
-      fitPostP = toNum(matched?.recovery?.p) || 0;
-      fitPostC = toNum(matched?.recovery?.c) || 0;
-      fitPostF = toNum(matched?.recovery?.f) || 0;
-      fitPostNome = (fitPostP + fitPostC + fitPostF > 0)
-        ? (matched?.recovery?.nome || 'Recovery Shake')
-        : '';
-      
+      fitPost1 = {
+        p: toNum(matched?.recovery?.p) || 0,
+        c: toNum(matched?.recovery?.c) || 0,
+        f: toNum(matched?.recovery?.f) || 0,
+        nome: (toNum(matched?.recovery?.p) + toNum(matched?.recovery?.c) + toNum(matched?.recovery?.f) > 0)
+          ? (matched?.recovery?.nome || 'Recovery Shake')
+          : '',
+      };
+      if (wo2Flag) {
+        const p2 = toNum(matched?.recovery2?.p) || 0;
+        const c2 = toNum(matched?.recovery2?.c) || 0;
+        const f2 = toNum(matched?.recovery2?.f) || 0;
+        fitPost2 = {
+          p: p2,
+          c: c2,
+          f: f2,
+          nome: (p2 + c2 + f2 > 0) ? (matched?.recovery2?.nome || 'Recovery Shake (2° WO)') : '',
+        };
+      }
+      fitPostP = fitPost1.p + fitPost2.p;
+      fitPostC = fitPost1.c + fitPost2.c;
+      fitPostF = fitPost1.f + fitPost2.f;
+      fitPostNome = (fitPost2.p + fitPost2.c + fitPost2.f > 0) && (fitPost1.p + fitPost1.c + fitPost1.f > 0)
+        ? `${fitPost1.nome} + ${fitPost2.nome}`
+        : (fitPost1.nome || fitPost2.nome || '');
+
+      hasFitWo2 = wo2Flag && (fitKj2 > 0 || fitIntra2.c > 0 || (fitPost2.p + fitPost2.c + fitPost2.f > 0));
+
       // Se sono definiti i grammi specifici del giorno di allenamento (P, F, C) o i kJ consumati (formula Atleta BMR x LAF + kJ):
       const hasAnyMacro =
         (matched.p !== undefined && matched.p !== '') ||
@@ -1064,15 +1236,15 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         totF = matched.f !== undefined && matched.f !== '' ? toNum(matched.f) : toNum(riposo.f);
         totC = matched.c !== undefined && matched.c !== ''
           ? toNum(matched.c)
-          : (toNum(matched.kj) > 0
-              ? calcAthleteMacrosFromKj({ peso, bmr: fitBmr, coeffLaf: fitLaf, kj: toNum(matched.kj) }).c
+          : (fitKjOggi > 0
+              ? calcAthleteMacrosFromKj({ peso, bmr: fitBmr, coeffLaf: fitLaf, kj: fitKjOggi }).c
               : toNum(riposo.c));
-      } else if (toNum(matched.kj) > 0) {
+      } else if (fitKjOggi > 0) {
         const fitCalcAth = calcAthleteMacrosFromKj({
           peso,
           bmr: fitBmr,
           coeffLaf: fitLaf,
-          kj: toNum(matched.kj),
+          kj: fitKjOggi,
         });
         totP = fitCalcAth.p;
         totF = fitCalcAth.f;
@@ -1089,6 +1261,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       }
     } else {
       hasWorkout = false;
+      activeFitDayObj = riposo;
       totP = toNum(riposo.p);
       totF = toNum(riposo.f);
       totC = toNum(riposo.c);
@@ -1099,26 +1272,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const waterExtra = hasWorkout ? (hasSelfFit && toNum(selfFitnessWorkout.durationMin) >= 75 ? 750 : 500) : 0;
     waterLiters = ((waterBase + waterExtra) / 1000).toFixed(1);
 
-    const protectedMeals = new Set();
     const fitSlots = hasSelfFit && selfFitnessWorkout.slot
       ? [selfFitnessWorkout.slot]
       : (normPaz.allow_fitness_second_slot ? activeSlots : activeSlots.slice(0, 1));
-    if (hasWorkout) {
-      fitSlots.forEach((sl) => {
-        if (sl === 'fasted') protectedMeals.add('Colazione');
-        if (sl === 'morning') { protectedMeals.add('Colazione'); protectedMeals.add('Pranzo'); }
-        if (sl === 'lunch') { protectedMeals.add('Colazione'); protectedMeals.add('Pranzo'); }
-        if (sl === 'afternoon') { protectedMeals.add('Pranzo'); protectedMeals.add('Merenda'); protectedMeals.add('Cena'); }
-        if (sl === 'evening') { protectedMeals.add('Merenda'); protectedMeals.add('Cena'); }
-      });
-      if (protectedMeals.size === 0) protectedMeals.add('Merenda');
-    }
-
-    const weightsP = { Colazione: 0.20, 'Spuntino mattina': 0.10, Pranzo: 0.30, Merenda: 0.12, Cena: 0.28 };
-    const weightsF = { Colazione: 0.18, 'Spuntino mattina': 0.10, Pranzo: 0.32, Merenda: 0.12, Cena: 0.28 };
-    const baseWeightsC = { Colazione: 0.22, 'Spuntino mattina': 0.10, Pranzo: 0.33, Merenda: 0.12, Cena: 0.23 };
-    const skipMorningSnack = hasWorkout && fitSlots.includes('morning');
-    const fitnessMeals = skipMorningSnack ? MEALS : COMPONI_MEALS_WITH_SNACK;
 
     let boostMult = 1.0;
     if (hasWorkout) {
@@ -1138,41 +1294,15 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const remF = Math.max(0, totF - fitIntraF - fitPostF);
     const remC = Math.max(0, totC - fitIntraC - fitPostC);
 
-    const sumPW = fitnessMeals.reduce((acc, m) => acc + (weightsP[m] || 0), 0);
-    const sumFW = fitnessMeals.reduce((acc, m) => acc + (weightsF[m] || 0), 0);
-
-    const rawCW = {};
-    let sumCW = 0;
-    fitnessMeals.forEach((m) => {
-      const w = baseWeightsC[m] * (protectedMeals.has(m) ? boostMult : 1.0);
-      rawCW[m] = w;
-      sumCW += w;
+    const { mealTargets } = calcFitnessMealTargets({
+      remP,
+      remF,
+      remC,
+      hasWorkout,
+      slots: fitSlots,
+      boostMult,
+      pastiCustom: hasSelfFit ? null : activeFitDayObj?.pasti_custom,
     });
-
-    const mealTargets = {};
-    let sumAssignedP = 0;
-    let sumAssignedF = 0;
-    let sumAssignedC = 0;
-    fitnessMeals.forEach((m) => {
-      const isProt = protectedMeals.has(m);
-      const autoP = sumPW > 0 ? Math.round((remP * weightsP[m]) / sumPW) : 0;
-      const autoF = sumFW > 0 ? Math.round((remF * weightsF[m]) / sumFW) : 0;
-      const autoC = sumCW > 0 ? Math.round((remC * rawCW[m]) / sumCW) : 0;
-      sumAssignedP += autoP;
-      sumAssignedF += autoF;
-      sumAssignedC += autoC;
-      mealTargets[m] = {
-        p: autoP,
-        f: autoF,
-        c: autoC,
-        isPeriWorkout: isProt,
-      };
-    });
-    if (mealTargets.Pranzo) {
-      if (sumAssignedP !== remP) mealTargets.Pranzo.p = Math.max(0, mealTargets.Pranzo.p + (remP - sumAssignedP));
-      if (sumAssignedF !== remF) mealTargets.Pranzo.f = Math.max(0, mealTargets.Pranzo.f + (remF - sumAssignedF));
-      if (sumAssignedC !== remC) mealTargets.Pranzo.c = Math.max(0, mealTargets.Pranzo.c + (remC - sumAssignedC));
-    }
 
     return {
       mealTargets,
@@ -1181,7 +1311,10 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       remC,
       waterLiters,
       hasWorkout,
+      hasWorkout2: hasFitWo2,
       kjOggi: fitKjOggi,
+      kj1: fitKj1,
+      kj2: fitKj2,
       totP,
       totF,
       totC,
@@ -1192,10 +1325,15 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       intraNome: fitIntraNome,
       intraOre: fitIntraOre,
       intraGh: fitIntraGh,
+      intra1: fitIntra1,
+      intra2: fitIntra2,
       postP: fitPostP,
       postC: fitPostC,
       postF: fitPostF,
       postNome: fitPostNome,
+      post1: fitPost1,
+      post2: fitPost2,
+      curAthleteDay: activeFitDayObj,
       gPerKg: {
         p: calcGPerKg(totP, peso),
         f: calcGPerKg(totF, peso),
