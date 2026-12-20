@@ -130,6 +130,7 @@ export const POST_WORKOUT_PRESETS = [
   { label: '🏃‍♂️ Endurance (25P / 60C)', nome: 'Endurance Shake', p: '25', c: '60', f: '1' },
   { label: '💪 Forza (40P / 20C)', nome: 'Protein Power Shake', p: '40', c: '20', f: '2' },
   { label: '🥛 Solo Prot (30P / 0C)', nome: 'Whey Isolate Shake', p: '30', c: '0', f: '1' },
+  { label: '🥤 Anastasia (36P / 40C)', nome: 'Anastasia', p: '36', c: '40', f: '0' },
 ];
 
 export const calcGPerKg = (grams, weight) => {
