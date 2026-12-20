@@ -393,9 +393,9 @@ export default function PlanAssistantModal({
             nextDraft.num_giorni = ivDays.length;
             nextDraft.giorni_atleta = ivDays.map((d, i) => ({
               giorno_idx: i + 1,
-              data: d.date,
+              data: d.dateDMY || d.date || d.dateIso || '',
               kj: String(Math.round(Number(d.kj) || 0)),
-              note_giorno: d.workoutTitle || '',
+              note_giorno: d.workoutTitle || (Array.isArray(d.titles) ? d.titles.join(', ') : '') || '',
               intra: Number(d.kj) >= 1500 ? { ore: '2', gh_carbo: '60', nome: 'Maltodestrine / Gel' } : { ore: '0', gh_carbo: '0', nome: '' },
               recovery: Number(d.kj) >= 1500 ? { nome: 'Recovery Shake', p: '30', c: '40', f: '2' } : { nome: '', p: '0', c: '0', f: '0' },
             }));
