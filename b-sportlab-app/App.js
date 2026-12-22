@@ -136,6 +136,7 @@ const customFoodsLoadedKeyRef = useRef(null);
 const selfKjLoadedKeyRef = useRef(null);
 const selfRecoveryLoadedKeyRef = useRef(null);
 const lastCloudDailyCoreRef = useRef(null);
+const lastCloudDailyTargetRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [showTour, setShowTour] = useState(false);
 
@@ -423,8 +424,9 @@ const lastCloudDailyCoreRef = useRef(null);
           const nextPeri = chosen.periConsumed && typeof chosen.periConsumed === 'object'
             ? { intra: Boolean(chosen.periConsumed.intra), post: Boolean(chosen.periConsumed.post) }
             : { intra: false, post: false };
-          const nextIntra = chosen.customIntraC !== undefined && chosen.customIntraC !== null ? String(chosen.customIntraC) : null;
-          const nextAdjustMode = chosen.intraAdjustMode || null;
+          const canCustomIntraLoad = Boolean(pazienteRef.current?.allow_custom_intra_diario && pazienteRef.current?.metodo === 'ATLETA');
+          const nextIntra = canCustomIntraLoad && chosen.customIntraC !== undefined && chosen.customIntraC !== null ? String(chosen.customIntraC) : null;
+          const nextAdjustMode = canCustomIntraLoad ? (chosen.intraAdjustMode || null) : null;
           const nextSelfFit = (chosen.selfFitnessWorkout && typeof chosen.selfFitnessWorkout === 'object' && chosen.selfFitnessWorkout.active)
             ? chosen.selfFitnessWorkout
             : null;
@@ -439,17 +441,22 @@ const lastCloudDailyCoreRef = useRef(null);
           setSelfFitnessWorkout(nextSelfFit);
           if (nextSelfFit?.slot) setSlot1(nextSelfFit.slot);
           if (cloudLog && chosen === cloudLog) {
+            const canCustomIntraCloud = Boolean(pazienteRef.current?.allow_custom_intra_diario && pazienteRef.current?.metodo === 'ATLETA');
             lastCloudDailyCoreRef.current = JSON.stringify({
               diaryEntries: nextDiary,
               consumedPlateItems: nextPlate,
               consumedRecipes: nextConsumedRecipes,
               periConsumed: nextPeri,
-              customIntraC: nextIntra,
-              intraAdjustMode: nextAdjustMode,
+              customIntraC: canCustomIntraCloud ? nextIntra : null,
+              intraAdjustMode: canCustomIntraCloud ? nextAdjustMode : null,
+              customKj: chosen.customKj ?? null,
+              customRecovery: chosen.customRecovery ?? null,
               selfFitnessWorkout: nextSelfFit,
             });
+            lastCloudDailyTargetRef.current = JSON.stringify(cloudLog.target || null);
           } else {
             lastCloudDailyCoreRef.current = null;
+            lastCloudDailyTargetRef.current = null;
           }
           dailyLogLoadedKeyRef.current = activeDailyLogKey;
           return;
@@ -470,8 +477,11 @@ const lastCloudDailyCoreRef = useRef(null);
           periConsumed: { intra: false, post: false },
           customIntraC: null,
           intraAdjustMode: null,
+          customKj: null,
+          customRecovery: null,
           selfFitnessWorkout: null,
         });
+        lastCloudDailyTargetRef.current = null;
         dailyLogLoadedKeyRef.current = activeDailyLogKey;
       })
       .catch(() => {
@@ -1554,11 +1564,59 @@ const allTargetDays = useMemo(() => {
   // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
   useEffect(() => {
     if (doctorPreview || role !== 'patient' || !savedCode || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
-    const coreSerialized = JSON.stringify({ diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, customKj: activeOverrideKj, customRecovery, selfFitnessWorkout });
-    if (lastCloudDailyCoreRef.current === coreSerialized) return;
+    const canCustomIntra = Boolean(normPaz?.allow_custom_intra_diario && normPaz?.metodo === 'ATLETA');
+    const effCustomIntraPayload = canCustomIntra ? customIntraC : null;
+    const effAdjustModePayload = canCustomIntra ? intraAdjustMode : null;
+    const effCustomRecPayload = (normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta && customRecovery) ? customRecovery : null;
+    const effCustomKjPayload = (activeOverrideKj !== null && activeOverrideKj !== '' && normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta)
+      ? Number(activeOverrideKj)
+      : null;
+    const effSelfFitPayload = (normPaz?.metodo === 'FITNESS' && normPaz?.allow_self_fitness_workout && selfFitnessWorkout?.active)
+      ? selfFitnessWorkout
+      : null;
+
+    const targetKcal = Math.round(((daily?.totP || 0) * 4) + ((daily?.totC || 0) * 4) + ((daily?.totF || 0) * 9)) || daily?.kcalGiorno || 0;
+    const nextTargetObj = {
+      kcal: targetKcal,
+      c: Math.round(daily?.totC || 0),
+      p: Math.round(daily?.totP || 0),
+      f: Math.round(daily?.totF || 0),
+      hasWorkout: Boolean(daily?.hasWorkout),
+      hasWorkout2: Boolean(daily?.hasWorkout2),
+      baseIntraC: daily?.hasWorkout ? (daily?.intraC || 0) : 0,
+      intra1C: daily?.hasWorkout ? (daily?.intra1?.c || 0) : 0,
+      intra2C: daily?.hasWorkout2 ? (daily?.intra2?.c || 0) : 0,
+      postC: daily?.hasWorkout ? (daily?.postC || 0) : 0,
+      postP: daily?.hasWorkout ? (daily?.postP || 0) : 0,
+      postF: daily?.hasWorkout ? (daily?.postF || 0) : 0,
+    };
+
+    const coreSerialized = JSON.stringify({
+      diaryEntries,
+      consumedPlateItems,
+      consumedRecipes,
+      periConsumed,
+      customIntraC: effCustomIntraPayload,
+      intraAdjustMode: effAdjustModePayload,
+      customKj: effCustomKjPayload,
+      customRecovery: effCustomRecPayload,
+      selfFitnessWorkout: effSelfFitPayload,
+    });
+    const targetSerialized = JSON.stringify(nextTargetObj);
+    const hasAnyActivity =
+      Object.values(diaryEntries || {}).some((arr) => Array.isArray(arr) && arr.length > 0) ||
+      Object.keys(consumedPlateItems || {}).length > 0 ||
+      Object.keys(consumedRecipes || {}).length > 0 ||
+      Boolean(periConsumed?.intra || periConsumed?.post) ||
+      Boolean(effCustomIntraPayload !== null && effCustomIntraPayload !== '') ||
+      Boolean(effSelfFitPayload) ||
+      Boolean(pazienteRef.current?.diario_alimentare?.[todayIsoKey]);
+
+    const coreChanged = lastCloudDailyCoreRef.current !== coreSerialized;
+    const targetChanged = hasAnyActivity && lastCloudDailyTargetRef.current !== targetSerialized;
+    if (!coreChanged && !targetChanged) return;
 
     const timer = setTimeout(() => {
-      const targetKcal = Math.round(((daily?.totP || 0) * 4) + ((daily?.totC || 0) * 4) + ((daily?.totF || 0) * 9)) || daily?.kcalGiorno || 0;
       const payload = {
         date: todayIsoKey,
         updatedAt: Date.now(),
@@ -1567,30 +1625,21 @@ const allTargetDays = useMemo(() => {
         consumedPlateItems,
         consumedRecipes,
         periConsumed,
-        customIntraC,
-        intraAdjustMode,
-        customKj: activeOverrideKj !== null && activeOverrideKj !== '' ? Number(activeOverrideKj) : null,
+        customIntraC: effCustomIntraPayload,
+        intraAdjustMode: effAdjustModePayload,
+        customKj: effCustomKjPayload,
         baseKj: normPaz?.metodo === 'ATLETA' ? (M.toNum(activeAthleteDay?.kj) || 0) : 0,
-        customRecovery: (normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta && customRecovery) ? customRecovery : null,
-        selfFitnessWorkout: (normPaz?.metodo === 'FITNESS' && normPaz?.allow_self_fitness_workout && selfFitnessWorkout?.active) ? selfFitnessWorkout : null,
-        target: {
-          kcal: targetKcal,
-          c: Math.round(daily?.totC || 0),
-          p: Math.round(daily?.totP || 0),
-          f: Math.round(daily?.totF || 0),
-          hasWorkout: Boolean(daily?.hasWorkout),
-          baseIntraC: daily?.hasWorkout ? (daily?.intraC || 0) : 0,
-          postC: daily?.hasWorkout ? (daily?.postC || 0) : 0,
-          postP: daily?.hasWorkout ? (daily?.postP || 0) : 0,
-          postF: daily?.hasWorkout ? (daily?.postF || 0) : 0,
-        },
+        customRecovery: effCustomRecPayload,
+        selfFitnessWorkout: effSelfFitPayload,
+        target: nextTargetObj,
       };
       lastCloudDailyCoreRef.current = coreSerialized;
+      lastCloudDailyTargetRef.current = targetSerialized;
       salvaDiarioPaziente(savedCode, todayIsoKey, payload).catch(() => {});
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout]);
+  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout, activeOverrideKj, customRecovery, normPaz, activeAthleteDay]);
 
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
