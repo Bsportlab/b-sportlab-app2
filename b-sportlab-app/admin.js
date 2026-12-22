@@ -358,7 +358,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     });
   };
 
-  const executeSave = async () => {
+  const executeSave = async (afterSaveCb = null) => {
     setLoading(true);
     setMsg('');
     try {
@@ -382,6 +382,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
       setDraft(null);
       await loadList();
       setMsg('✅ Scheda salvata con successo!');
+      if (typeof afterSaveCb === 'function') afterSaveCb();
     } catch (e) {
       if (typeof e?.message === 'string' && (e.message.includes('JWT expired') || e.message.includes('PGRST303') || e.message.includes('Sessione scaduta'))) {
         setMsg('❌ Sessione scaduta: effettua nuovamente il login per rinnovare la sessione e riprova a salvare.');
@@ -405,7 +406,8 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     return true;
   };
 
-  const handleSave = async () => {
+  const handleSave = async (afterSaveCb = null) => {
+    const onSuccess = typeof afterSaveCb === 'function' ? afterSaveCb : null;
     const code = cur.codice ? cur.codice.trim().toUpperCase() : '';
     if (!code) {
       setMsg('Inserisci un Codice Personale.');
@@ -428,12 +430,12 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
         message: `Attenzione: Esiste già un paziente con codice "${code}". Se procedi, la sua scheda verrà completamente SOVRASCRITTA. Vuoi davvero continuare?`,
         confirmText: 'Sì, sovrascrivi scheda',
         cancelText: 'Annulla',
-        onConfirm: executeSave,
+        onConfirm: () => executeSave(onSuccess),
       });
       return;
     }
 
-    await executeSave();
+    await executeSave(onSuccess);
   };
 
   const handleNewPlanForExistingPatient = () => {
@@ -462,12 +464,41 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     setMsg(`📋 Nuovo piano preparato con codice ${newCode}. Il vecchio codice (${cur.codice}) resta attivo e invariato fino a quando non deciderai tu.`);
   };
 
+  const handleSyncBaselineIfClean = (prevObj, nextObj) => {
+    if (prevObj && baselineSnapshotRef.current && JSON.stringify(prevObj) === baselineSnapshotRef.current) {
+      baselineSnapshotRef.current = JSON.stringify(nextObj);
+    }
+  };
+
   const handleBackFromForm = () => {
-    if (cur && JSON.stringify(cur) === baselineSnapshotRef.current) {
+    const isDirty = Boolean(
+      cur && (!baselineSnapshotRef.current || JSON.stringify(cur) !== baselineSnapshotRef.current)
+    );
+    if (!isDirty) {
       AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
       setDraft(null);
+      setCur(null);
+      return;
     }
-    setCur(null);
+    confirmAction({
+      title: 'Modifiche non salvate',
+      message: 'Hai modificato questa scheda ma non hai ancora salvato. Vuoi salvare le modifiche prima di tornare all’elenco pazienti?',
+      confirmText: '💾 Salva ed esci',
+      secondaryText: 'Esci senza salvare',
+      cancelText: 'Resta qui',
+      isDestructive: false,
+      onConfirm: () => {
+        handleSave(() => {
+          setCur(null);
+        });
+      },
+      onSecondary: () => {
+        AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
+        setDraft(null);
+        setCur(null);
+      },
+      onCancel: () => {},
+    });
   };
 
   return (
@@ -1053,6 +1084,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
             onBack={handleBackFromForm}
             onSave={handleSave}
             onPersistImmediate={handleSavePatientImmediate}
+            onBaselineSync={handleSyncBaselineIfClean}
             onDelete={() => handleDeletePaziente(cur.codice)}
             onNewPlanForExisting={handleNewPlanForExistingPatient}
             linkedPlans={list.filter((p) => p.patient_id && cur.patient_id && p.patient_id === cur.patient_id)}
@@ -1074,7 +1106,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
         allPatients={list}
         existingCodes={list.map((p) => p.codice)}
         onApplyToPatient={(built, meta) => {
-          baselineSnapshotRef.current = JSON.stringify(built);
+          baselineSnapshotRef.current = null;
           setCur(built);
           setShowAiAssistant(false);
           if (meta?.action === 'existing_new_plan') {
