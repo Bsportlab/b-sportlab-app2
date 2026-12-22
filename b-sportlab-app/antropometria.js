@@ -131,6 +131,10 @@ export function generaCodiceSicuro(nome = '', cognome = '') {
  * Calcola l'intera analisi antropometrica a 4 compartimenti (modello FITcompX Marchesi)
  */
 export function calcolaAntropometria(input = {}) {
+  const formulaVersion = ['v1', 'v2', 'v3'].includes(input.formulaVersion) ? input.formulaVersion : 'v3';
+  const rawHydration = String(input.statoIdratazione || 'normale').toLowerCase().trim();
+  const statoIdratazione = ['disidratato', 'ritenzione'].includes(rawHydration) ? rawHydration : 'normale';
+  const prevRes = input.prevRisultati && typeof input.prevRisultati === 'object' ? input.prevRisultati : null;
   const sesso = String(input.sesso || 'M').toUpperCase() === 'F' ? 'F' : 'M';
   const isM = sesso === 'M';
 
@@ -223,16 +227,51 @@ export function calcolaAntropometria(input = {}) {
   const cmCoscia = Math.max(25, circ.cosciaRadice - Math.PI * (pliche.coscia / 10));
   const cmCosciaMed = Math.max(22, (circ.cosciaMediana || circ.cosciaRadice * 0.93) - Math.PI * (pliche.coscia / 10));
   const diffCosciaH = (Math.abs(cmCoscia - cmCosciaMed) * altezza) / 100;
+  // v3: elimina il rimbalzo a "V" di Math.abs attorno a cosciaRadice usando il taper anatomico standard (7%)
+  const taperTerm = formulaVersion === 'v3' ? ((0.07 * cmCoscia * altezza) / 100) : diffCosciaH;
 
   // Massa Muscolare Distrettuale (Superiore + Inferiore -> Muscolo Totale FITcompX)
-  const muscoloSuperioreKg = Number(Math.max(3, isM
-    ? (2.816280 + 0.567690 * ((cmBraccio * cmBraccio * altezza) / 10000) + 0.028288 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.077321 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.020558 * diffCosciaH - 0.285065 * diam.gomito - 0.055574 * diam.ginocchio)
+  // v2/v3: bilancia 50/50 radice e mediana coscia per ridurre la sensibilita' al singolo punto di repere,
+  // ancora alla continuita' della FFM (solo se idratazione normale) e applica un pavimento fisiologico su Altro/Liquidi.
+  const rawSupKg = Math.max(3, isM
+    ? (formulaVersion === 'v1'
+      ? (2.816280 + 0.567690 * ((cmBraccio * cmBraccio * altezza) / 10000) + 0.028288 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.077321 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.020558 * taperTerm - 0.285065 * diam.gomito - 0.055574 * diam.ginocchio)
+      : (2.816280 + 0.567690 * ((cmBraccio * cmBraccio * altezza) / 10000) + 0.051030 * (((cmCoscia * cmCoscia) + (cmCosciaMed * cmCosciaMed)) * altezza / 10000) + 0.020558 * taperTerm - 0.285065 * diam.gomito - 0.055574 * diam.ginocchio))
     : (0.709955 + 0.551140 * ((cmBraccio * cmBraccio * altezza) / 10000) + 0.106193 * ffmKg - 0.028835 * peso - 0.117009)
-  ).toFixed(2));
-  const muscoloInferioreKg = Number(Math.max(5, isM
-    ? (3.528241 + 0.117497 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.351282 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.107283 * diffCosciaH - 0.275037 * diam.ginocchio + 0.010827 * ffmKg)
-    : (2.477356 + 0.112072 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.320665 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.017514 * ffmKg - 1.800213)
-  ).toFixed(2));
+  );
+  const rawInfKg = Math.max(5, isM
+    ? (formulaVersion === 'v1'
+      ? (3.528241 + 0.117497 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.351282 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.107283 * taperTerm - 0.275037 * diam.ginocchio + 0.010827 * ffmKg)
+      : (3.528241 + 0.225920 * (((cmCoscia * cmCoscia) + (cmCosciaMed * cmCosciaMed)) * altezza / 10000) + 0.107283 * taperTerm - 0.275037 * diam.ginocchio + 0.010827 * ffmKg))
+    : (formulaVersion === 'v1'
+      ? (2.477356 + 0.112072 * ((cmCoscia * cmCoscia * altezza) / 10000) + 0.320665 * ((cmCosciaMed * cmCosciaMed * altezza) / 10000) + 0.017514 * ffmKg - 1.800213)
+      : (2.477356 + 0.208810 * (((cmCoscia * cmCoscia) + (cmCosciaMed * cmCosciaMed)) * altezza / 10000) + 0.017514 * ffmKg - 1.800213))
+  );
+  const rawMuscoloKg = rawSupKg + rawInfKg;
+
+  let adjMuscoloKg = rawMuscoloKg;
+  if (formulaVersion === 'v2' || formulaVersion === 'v3') {
+    if (prevRes && statoIdratazione === 'normale') {
+      const prevFfm = safeNum(prevRes.massaMagra?.kg, safeNum(prevRes.peso, 0) - safeNum(prevRes.grasso?.kg, 0));
+      const prevMusc = safeNum(prevRes.muscolo?.kg, 0);
+      if (prevFfm > 10 && prevMusc > 5) {
+        const prevRatio = Math.max(0.35, Math.min(0.68, prevMusc / prevFfm));
+        const expectedFromFfm = ffmKg * prevRatio;
+        adjMuscoloKg = 0.70 * rawMuscoloKg + 0.30 * expectedFromFfm;
+      }
+    }
+    if (formulaVersion === 'v3') {
+      // Pavimento fisiologico su Altro/Liquidi (>=23% FFM normale/ritenzione, >=20% FFM disidratato)
+      const minAltroRatio = statoIdratazione === 'disidratato' ? 0.20 : 0.23;
+      const maxMuscByAltro = Math.max(ffmKg * 0.35, ffmKg - ossaKg - (ffmKg * minAltroRatio));
+      adjMuscoloKg = Math.min(adjMuscoloKg, maxMuscByAltro);
+    }
+    adjMuscoloKg = Math.max(ffmKg * 0.35, Math.min(ffmKg * 0.68, adjMuscoloKg));
+  }
+
+  const distScale = rawMuscoloKg > 0 ? (adjMuscoloKg / rawMuscoloKg) : 1;
+  const muscoloSuperioreKg = Number((rawSupKg * distScale).toFixed(2));
+  const muscoloInferioreKg = Number((rawInfKg * distScale).toFixed(2));
   const muscoloKg = Number((muscoloSuperioreKg + muscoloInferioreKg).toFixed(2));
   const muscoloPct = Number(((muscoloKg / peso) * 100).toFixed(2));
   const muscoloSuFFMPct = Number(((muscoloKg / Math.max(1, ffmKg)) * 100).toFixed(2));
@@ -319,9 +358,13 @@ export function calcolaAntropometria(input = {}) {
     isM,
     bmrFITcompX,
     bmrHarrisBenedict,
+    statoIdratazione,
   });
 
   return {
+    formulaVersion,
+    statoIdratazione,
+    repereCosciaMediana: String(input.cosciaMedianaRepere || '').trim(),
     dataVisita: input.dataVisita || new Date().toLocaleDateString('it-IT'),
     sesso,
     eta,
@@ -424,6 +467,7 @@ export function generaDiagnosiClinica({
   isM,
   bmrFITcompX,
   bmrHarrisBenedict,
+  statoIdratazione = 'normale',
   lang = 'it',
 }) {
   const ageNum = Number(eta) || 30;
@@ -535,7 +579,13 @@ export function generaDiagnosiClinica({
     ? `Metabolismo basale reale stimato a ${bmrFITcompX} kcal/die (+${bmrDiff} kcal rispetto alle stime generiche).`
     : `Metabolismo basale calcolato: ${bmrFITcompX} kcal/die.`;
 
-  return `Peso ${peso} kg (struttura ossea ${biotipoOsseo.toLowerCase()}): ${giudizioGrasso} ${obiettivoMuscolo} ${giudizioDistretti} ${notaBmr}`;
+  const notaIdrIt = statoIdratazione === 'disidratato'
+    ? ' Nota idratazione: rilevazione effettuata in stato di scarico/disidratazione (variazioni ponderali riflesse su fluidi/glicogeno).'
+    : statoIdratazione === 'ritenzione'
+    ? ' Nota idratazione: rilevazione effettuata in stato di ritenzione/carico idrico (surplus assorbito dal compartimento fluidi/altro).'
+    : '';
+
+  return `Peso ${peso} kg (struttura ossea ${biotipoOsseo.toLowerCase()}): ${giudizioGrasso} ${obiettivoMuscolo} ${giudizioDistretti} ${notaBmr}${notaIdrIt}`;
 }
 
 export function formatDiagnosiClinica(res, lang = 'it') {
@@ -556,6 +606,7 @@ export function formatDiagnosiClinica(res, lang = 'it') {
     isM: String(res.sesso || 'M').toUpperCase() !== 'F',
     bmrFITcompX: res.metabolismo.bmrFITcompX,
     bmrHarrisBenedict: res.metabolismo.bmrHarrisBenedict,
+    statoIdratazione: res.statoIdratazione || 'normale',
     lang,
   });
 }
