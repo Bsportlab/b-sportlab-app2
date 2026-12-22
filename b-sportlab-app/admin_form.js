@@ -4560,7 +4560,18 @@ export default function AdminForm({
         const personalFoods = Array.isArray(cur.alimenti_personali) ? cur.alimenti_personali : [];
 
         let consKcal = 0, consC = 0, consP = 0, consF = 0;
-        const mealsOrder = ['Colazione', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
+        const mealsOrder = M.ALL_COMPONI_MEALS_ORDER || ['Colazione', 'Spuntino mattina', 'Pranzo', 'Merenda', 'Cena', 'Pre-nanna'];
+        const canCustomIntraDiary = Boolean(cur?.allow_custom_intra_diario || cur?.piano_dati?.allow_custom_intra_diario) && metodo === 'ATLETA';
+        const baseIntraTarget = Number(dayLog?.target?.baseIntraC || 0);
+        const hasCustomIntraLog = canCustomIntraDiary && dayLog?.customIntraC !== null && dayLog?.customIntraC !== undefined && dayLog?.customIntraC !== '';
+        const effIntraVal = hasCustomIntraLog
+          ? Math.round(parseFloat(String(dayLog.customIntraC).replace(',', '.')) || 0)
+          : baseIntraTarget;
+        const effIntraDelta = effIntraVal - baseIntraTarget;
+        const effIntraAdjust = (dayLog?.periConsumed?.intra && dayLog?.intraAdjustMode === 'duration_changed' && hasCustomIntraLog && effIntraDelta !== 0)
+          ? effIntraDelta
+          : 0;
+
         if (dayLog) {
           Object.values(dayLog.diaryEntries || {}).forEach((arr) => {
             (arr || []).forEach((e) => {
@@ -4578,13 +4589,9 @@ export default function AdminForm({
               consF += Number(it.f || 0);
             }
           });
-          const baseIntra = Number(dayLog.target?.baseIntraC || 0);
-          const customIntra = (dayLog.customIntraC !== undefined && dayLog.customIntraC !== null && dayLog.customIntraC !== '')
-            ? (parseFloat(String(dayLog.customIntraC).replace(',', '.')) || 0)
-            : baseIntra;
-          if (dayLog.periConsumed?.intra && customIntra > 0) {
-            consC += customIntra;
-            consKcal += customIntra * 4;
+          if (dayLog.periConsumed?.intra && effIntraVal > 0) {
+            consC += effIntraVal;
+            consKcal += effIntraVal * 4;
           }
           if (dayLog.periConsumed?.post) {
             const pC = Number(dayLog.target?.postC || 0);
@@ -4597,14 +4604,6 @@ export default function AdminForm({
           }
         }
 
-        const baseIntraTarget = Number(dayLog?.target?.baseIntraC || 0);
-        const effIntraVal = (dayLog?.customIntraC !== undefined && dayLog?.customIntraC !== null && dayLog?.customIntraC !== '')
-          ? Math.round(parseFloat(String(dayLog.customIntraC).replace(',', '.')) || 0)
-          : baseIntraTarget;
-        const effIntraDelta = effIntraVal - baseIntraTarget;
-        const effIntraAdjust = (dayLog?.periConsumed?.intra && dayLog?.intraAdjustMode === 'duration_changed' && dayLog?.customIntraC !== null && effIntraDelta !== 0)
-          ? effIntraDelta
-          : 0;
         const dayTargetC = Math.max(0, Math.round((dayLog?.target?.c || 0) + effIntraAdjust));
         const dayTargetKcal = Math.max(0, Math.round((dayLog?.target?.kcal || 0) + (effIntraAdjust * 4)));
 
@@ -4690,12 +4689,16 @@ export default function AdminForm({
                 ) : null}
 
                 {/* Peri-Workout del giorno */}
-                {(baseIntraTarget > 0 || dayLog.customIntraC !== null || dayLog.periConsumed?.intra || dayLog.periConsumed?.post) ? (
+                {(baseIntraTarget > 0 || hasCustomIntraLog || dayLog.periConsumed?.intra || dayLog.periConsumed?.post) ? (
                   <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 8, padding: 8, marginBottom: 10, gap: 4 }}>
                     <Text style={{ fontSize: 11.5, color: '#92400E', fontWeight: '600' }}>
-                      {dayLog.periConsumed?.intra ? '☑️' : '⚪'} 🚴 Intra-Workout: {effIntraVal}g C {dayLog.customIntraC !== null && effIntraDelta !== 0 ? `(piano: ${baseIntraTarget}g)` : ''}
+                      {dayLog.periConsumed?.intra ? '☑️' : '⚪'} 🚴 Intra-Workout: {effIntraVal}g C
+                      {dayLog.target?.hasWorkout2 && !hasCustomIntraLog && (dayLog.target?.intra1C > 0 || dayLog.target?.intra2C > 0)
+                        ? ` (1° ${dayLog.target.intra1C || 0}g + 2° ${dayLog.target.intra2C || 0}g)`
+                        : ''}
+                      {hasCustomIntraLog && effIntraDelta !== 0 ? ` (piano: ${baseIntraTarget}g)` : ''}
                     </Text>
-                    {dayLog.customIntraC !== null && effIntraDelta !== 0 && dayLog.intraAdjustMode ? (
+                    {hasCustomIntraLog && effIntraDelta !== 0 && dayLog.intraAdjustMode ? (
                       <Text style={{ fontSize: 10.5, color: '#0F766E', fontWeight: 'bold' }}>
                         {dayLog.intraAdjustMode === 'duration_changed'
                           ? (effIntraDelta < 0 ? '⏱️ Allenamento accorciato (target ridotto)' : '⏱️ Allenamento più lungo del previsto (target aumentato)')
