@@ -97,6 +97,7 @@ export default function AdminForm({
   const [showComparisonModal, setShowComparisonModal] = useState(false);
   const [antropoForm, setAntropoForm] = useState({
     dataVisita: new Date().toLocaleDateString('it-IT'),
+    statoIdratazione: 'normale',
     peso: cur.peso_visita ? String(cur.peso_visita) : '',
     altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : '',
     fcr: '',
@@ -111,6 +112,7 @@ export default function AdminForm({
     fianchi: '',
     cosciaRadice: '',
     cosciaMediana: '',
+    cosciaMedianaRepere: '',
     polso: '',
     gomito: '',
     ginocchio: '',
@@ -458,8 +460,30 @@ export default function AdminForm({
     }));
   };
 
-  const lastVisit = (cur.visite_antropometriche || []).length > 0
-    ? cur.visite_antropometriche[cur.visite_antropometriche.length - 1]
+  const getVisitSortTs = (v, idx = 0) => {
+    const ds = v?.data || v?.input?.dataVisita;
+    if (ds) {
+      const vp = String(ds).split(/[-/.]/);
+      if (vp.length === 3) {
+        const d = vp[0].length === 4
+          ? new Date(parseInt(vp[0], 10), parseInt(vp[1], 10) - 1, parseInt(vp[2], 10))
+          : new Date(parseInt(vp[2], 10), parseInt(vp[1], 10) - 1, parseInt(vp[0], 10));
+        if (!isNaN(d.getTime())) return d.getTime();
+      }
+    }
+    return v?.timestamp || idx;
+  };
+
+  const sortedVisitsChrono = useMemo(() => {
+    const rawList = cur.visite_antropometriche || [];
+    return rawList
+      .map((v, idx) => ({ v, idx, ts: getVisitSortTs(v, idx) }))
+      .sort((a, b) => (a.ts - b.ts) || ((a.v?.timestamp || 0) - (b.v?.timestamp || 0)) || (a.idx - b.idx))
+      .map((x) => x.v);
+  }, [cur.visite_antropometriche]);
+
+  const lastVisit = sortedVisitsChrono.length > 0
+    ? sortedVisitsChrono[sortedVisitsChrono.length - 1]
     : null;
 
   const getLastVisitData = () => {
@@ -484,6 +508,7 @@ export default function AdminForm({
       fianchi: inp.fianchi !== undefined && inp.fianchi !== "" ? String(inp.fianchi) : (ci.fianchi !== undefined ? String(ci.fianchi) : ""),
       cosciaRadice: inp.cosciaRadice !== undefined && inp.cosciaRadice !== "" ? String(inp.cosciaRadice) : (ci.cosciaRadice !== undefined ? String(ci.cosciaRadice) : ""),
       cosciaMediana: inp.cosciaMediana !== undefined && inp.cosciaMediana !== "" ? String(inp.cosciaMediana) : (ci.cosciaMediana !== undefined ? String(ci.cosciaMediana) : ""),
+      cosciaMedianaRepere: inp.cosciaMedianaRepere !== undefined && inp.cosciaMedianaRepere !== "" ? String(inp.cosciaMedianaRepere) : (res.repereCosciaMediana ? String(res.repereCosciaMediana) : ""),
       polso: inp.polso !== undefined && inp.polso !== "" ? String(inp.polso) : (di.polso !== undefined ? String(di.polso) : ""),
       gomito: inp.gomito !== undefined && inp.gomito !== "" ? String(inp.gomito) : (di.gomito !== undefined ? String(di.gomito) : ""),
       ginocchio: inp.ginocchio !== undefined && inp.ginocchio !== "" ? String(inp.ginocchio) : (di.ginocchio !== undefined ? String(di.ginocchio) : ""),
@@ -497,6 +522,7 @@ export default function AdminForm({
     setAntropoForm((prev) => ({
       ...prev,
       ...lastData,
+      statoIdratazione: 'normale',
       dataVisita: prev.dataVisita || new Date().toLocaleDateString("it-IT"),
       peso: cur.peso_visita ? String(cur.peso_visita) : (lastData.peso || prev.peso),
       altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : (lastData.altezza || prev.altezza),
@@ -507,6 +533,7 @@ export default function AdminForm({
     const lastData = getLastVisitData() || {};
     setAntropoForm((prev) => ({
       ...prev,
+      statoIdratazione: 'normale',
       fcr: "",
       tricipite: "",
       scapola: "",
@@ -519,7 +546,8 @@ export default function AdminForm({
       fianchi: "",
       cosciaRadice: "",
       cosciaMediana: "",
-      // Mantiene intatti i diametri ossei (scheletrici) e altezza
+      // Mantiene intatto il repere coscia e i diametri ossei (scheletrici) e altezza
+      cosciaMedianaRepere: lastData.cosciaMedianaRepere || prev.cosciaMedianaRepere || "",
       polso: lastData.polso || prev.polso || "",
       gomito: lastData.gomito || prev.gomito || "",
       ginocchio: lastData.ginocchio || prev.ginocchio || "",
@@ -528,9 +556,8 @@ export default function AdminForm({
   };
 
   const comparisonData = useMemo(() => {
-    const rawList = cur.visite_antropometriche || [];
-    if (rawList.length === 0) return null;
-    const sorted = [...rawList].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    if (sortedVisitsChrono.length === 0) return null;
+    const sorted = sortedVisitsChrono;
     const first = sorted[0];
     const last = sorted[sorted.length - 1];
     const prev = sorted.length >= 2 ? sorted[sorted.length - 2] : null;
@@ -584,7 +611,7 @@ export default function AdminForm({
         fianchi: diff(lRes.circ?.fianchi, pRes.circ?.fianchi),
       } : null,
     };
-  }, [cur.visite_antropometriche]);
+  }, [sortedVisitsChrono]);
 
   const compLang = (cur.piano_dati?.lingua || 'it') === 'it' ? 'it' : 'en';
   const compEn = compLang === 'en';
@@ -594,13 +621,15 @@ export default function AdminForm({
     if (lastData) {
       setAntropoForm({
         ...lastData,
+        statoIdratazione: 'normale',
         dataVisita: new Date().toLocaleDateString("it-IT"),
         peso: cur.peso_visita ? String(cur.peso_visita) : (lastData.peso || ""),
-        altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : (lastData.altezza || ""),
+        altezza: cur.anagrafica?.altezza ? String(cur.anagrafica?.altezza) : (lastData.altezza || ""),
       });
     } else {
       setAntropoForm({
         dataVisita: new Date().toLocaleDateString("it-IT"),
+        statoIdratazione: 'normale',
         peso: cur.peso_visita ? String(cur.peso_visita) : "",
         altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : "",
         fcr: "",
@@ -615,6 +644,7 @@ export default function AdminForm({
         fianchi: "",
         cosciaRadice: "",
         cosciaMediana: "",
+        cosciaMedianaRepere: "",
         polso: "",
         gomito: "",
         ginocchio: "",
@@ -664,11 +694,15 @@ export default function AdminForm({
       fianchi: safeNum(antropoForm.fianchi),
       cosciaRadice: safeNum(antropoForm.cosciaRadice),
       cosciaMediana: safeNum(antropoForm.cosciaMediana),
+      cosciaMedianaRepere: String(antropoForm.cosciaMedianaRepere || '').trim(),
       polso: safeNum(antropoForm.polso),
       gomito: safeNum(antropoForm.gomito),
       ginocchio: safeNum(antropoForm.ginocchio),
       caviglia: safeNum(antropoForm.caviglia),
       dataVisita: antropoForm.dataVisita || new Date().toLocaleDateString('it-IT'),
+      statoIdratazione: antropoForm.statoIdratazione || 'normale',
+      formulaVersion: 'v3',
+      prevRisultati: lastVisit?.risultati || null,
     };
 
     return {
@@ -804,26 +838,41 @@ export default function AdminForm({
     });
   };
 
-  // Auto-allineamento visite: se una visita salvata ha il vecchio calcolo o il default 44 mm, ricalcola con le formule FITcompX calibrate
+  // Auto-allineamento visite: aggiorna in ordine cronologico tutte le visite gia' inserite alla formula v3
   useEffect(() => {
     const rawVisite = cur.visite_antropometriche || [];
+    if (rawVisite.length === 0) return;
+
+    const parseNum = (val, fb = 0) => {
+      if (typeof val === 'number') return isNaN(val) ? fb : val;
+      if (!val) return fb;
+      const n = parseFloat(String(val).replace(',', '.').trim());
+      return isNaN(n) ? fb : n;
+    };
+
+    const indexed = rawVisite.map((v, idx) => ({ v, idx, ts: getVisitSortTs(v, idx) }));
+    indexed.sort((a, b) => (a.ts - b.ts) || ((a.v?.timestamp || 0) - (b.v?.timestamp || 0)) || (a.idx - b.idx));
+
     let hasMismatch = false;
-    const repaired = rawVisite.map((v) => {
+    const repaired = [...rawVisite];
+    let prevV3Res = null;
+
+    indexed.forEach(({ v, idx }) => {
       const inp = v.input || {};
-      const tri = parseFloat(String(inp.tricipite || 0).replace(',', '.'));
-      const sca = parseFloat(String(inp.scapola || inp.sottoscapola || 0).replace(',', '.'));
-      const tor = parseFloat(String(inp.torace || 0).replace(',', '.'));
-      const add = parseFloat(String(inp.addominale || 0).replace(',', '.'));
-      const ili = parseFloat(String(inp.iliaca || 0).replace(',', '.'));
-      const cos = parseFloat(String(inp.coscia || 0).replace(',', '.'));
+      const oldR = v.risultati || null;
+      const pl = oldR?.pliche || {};
+      const ci = oldR?.circ || {};
+      const di = oldR?.diam || {};
+
+      const tri = parseNum(inp.tricipite, parseNum(pl.tricipite, 0));
+      const sca = parseNum(inp.scapola ?? inp.sottoscapola, parseNum(pl.scapola, 0));
+      const tor = parseNum(inp.torace, parseNum(pl.torace, 0));
+      const add = parseNum(inp.addominale, parseNum(pl.addominale, 0));
+      const ili = parseNum(inp.iliaca, parseNum(pl.iliaca, 0));
+      const cos = parseNum(inp.coscia, parseNum(pl.coscia, 0));
       const inputSum = tri + sca + tor + add + ili + cos;
+
       if (inputSum > 0) {
-        const parseNum = (val, fb = 0) => {
-          if (typeof val === 'number') return isNaN(val) ? fb : val;
-          if (!val) return fb;
-          const n = parseFloat(String(val).replace(',', '.').trim());
-          return isNaN(n) ? fb : n;
-        };
         let etaCalc = parseNum(inp.eta, 0);
         const dataNascita = cur.piano_dati?.anagrafica?.data_nascita || cur.anagrafica?.data_nascita || '';
         if (!etaCalc && dataNascita) {
@@ -848,48 +897,56 @@ export default function AdminForm({
             }
           }
         }
-        if (!etaCalc || etaCalc <= 0) etaCalc = safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta) || 25;
-        const cosRad = parseNum(inp.cosciaRadice, 54);
+        if (!etaCalc || etaCalc <= 0) etaCalc = parseNum(oldR?.eta, 0) || safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta) || 25;
+        const cosRad = parseNum(inp.cosciaRadice, parseNum(ci.cosciaRadice, 54));
         const fallbackAlt = parseNum(cur.anagrafica?.altezza, parseNum(cur.piano_dati?.anagrafica?.altezza, 175));
         const newRes = calcolaAntropometria({
-          peso: parseNum(inp.peso, cur.peso_visita || 70),
-          altezza: parseNum(inp.altezza, fallbackAlt),
-          sesso: inp.sesso || cur.piano_dati?.anagrafica?.sesso || cur.anagrafica?.sesso || 'M',
+          formulaVersion: 'v3',
+          statoIdratazione: inp.statoIdratazione || oldR?.statoIdratazione || 'normale',
+          prevRisultati: prevV3Res,
+          peso: parseNum(inp.peso, parseNum(oldR?.peso, cur.peso_visita || 70)),
+          altezza: parseNum(inp.altezza, parseNum(oldR?.altezza, fallbackAlt)),
+          sesso: inp.sesso || oldR?.sesso || cur.piano_dati?.anagrafica?.sesso || cur.anagrafica?.sesso || 'M',
           eta: etaCalc,
-          fcr: parseNum(inp.fcr, 60),
+          fcr: parseNum(inp.fcr, parseNum(oldR?.fcr, 60)),
           tricipite: tri,
           scapola: sca,
           torace: tor,
           addominale: add,
           iliaca: ili,
           coscia: cos,
-          braccio: parseNum(inp.braccio, 30),
-          vita: parseNum(inp.vita, 78),
-          fianchi: parseNum(inp.fianchi, 95),
+          braccio: parseNum(inp.braccio, parseNum(ci.braccio, 30)),
+          vita: parseNum(inp.vita, parseNum(ci.vita, 78)),
+          fianchi: parseNum(inp.fianchi, parseNum(ci.fianchi, 95)),
           cosciaRadice: cosRad,
-          cosciaMediana: parseNum(inp.cosciaMediana, Number((cosRad * 0.93).toFixed(1))),
-          polso: parseNum(inp.polso, 5.5),
-          gomito: parseNum(inp.gomito, 6.8),
-          ginocchio: parseNum(inp.ginocchio, 9.5),
-          caviglia: parseNum(inp.caviglia, 7.0),
+          cosciaMediana: parseNum(inp.cosciaMediana, parseNum(ci.cosciaMediana, Number((cosRad * 0.93).toFixed(1)))),
+          cosciaMedianaRepere: String(inp.cosciaMedianaRepere || oldR?.repereCosciaMediana || '').trim(),
+          polso: parseNum(inp.polso, parseNum(di.polso, 5.5)),
+          gomito: parseNum(inp.gomito, parseNum(di.gomito, 6.8)),
+          ginocchio: parseNum(inp.ginocchio, parseNum(di.ginocchio, 9.5)),
+          caviglia: parseNum(inp.caviglia, parseNum(di.caviglia, 7.0)),
           dataVisita: v.data || inp.dataVisita || '',
         });
-        const oldR = v.risultati;
+        prevV3Res = newRes;
+
         const needsRepair = !oldR
+          || oldR.formulaVersion !== 'v3'
           || (Math.abs(inputSum - 44) > 1 && oldR.sommaPliche === 44)
-          || Math.abs((oldR.grasso?.pct || 0) - newRes.grasso.pct) > 0.25
-          || Math.abs((oldR.ossa?.kg || 0) - newRes.ossa.kg) > 0.25
-          || Math.abs((oldR.muscolo?.kg || 0) - newRes.muscolo.kg) > 0.25
+          || Math.abs((oldR.grasso?.pct || 0) - newRes.grasso.pct) > 0.15
+          || Math.abs((oldR.ossa?.kg || 0) - newRes.ossa.kg) > 0.15
+          || Math.abs((oldR.muscolo?.kg || 0) - newRes.muscolo.kg) > 0.15
           || Math.abs((oldR.metabolismo?.bmrFITcompX || 0) - newRes.metabolismo.bmrFITcompX) > 10
           || Math.abs((oldR.fisiologia?.tbwLitri || 0) - newRes.fisiologia.tbwLitri) > 0.25
           || oldR.ossa?.biotipo !== newRes.ossa.biotipo;
         if (needsRepair) {
           hasMismatch = true;
-          return { ...v, risultati: newRes };
+          repaired[idx] = { ...v, risultati: newRes };
         }
+      } else if (oldR) {
+        prevV3Res = oldR;
       }
-      return v;
     });
+
     if (hasMismatch) {
       setCur((prev) => {
         const nextCur = {
@@ -901,6 +958,9 @@ export default function AdminForm({
           },
         };
         if (onBaselineSync) onBaselineSync(prev, nextCur);
+        if (!isNew && prev.codice && onPersistImmediate) {
+          Promise.resolve(onPersistImmediate(nextCur)).catch(() => {});
+        }
         return nextCur;
       });
     }
@@ -4973,6 +5033,34 @@ export default function AdminForm({
                     onChangeText={(v) => setAntropoForm({ ...antropoForm, fcr: v })}
                   />
                 </View>
+                <View style={{ marginTop: 8 }}>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569', marginBottom: 4 }}>💧 Stato Idratazione / Glicogeno alla visita:</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {[
+                      ['normale', '💧 Normale'],
+                      ['disidratato', '🏜️ Disidratato / Scarico'],
+                      ['ritenzione', '🌊 Ritenzione / Carico'],
+                    ].map(([val, lbl]) => {
+                      const act = (antropoForm.statoIdratazione || 'normale') === val;
+                      return (
+                        <TouchableOpacity
+                          key={val}
+                          onPress={() => setAntropoForm({ ...antropoForm, statoIdratazione: val })}
+                          style={{
+                            paddingVertical: 5,
+                            paddingHorizontal: 9,
+                            borderRadius: 7,
+                            borderWidth: 1,
+                            borderColor: act ? '#0284C7' : '#CBD5E1',
+                            backgroundColor: act ? '#E0F2FE' : '#FFFFFF',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: act ? 'bold' : '600', color: act ? '#0369A1' : '#475569' }}>{lbl}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
               </View>
 
               {/* 2. Plicometria */}
@@ -5022,6 +5110,17 @@ export default function AdminForm({
                     />
                   </View>
                 ))}
+                <View style={[s.rowBet, { alignItems: 'center', marginTop: 2 }]}>
+                  <Text style={{ fontSize: 11.5, color: '#475569', flex: 1 }}>
+                    📍 Repere coscia mediana {Boolean(getLastVisitData()?.cosciaMedianaRepere) ? <Text style={{ color: '#0284C7', fontSize: 11 }}>(prec: {getLastVisitData()?.cosciaMedianaRepere})</Text> : null}
+                  </Text>
+                  <TextInput
+                    style={[s.inp, { width: 140, height: 34, paddingVertical: 0, fontSize: 11.5 }]}
+                    placeholder="es. 18 cm da rotula"
+                    value={String(antropoForm.cosciaMedianaRepere || '')}
+                    onChangeText={(v) => setAntropoForm({ ...antropoForm, cosciaMedianaRepere: v })}
+                  />
+                </View>
               </View>
 
               {/* 4. Diametri Ossei */}
@@ -5090,6 +5189,87 @@ export default function AdminForm({
                   <Text style={{ fontSize: 12, color: '#0F172A', marginBottom: 6 }}>
                     💧 <Text style={{ fontWeight: 'bold' }}>Liquidi / Altro:</Text> {antropoPreview.altro.kg} kg ({antropoPreview.altro.pct}%)
                   </Text>
+
+                  {(() => {
+                    const prevR = lastVisit?.risultati;
+                    if (!prevR) return null;
+                    const fmtD = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+                    const dPeso = safeNum(antropoPreview.peso) - safeNum(prevR.peso);
+                    const dMusc = safeNum(antropoPreview.muscolo?.kg) - safeNum(prevR.muscolo?.kg);
+                    const dFat = safeNum(antropoPreview.grasso?.kg) - safeNum(prevR.grasso?.kg);
+                    const dAltro = safeNum(antropoPreview.altro?.kg) - safeNum(prevR.altro?.kg);
+
+                    const lastInp = getLastVisitData() || {};
+                    const dMed = safeNum(antropoForm.cosciaMediana) > 0 && safeNum(lastInp.cosciaMediana) > 0
+                      ? safeNum(antropoForm.cosciaMediana) - safeNum(lastInp.cosciaMediana)
+                      : 0;
+                    const dRad = safeNum(antropoForm.cosciaRadice) > 0 && safeNum(lastInp.cosciaRadice) > 0
+                      ? safeNum(antropoForm.cosciaRadice) - safeNum(lastInp.cosciaRadice)
+                      : 0;
+                    const dBra = safeNum(antropoForm.braccio) > 0 && safeNum(lastInp.braccio) > 0
+                      ? safeNum(antropoForm.braccio) - safeNum(lastInp.braccio)
+                      : 0;
+                    const dGom = safeNum(antropoForm.gomito) > 0 && safeNum(lastInp.gomito) > 0
+                      ? safeNum(antropoForm.gomito) - safeNum(lastInp.gomito)
+                      : 0;
+                    const dGin = safeNum(antropoForm.ginocchio) > 0 && safeNum(lastInp.ginocchio) > 0
+                      ? safeNum(antropoForm.ginocchio) - safeNum(lastInp.ginocchio)
+                      : 0;
+
+                    const warnings = [];
+                    const curMed = safeNum(antropoForm.cosciaMediana);
+                    const curRad = safeNum(antropoForm.cosciaRadice);
+                    if (curMed > 0 && curRad > 0 && curMed > curRad) {
+                      warnings.push(`Coscia Mediana (${curMed} cm) maggiore di Coscia Radice (${curRad} cm): verifica di non aver invertito le misure o preso la mediana troppo in alto.`);
+                    }
+                    if (Math.abs(dMed) >= 1.5) {
+                      const repNote = lastInp.cosciaMedianaRepere ? ` (repere prec: ${lastInp.cosciaMedianaRepere})` : '';
+                      warnings.push(`Coscia Mediana ${fmtD(dMed)} cm rispetto al controllo precedente${repNote}: verifica di averla presa allo stesso punto.`);
+                    }
+                    if (Math.abs(dRad) >= 2.0) {
+                      warnings.push(`Coscia Radice ${fmtD(dRad)} cm rispetto al controllo precedente: verifica la misura.`);
+                    }
+                    if (Math.abs(dBra) >= 1.5) {
+                      warnings.push(`Braccio ${fmtD(dBra)} cm rispetto al controllo precedente: verifica la misura.`);
+                    }
+                    if (Math.abs(dGom) >= 0.3 || Math.abs(dGin) >= 0.3) {
+                      warnings.push(`Diametro osseo (gomito/ginocchio) variato rispetto al controllo precedente: i diametri influenzano il calcolo del muscolo.`);
+                    }
+                    if (Math.abs(dAltro) >= 1.5) {
+                      warnings.push(`Oscillazione elevata su Liquidi/Altro (${fmtD(dAltro)} kg): ricontrolla circonferenze, pliche o stato di idratazione.`);
+                    }
+                    const isLikelyHydrationShift = Math.abs(dAltro) >= 0.8 && Math.abs(dFat) < 0.5;
+
+                    return (
+                      <View style={{ marginBottom: 6 }}>
+                        <View style={{ backgroundColor: '#EFF6FF', borderRadius: 6, padding: 7, marginBottom: warnings.length > 0 ? 6 : 0 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E40AF', marginBottom: 2 }}>
+                            📈 Delta vs visita precedente ({lastVisit.data || '-'}):
+                          </Text>
+                          <Text style={{ fontSize: 11, color: '#1E3A8A' }}>
+                            Peso {fmtD(dPeso)} kg • Muscolo {fmtD(dMusc)} kg • Grasso {fmtD(dFat)} kg • Liquidi/Altro {fmtD(dAltro)} kg
+                          </Text>
+                          {isLikelyHydrationShift ? (
+                            <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#0369A1', marginTop: 3 }}>
+                              💧 Probabile variazione idrica / glicogeno ({fmtD(dAltro)} kg su Liquidi/Altro a grasso stabile).
+                            </Text>
+                          ) : null}
+                        </View>
+                        {warnings.length > 0 ? (
+                          <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 6, padding: 8 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#B45309', marginBottom: 3 }}>
+                              ⚠️ Controllo Qualità Misure (prima di salvare):
+                            </Text>
+                            {warnings.map((w, wi) => (
+                              <Text key={wi} style={{ fontSize: 11, color: '#92400E', marginBottom: wi < warnings.length - 1 ? 2 : 0 }}>
+                                • {w}
+                              </Text>
+                            ))}
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })()}
 
                   <View style={{ borderTopWidth: 1, borderColor: '#E2E8F0', paddingTop: 6, marginTop: 4 }}>
                     <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', marginBottom: 6 }}>
