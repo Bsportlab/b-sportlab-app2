@@ -20,9 +20,11 @@ export function confirmAction({
   message = 'Sei sicuro di voler procedere?',
   confirmText = 'Conferma',
   cancelText = 'Annulla',
+  secondaryText = '',
   isDestructive = true,
   onConfirm = () => {},
   onCancel = () => {},
+  onSecondary = null,
 }) {
   const safeTitle = title || 'Conferma operazione';
   const safeMessage = message || 'Sei sicuro di voler procedere?';
@@ -36,9 +38,11 @@ export function confirmAction({
       message: safeMessage,
       confirmText: safeConfirmText,
       cancelText: safeCancelText,
+      secondaryText: secondaryText || '',
       isDestructive,
       onConfirm,
       onCancel,
+      onSecondary,
     });
     return;
   }
@@ -48,6 +52,8 @@ export function confirmAction({
     const promptText = `${safeTitle}\n\n${safeMessage}`;
     if (window.confirm(promptText)) {
       onConfirm();
+    } else if (typeof onSecondary === 'function') {
+      onSecondary();
     } else {
       onCancel();
     }
@@ -82,6 +88,12 @@ export function ConfirmModalContainer() {
     if (typeof cb === 'function') cb();
   };
 
+  const handleSecondary = () => {
+    const cb = dialog.onSecondary;
+    setDialog(null);
+    if (typeof cb === 'function') cb();
+  };
+
   return (
     <Modal
       transparent
@@ -96,19 +108,30 @@ export function ConfirmModalContainer() {
               {dialog.title ? <Text style={styles.title}>{dialog.title}</Text> : null}
               {dialog.message ? <Text style={styles.message}>{dialog.message}</Text> : null}
 
-              <View style={styles.actions}>
+              <View style={[styles.actions, dialog.secondaryText ? { flexDirection: 'column-reverse', alignItems: 'stretch' } : null]}>
                 <TouchableOpacity
-                  style={[styles.btn, styles.cancelBtn]}
+                  style={[styles.btn, styles.cancelBtn, dialog.secondaryText ? { flex: 0, width: '100%' } : null]}
                   onPress={handleCancel}
                   activeOpacity={0.7}
                 >
                   <Text style={styles.cancelText}>{dialog.cancelText}</Text>
                 </TouchableOpacity>
 
+                {dialog.secondaryText ? (
+                  <TouchableOpacity
+                    style={[styles.btn, styles.secondaryBtn, { flex: 0, width: '100%' }]}
+                    onPress={handleSecondary}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.secondaryText}>{dialog.secondaryText}</Text>
+                  </TouchableOpacity>
+                ) : null}
+
                 <TouchableOpacity
                   style={[
                     styles.btn,
                     dialog.isDestructive ? styles.destructiveBtn : styles.confirmBtn,
+                    dialog.secondaryText ? { flex: 0, width: '100%' } : null,
                   ]}
                   onPress={handleConfirm}
                   activeOpacity={0.8}
@@ -205,6 +228,16 @@ const styles = StyleSheet.create({
   },
   destructiveText: {
     color: '#FFFFFF',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  secondaryBtn: {
+    backgroundColor: '#2B1618',
+    borderWidth: 1,
+    borderColor: '#EF4444',
+  },
+  secondaryText: {
+    color: '#FCA5A5',
     fontWeight: 'bold',
     fontSize: 14,
   },
