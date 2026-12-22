@@ -633,7 +633,12 @@ export default function PlanAssistantModal({
           caviglia: safeNum(mergedInput.caviglia),
         },
       };
-      computedFromNewAntropo = calcolaAntropometria(antParams);
+      const prevExistingVisit = updatedVisites.length > 0 ? updatedVisites[updatedVisites.length - 1] : null;
+      computedFromNewAntropo = calcolaAntropometria({
+        ...antParams,
+        formulaVersion: 'v3',
+        prevRisultati: prevExistingVisit?.risultati || null,
+      });
       updatedVisites = [
         ...updatedVisites,
         {
