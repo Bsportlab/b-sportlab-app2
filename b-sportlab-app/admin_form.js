@@ -50,6 +50,7 @@ export default function AdminForm({
   onBack,
   onSave,
   onPersistImmediate = null,
+  onBaselineSync = null,
   onDelete,
   onNewPlanForExisting,
   linkedPlans = [],
@@ -890,14 +891,18 @@ export default function AdminForm({
       return v;
     });
     if (hasMismatch) {
-      setCur((prev) => ({
-        ...prev,
-        visite_antropometriche: repaired,
-        piano_dati: {
-          ...(prev.piano_dati || {}),
+      setCur((prev) => {
+        const nextCur = {
+          ...prev,
           visite_antropometriche: repaired,
-        },
-      }));
+          piano_dati: {
+            ...(prev.piano_dati || {}),
+            visite_antropometriche: repaired,
+          },
+        };
+        if (onBaselineSync) onBaselineSync(prev, nextCur);
+        return nextCur;
+      });
     }
   }, [cur.codice]);
 
@@ -1214,10 +1219,29 @@ export default function AdminForm({
   const handleRemoveWorkout = (id, idxFallback = null) => {
     const list = cur.piano_dati?.workouts_fitness || [];
     if (list.length <= 1) return;
-    updPianoRoot(
-      'workouts_fitness',
-      list.filter((w, i) => (id ? w.id !== id : i !== idxFallback))
-    );
+    const target = list.find((w, i) => (id ? w.id === id : i === idxFallback));
+    const targetName = target?.nome || `Allenamento ${(idxFallback ?? 0) + 1}`;
+    confirmAction({
+      title: 'Rimuovi Giorno dal Piano',
+      message: `Sei sicuro di voler eliminare "${targetName}" dal piano?`,
+      confirmText: 'Rimuovi',
+      cancelText: 'Annulla',
+      isDestructive: true,
+      onConfirm: () => {
+        setCur((prev) => {
+          const prevPiano = prev?.piano_dati || {};
+          const curList = prevPiano.workouts_fitness || [];
+          if (curList.length <= 1) return prev;
+          return {
+            ...prev,
+            piano_dati: {
+              ...prevPiano,
+              workouts_fitness: curList.filter((w, i) => (id ? w.id !== id : i !== idxFallback)),
+            },
+          };
+        });
+      },
+    });
   };
 
   // ─── GESTIONE ATLETA MICROCICLO & UNIFICATA FITNESS/ATLETA ────────────
@@ -3671,7 +3695,7 @@ export default function AdminForm({
               targetSpec: { mode: 'FIT_REST' },
               rawDay: cur.piano_dati?.riposo_fitness || {},
               collapseKey: 'fit_rest',
-              defaultCollapsed: false,
+              defaultCollapsed: true,
             })}
 
             <View style={{ marginTop: 10, marginBottom: 4 }}>
