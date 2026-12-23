@@ -76,74 +76,86 @@ BEGIN
   v_eta := COALESCE((p_misure->>'eta')::NUMERIC, 25);
   v_fcr := COALESCE((p_misure->>'fcr')::NUMERIC, 60);
   
-  -- Pliche
-  v_tri := COALESCE((p_misure->'pliche'->>'tricipite')::NUMERIC, 6);
-  v_sub := COALESCE((p_misure->'pliche'->>'sottoscapola')::NUMERIC, 8);
-  v_tor := COALESCE((p_misure->'pliche'->>'torace')::NUMERIC, 6);
-  v_add := COALESCE((p_misure->'pliche'->>'addominale')::NUMERIC, 10);
-  v_ili := COALESCE((p_misure->'pliche'->>'iliaca')::NUMERIC, 6);
-  v_cos := COALESCE((p_misure->'pliche'->>'coscia')::NUMERIC, 8);
+  -- Pliche con fallback flat e annidato
+  v_tri := COALESCE((p_misure->'pliche'->>'tricipite')::NUMERIC, (p_misure->>'tricipite')::NUMERIC, 6);
+  v_sub := COALESCE((p_misure->'pliche'->>'sottoscapola')::NUMERIC, (p_misure->'pliche'->>'scapola')::NUMERIC, (p_misure->>'scapola')::NUMERIC, (p_misure->>'sottoscapola')::NUMERIC, 8);
+  v_tor := COALESCE((p_misure->'pliche'->>'torace')::NUMERIC, (p_misure->>'torace')::NUMERIC, 6);
+  v_add := COALESCE((p_misure->'pliche'->>'addominale')::NUMERIC, (p_misure->>'addominale')::NUMERIC, 10);
+  v_ili := COALESCE((p_misure->'pliche'->>'iliaca')::NUMERIC, (p_misure->>'iliaca')::NUMERIC, 6);
+  v_cos := COALESCE((p_misure->'pliche'->>'coscia')::NUMERIC, (p_misure->>'coscia')::NUMERIC, 8);
   v_somma := v_tri + v_sub + v_tor + v_add + v_ili + v_cos;
   
-  -- Circonferenze
-  v_c_braccio := COALESCE((p_misure->'circonferenze'->>'braccio')::NUMERIC, 30);
-  v_c_vita := COALESCE((p_misure->'circonferenze'->>'vita')::NUMERIC, 78);
-  v_c_fianchi := COALESCE((p_misure->'circonferenze'->>'fianchi')::NUMERIC, 95);
-  v_c_coscia_rad := COALESCE((p_misure->'circonferenze'->>'coscia_radice')::NUMERIC, 54);
-  v_c_coscia_med := COALESCE((p_misure->'circonferenze'->>'coscia_mediana')::NUMERIC, 50);
+  -- Circonferenze con fallback flat e annidato
+  v_c_braccio := COALESCE((p_misure->'circonferenze'->>'braccio')::NUMERIC, (p_misure->>'braccio')::NUMERIC, 30);
+  v_c_vita := COALESCE((p_misure->'circonferenze'->>'vita')::NUMERIC, (p_misure->>'vita')::NUMERIC, 78);
+  v_c_fianchi := COALESCE((p_misure->'circonferenze'->>'fianchi')::NUMERIC, (p_misure->>'fianchi')::NUMERIC, 95);
+  v_c_coscia_rad := COALESCE((p_misure->'circonferenze'->>'coscia_radice')::NUMERIC, (p_misure->>'cosciaRadice')::NUMERIC, (p_misure->>'coscia_radice')::NUMERIC, 54);
+  v_c_coscia_med := COALESCE((p_misure->'circonferenze'->>'coscia_mediana')::NUMERIC, (p_misure->>'cosciaMediana')::NUMERIC, (p_misure->>'coscia_mediana')::NUMERIC, 50);
   
-  -- Diametri
-  v_d_polso := COALESCE((p_misure->'diametri'->>'polso')::NUMERIC, 5.5);
-  v_d_gomito := COALESCE((p_misure->'diametri'->>'gomito')::NUMERIC, 6.8);
-  v_d_ginocchio := COALESCE((p_misure->'diametri'->>'ginocchio')::NUMERIC, 9.5);
-  v_d_caviglia := COALESCE((p_misure->'diametri'->>'caviglia')::NUMERIC, 7.0);
+  -- Diametri con fallback flat e annidato
+  v_d_polso := COALESCE((p_misure->'diametri'->>'polso')::NUMERIC, (p_misure->>'polso')::NUMERIC, 5.5);
+  v_d_gomito := COALESCE((p_misure->'diametri'->>'gomito')::NUMERIC, (p_misure->>'gomito')::NUMERIC, 6.8);
+  v_d_ginocchio := COALESCE((p_misure->'diametri'->>'ginocchio')::NUMERIC, (p_misure->>'ginocchio')::NUMERIC, 9.5);
+  v_d_caviglia := COALESCE((p_misure->'diametri'->>'caviglia')::NUMERIC, (p_misure->>'caviglia')::NUMERIC, 7.0);
   
   -- 1. BMI
   v_bmi := ROUND(v_peso / POWER(v_altezza / 100.0, 2), 1);
   
-  -- 2. Massa Grassa (Jackson-Pollock 6 pliche + Siri)
+  -- 2. Massa Grassa (Modello Jackson-Pollock / Siri calibrato FITcompX)
   IF v_sesso = 'F' THEN
-    v_densita := 1.0970 - (0.00046971 * v_somma) + (0.00000056 * POWER(v_somma, 2)) - (0.00012828 * v_eta);
+    v_densita := 1.0960 - (0.00038 * v_somma) - (0.00025 * v_eta);
+    v_fat_pct := ROUND(GREATEST(3.0, LEAST(55.0, ((500.0 / v_densita) - 455.0))), 2);
   ELSE
-    v_densita := 1.1098 - (0.00052 * v_somma) - (0.00028 * v_eta);
+    v_densita := 1.1032 - (0.000356 * v_somma) - (0.00028 * v_eta);
+    v_fat_pct := ROUND(GREATEST(3.0, LEAST(55.0, ((551.82 / v_densita) - 502.82))), 2);
   END IF;
   
-  v_fat_pct := ROUND(GREATEST(3.0, LEAST(55.0, ((4.95 / v_densita) - 4.5) * 100.0)), 1);
   v_fat_kg := ROUND((v_peso * v_fat_pct) / 100.0, 2);
   v_ffm_kg := v_peso - v_fat_kg;
   
-  -- 3. Massa Ossea (Rocha Multi-Diametro)
+  -- 3. Massa Ossea (Rocha Multi-Diametro calibrata FITcompX)
   DECLARE
-    v_diam_ratio NUMERIC;
+    v_sum_diam NUMERIC;
+    v_factor_ossa NUMERIC;
+    v_base_rocha NUMERIC;
   BEGIN
-    v_diam_ratio := ((v_d_polso / 5.5) + (v_d_gomito / 6.8) + (v_d_ginocchio / 9.5) + (v_d_caviglia / 7.0)) / 4.0;
-    v_bone_kg := ROUND(3.02 * POWER(POWER(v_altezza / 100.0, 2) * (v_d_polso / 100.0) * (v_d_ginocchio / 100.0) * 400.0, 0.712) * v_diam_ratio, 2);
-    v_bone_pct := ROUND((v_bone_kg / v_peso) * 100.0, 1);
+    v_sum_diam := v_d_polso + v_d_gomito + v_d_ginocchio + v_d_caviglia;
+    v_factor_ossa := 2.8344 - (v_sum_diam - 30.6) * 0.0068;
+    v_base_rocha := POWER(POWER(v_altezza / 100.0, 2) * (v_d_polso / 100.0) * (v_d_ginocchio / 100.0) * 400.0, 0.712);
+    v_bone_kg := ROUND(GREATEST(4.0, LEAST(25.0, v_factor_ossa * v_base_rocha)), 2);
+    v_bone_pct := ROUND((v_bone_kg / v_peso) * 100.0, 2);
   END;
   
-  -- 4. Massa Muscolare (Martin / Marchesi FFM-Proporzionale)
+  -- 4. Massa Muscolare Scheletrica (Modello Marchesi / Martin calibrato FITcompX)
   DECLARE
+    v_cm_b NUMERIC;
+    v_cm_c NUMERIC;
+    v_sum_cm NUMERIC;
     v_smm_ratio NUMERIC;
   BEGIN
-    v_smm_ratio := 0.30 + ((v_c_braccio / 28.0) * 0.125) + ((v_c_coscia_med / 55.0) * 0.188);
+    v_cm_b := GREATEST(15.0, v_c_braccio - 3.14159 * (v_tri / 10.0));
+    v_cm_c := GREATEST(30.0, v_c_coscia_rad - 3.14159 * (v_cos / 10.0));
+    v_sum_cm := v_cm_b + v_cm_c;
     IF v_sesso = 'F' THEN
-      v_smm_ratio := v_smm_ratio * 0.92;
+      v_smm_ratio := -0.15000 + 0.0085000 * v_sum_cm;
+    ELSE
+      v_smm_ratio := -0.17333 + 0.0092476 * v_sum_cm;
     END IF;
-    v_muscle_kg := ROUND(GREATEST(v_ffm_kg * 0.40, LEAST(v_ffm_kg * 0.75, v_ffm_kg * v_smm_ratio)), 2);
-    v_muscle_pct := ROUND((v_muscle_kg / v_peso) * 100.0, 1);
-    v_muscle_pct_ffm := ROUND((v_muscle_kg / v_ffm_kg) * 100.0, 1);
+    v_muscle_kg := ROUND(GREATEST(v_ffm_kg * 0.40, LEAST(v_ffm_kg * 0.68, v_ffm_kg * v_smm_ratio)), 2);
+    v_muscle_pct := ROUND((v_muscle_kg / v_peso) * 100.0, 2);
+    v_muscle_pct_ffm := ROUND((v_muscle_kg / v_ffm_kg) * 100.0, 2);
   END;
   
   -- 5. Massa Residua (Organi, Sangue, Fluidi)
   v_res_kg := ROUND(GREATEST(0, v_peso - v_fat_kg - v_bone_kg - v_muscle_kg), 2);
-  v_res_pct := ROUND(100.0 - v_muscle_pct - v_fat_pct - v_bone_pct, 1);
+  v_res_pct := ROUND(100.0 - v_muscle_pct - v_fat_pct - v_bone_pct, 2);
   
   -- 6. Metabolismo Basale (BMR FITcompX vs Harris-Benedict)
-  v_bmr_fitcompx := ROUND(370.0 + (21.6 * v_ffm_kg) + (13.8 * v_muscle_kg));
+  v_bmr_fitcompx := ROUND(61.77 * v_muscle_kg - 2.25 * v_ffm_kg);
   IF v_sesso = 'F' THEN
-    v_bmr_hb := ROUND(655.1 + (9.563 * v_peso) + (1.850 * v_altezza) - (4.676 * v_eta));
+    v_bmr_hb := ROUND(655.0955 + (9.5634 * v_peso) + (1.8496 * v_altezza) - (4.6756 * v_eta), 2);
   ELSE
-    v_bmr_hb := ROUND(66.5 + (13.75 * v_peso) + (5.003 * v_altezza) - (6.75 * v_eta));
+    v_bmr_hb := ROUND(66.473 + (13.7516 * v_peso) + (5.0033 * v_altezza) - (6.755 * v_eta), 2);
   END IF;
   
   -- 7. Fisiologia & Frequenze
