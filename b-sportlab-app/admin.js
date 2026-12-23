@@ -913,7 +913,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                 const numVisite = (p.visite_antropometriche || []).length;
                 const aiStats = getPatientAiUsageStats(p);
                 const cardCollapseKey = `card_${p.codice}`;
-                const isCardCollapsed = !isSubCard && collapsedPatients[cardCollapseKey] !== false;
+                const isCardCollapsed = !isSubCard && Boolean(collapsedPatients[cardCollapseKey]);
 
                 return (
                   <TouchableOpacity
@@ -957,7 +957,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                               e?.stopPropagation?.();
                               setCollapsedPatients((prev) => ({
                                 ...prev,
-                                [cardCollapseKey]: isCardCollapsed ? false : true,
+                                [cardCollapseKey]: !isCardCollapsed,
                               }));
                             }}
                             style={{
