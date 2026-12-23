@@ -912,6 +912,9 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                   : '';
                 const numVisite = (p.visite_antropometriche || []).length;
                 const aiStats = getPatientAiUsageStats(p);
+                const cardCollapseKey = `card_${p.codice}`;
+                const isCardCollapsed = !isSubCard && collapsedPatients[cardCollapseKey] !== false;
+
                 return (
                   <TouchableOpacity
                     key={p.codice}
@@ -923,6 +926,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                         marginTop: isSubCard ? 8 : undefined,
                         marginBottom: isSubCard ? 0 : undefined,
                         backgroundColor: isSubCard ? '#F8FAFC' : '#FFFFFF',
+                        paddingVertical: isCardCollapsed ? 10 : undefined,
                       },
                     ]}
                     onPress={() => openEdit(p)}
@@ -936,13 +940,41 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                         )}
                         <Text style={{ fontSize: 12, fontWeight: '700', color: '#64748B' }}>
                           🔑 Codice: <Text style={{ color: '#0F172A' }}>{p.codice}</Text>
+                          {isCardCollapsed ? (
+                            <Text style={{ fontWeight: '600', color: '#64748B' }}>
+                              {' '}• {p.metodo === 'ATLETA' ? '🔥 Atleta' : p.metodo === 'BENESSERE' ? '🌱 Benessere' : '⚡ Fitness'}
+                            </Text>
+                          ) : null}
                         </Text>
                       </View>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Text style={{ fontWeight: 'bold', fontSize: 12, color: p.attivo ? '#15803D' : '#E53E3E' }}>
-                          {p.attivo ? '● ATTIVO' : '● BLOCCATO'}
+                          {isCardCollapsed ? '●' : (p.attivo ? '● ATTIVO' : '● BLOCCATO')}
                         </Text>
-                        {onOpenPatientView ? (
+                        {!isSubCard ? (
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e?.stopPropagation?.();
+                              setCollapsedPatients((prev) => ({
+                                ...prev,
+                                [cardCollapseKey]: isCardCollapsed ? false : true,
+                              }));
+                            }}
+                            style={{
+                              backgroundColor: isCardCollapsed ? '#F1F5F9' : '#DCFCE7',
+                              borderWidth: 1,
+                              borderColor: isCardCollapsed ? '#CBD5E1' : '#86EFAC',
+                              paddingHorizontal: 8,
+                              paddingVertical: 3,
+                              borderRadius: 6,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: isCardCollapsed ? '#334155' : '#166534' }}>
+                              {isCardCollapsed ? '▾ Dettagli' : '▴ Chiudi'}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
+                        {!isCardCollapsed && onOpenPatientView ? (
                           <TouchableOpacity
                             onPress={(e) => {
                               e?.stopPropagation?.();
@@ -961,78 +993,85 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                             <Text style={{ fontSize: 11, fontWeight: '800', color: '#0369A1' }}>👁️ App</Text>
                           </TouchableOpacity>
                         ) : null}
-                        <TouchableOpacity
-                          onPress={(e) => {
-                            e?.stopPropagation?.();
-                            handleDeletePaziente(p.codice);
-                          }}
-                          style={{ paddingHorizontal: 6, paddingVertical: 2, marginLeft: 2 }}
-                        >
-                          <Text style={{ fontSize: 15 }}>🗑️</Text>
-                        </TouchableOpacity>
+                        {!isCardCollapsed ? (
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e?.stopPropagation?.();
+                              handleDeletePaziente(p.codice);
+                            }}
+                            style={{ paddingHorizontal: 6, paddingVertical: 2, marginLeft: 2 }}
+                          >
+                            <Text style={{ fontSize: 15 }}>🗑️</Text>
+                          </TouchableOpacity>
+                        ) : null}
                       </View>
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                      <Text style={s.txt}>
-                        {p.peso_visita} kg • {p.metodo === 'ATLETA' ? '🔥 Atleta' : p.metodo === 'BENESSERE' ? '🌱 Benessere' : '⚡ Fitness'}
-                      </Text>
-                      {numVisite > 0 ? (
-                        <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                          <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#1E40AF' }}>
-                            📊 {numVisite} {numVisite === 1 ? 'visita' : 'visite'}
-                          </Text>
-                        </View>
-                      ) : null}
-                      {aiStats.aiEnabled || aiStats.total > 0 ? (
-                        <View style={{ backgroundColor: '#EDE9FE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                          <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#5B21B6' }}>
-                            🤖 AI: {aiStats.today}/{aiStats.dailyLimit} oggi • {aiStats.total} tot.
-                          </Text>
-                        </View>
-                      ) : null}
                     </View>
 
-                    {athInfo ? (
-                      <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
-                        <View
-                          style={{
-                            backgroundColor: athInfo.isExpired
-                              ? '#FEE2E2'
-                              : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
-                              ? '#FEF3C7'
-                              : '#F0FDF4',
-                            borderWidth: 1,
-                            borderColor: athInfo.isExpired
-                              ? '#FCA5A5'
-                              : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
-                              ? '#FCD34D'
-                              : '#86EFAC',
-                            paddingHorizontal: 8,
-                            paddingVertical: 3,
-                            borderRadius: 6,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 'bold',
-                              color: athInfo.isExpired
-                                ? '#991B1B'
-                                : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
-                                ? '#92400E'
-                                : '#166534',
-                            }}
-                          >
-                            {athInfo.isExpired
-                              ? `🔴 Terminato il ${athInfo.date}`
-                              : athInfo.isToday
-                              ? `⚠️ Scade OGGI (${athInfo.date})`
-                              : athInfo.isTomorrow
-                              ? `⚠️ Scade DOMANI (${athInfo.date})`
-                              : `🏁 Fine piano: ${athInfo.date} (${athInfo.diff} gg rimasti)`}
+                    {!isCardCollapsed ? (
+                      <>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                          <Text style={s.txt}>
+                            {p.peso_visita} kg • {p.metodo === 'ATLETA' ? '🔥 Atleta' : p.metodo === 'BENESSERE' ? '🌱 Benessere' : '⚡ Fitness'}
                           </Text>
+                          {numVisite > 0 ? (
+                            <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                              <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#1E40AF' }}>
+                                📊 {numVisite} {numVisite === 1 ? 'visita' : 'visite'}
+                              </Text>
+                            </View>
+                          ) : null}
+                          {aiStats.aiEnabled || aiStats.total > 0 ? (
+                            <View style={{ backgroundColor: '#EDE9FE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                              <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#5B21B6' }}>
+                                🤖 AI: {aiStats.today}/{aiStats.dailyLimit} oggi • {aiStats.total} tot.
+                              </Text>
+                            </View>
+                          ) : null}
                         </View>
-                      </View>
+
+                        {athInfo ? (
+                          <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
+                            <View
+                              style={{
+                                backgroundColor: athInfo.isExpired
+                                  ? '#FEE2E2'
+                                  : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
+                                  ? '#FEF3C7'
+                                  : '#F0FDF4',
+                                borderWidth: 1,
+                                borderColor: athInfo.isExpired
+                                  ? '#FCA5A5'
+                                  : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
+                                  ? '#FCD34D'
+                                  : '#86EFAC',
+                                paddingHorizontal: 8,
+                                paddingVertical: 3,
+                                borderRadius: 6,
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: 'bold',
+                                  color: athInfo.isExpired
+                                    ? '#991B1B'
+                                    : athInfo.isToday || athInfo.isTomorrow || athInfo.diff <= 2
+                                    ? '#92400E'
+                                    : '#166534',
+                                }}
+                              >
+                                {athInfo.isExpired
+                                  ? `🔴 Terminato il ${athInfo.date}`
+                                  : athInfo.isToday
+                                  ? `⚠️ Scade OGGI (${athInfo.date})`
+                                  : athInfo.isTomorrow
+                                  ? `⚠️ Scade DOMANI (${athInfo.date})`
+                                  : `🏁 Fine piano: ${athInfo.date} (${athInfo.diff} gg rimasti)`}
+                              </Text>
+                            </View>
+                          </View>
+                        ) : null}
+                      </>
                     ) : null}
                   </TouchableOpacity>
                 );
@@ -1046,13 +1085,13 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                 const fullName = first.anagrafica?.nome || first.anagrafica?.cognome
                   ? `${first.anagrafica.nome || ''} ${first.anagrafica.cognome || ''}`.trim().toUpperCase()
                   : first.codice;
-                const isCollapsed = Boolean(collapsedPatients[groupKey]);
+                const isCollapsed = collapsedPatients[groupKey] !== false;
                 return (
                   <View key={groupKey} style={[s.card, { borderWidth: 1.5, borderColor: '#0EA5E9', backgroundColor: '#FFFFFF' }]}>
                     <TouchableOpacity
                       style={s.rowBet}
                       onPress={() =>
-                        setCollapsedPatients((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))
+                        setCollapsedPatients((prev) => ({ ...prev, [groupKey]: isCollapsed ? false : true }))
                       }
                     >
                       <View style={{ flex: 1, marginRight: 8 }}>
