@@ -86,6 +86,13 @@ export default function AdminForm({
   const [selectedFoodDiaryDate, setSelectedFoodDiaryDate] = useState(null);
   const [adminTab, setAdminTab] = useState('anagrafica'); // 'anagrafica' | 'piano' | 'note' | 'diario'
 
+  // Stato per copia selettiva allenamenti Fitness da altro paziente
+  const [showFitCopyModal, setShowFitCopyModal] = useState(false);
+  const [fitCopySearch, setFitCopySearch] = useState('');
+  const [fitCopySourceCode, setFitCopySourceCode] = useState(null);
+  const [fitCopySelectedIdxs, setFitCopySelectedIdxs] = useState([]);
+  const [fitCopyMode, setFitCopyMode] = useState('append'); // 'append' | 'replace'
+
   // Stato per la generazione guidata del microciclo Atleta (data nel formato GG/MM/AAAA)
   const [athStartDate, setAthStartDate] = useState(
     cur.piano_dati?.data_inizio ? M.formatDateDMY(cur.piano_dati.data_inizio) : M.formatDateDMY(new Date())
@@ -1302,6 +1309,118 @@ export default function AdminForm({
         });
       },
     });
+  };
+
+  // Copia selettiva allenamenti Fitness da un altro paziente con ricalcolo automatico macro
+  const fitnessCopySources = useMemo(() => {
+    const curCode = String(cur?.codice || '').trim().toUpperCase();
+    return (allPatients || [])
+      .filter((p) => {
+        if (!p) return false;
+        const pCode = String(p.codice || '').trim().toUpperCase();
+        if (curCode && pCode === curCode) return false;
+        const pMetodo = p.metodo || p.piano_dati?.metodo;
+        const wList = p.piano_dati?.workouts_fitness;
+        return pMetodo === 'FITNESS' && Array.isArray(wList) && wList.length > 0;
+      })
+      .sort((a, b) => {
+        const na = `${a.anagrafica?.cognome || ''} ${a.anagrafica?.nome || ''} ${a.codice || ''}`.trim().toLowerCase();
+        const nb = `${b.anagrafica?.cognome || ''} ${b.anagrafica?.nome || ''} ${b.codice || ''}`.trim().toLowerCase();
+        return na.localeCompare(nb);
+      });
+  }, [allPatients, cur?.codice]);
+
+  const handleOpenFitCopyModal = () => {
+    setFitCopySearch('');
+    setFitCopySourceCode(null);
+    setFitCopySelectedIdxs([]);
+    const curCount = (cur?.piano_dati?.workouts_fitness || []).length;
+    setFitCopyMode(curCount >= 10 ? 'replace' : 'append');
+    setShowFitCopyModal(true);
+  };
+
+  const handleConfirmFitCopy = () => {
+    const srcPatient = fitnessCopySources.find(
+      (p) => String(p.codice || '').trim().toUpperCase() === String(fitCopySourceCode || '').trim().toUpperCase()
+    );
+    if (!srcPatient) return;
+    const srcList = Array.isArray(srcPatient.piano_dati?.workouts_fitness) ? srcPatient.piano_dati.workouts_fitness : [];
+    const chosenIdxs = [...fitCopySelectedIdxs]
+      .filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < srcList.length)
+      .sort((a, b) => a - b);
+    if (chosenIdxs.length === 0) return;
+
+    const currentCount = (cur?.piano_dati?.workouts_fitness || []).length;
+    if (fitCopyMode === 'append' && currentCount + chosenIdxs.length > 10) return;
+
+    const baseTs = Date.now();
+    setCur((prev) => {
+      const prevPiano = prev?.piano_dati || {};
+      const destPeso = safeNum(prev?.peso_visita) || 70;
+      const destBmr = safeNum(prevPiano.bmr_base) || 1500;
+      const destLaf = safeNum(prevPiano.coeff_laf) || 1.2;
+
+      const clonedWorkouts = chosenIdxs.map((srcIdx, seq) => {
+        const srcW = srcList[srcIdx] || {};
+        const hasWo2 = Boolean(srcW.has_wo2);
+        const kj1Num = Math.max(0, safeNum(srcW.kj) || 0);
+        const kj2Num = hasWo2 ? Math.max(0, safeNum(srcW.kj2) || 0) : 0;
+        const totalKj = kj1Num + kj2Num;
+        const calc = M.calcAthleteMacrosFromKj({
+          peso: destPeso,
+          bmr: destBmr,
+          coeffLaf: destLaf,
+          kj: totalKj,
+        });
+        const pStr = String(calc.p);
+        const fStr = String(calc.f);
+        const cStr = String(calc.c);
+
+        return {
+          id: `w_${baseTs}_${seq}`,
+          nome: String(srcW.nome || `Allenamento ${seq + 1}`),
+          kj: String(srcW.kj ?? kj1Num),
+          has_wo2: hasWo2,
+          kj2: hasWo2 ? String(srcW.kj2 ?? kj2Num) : '0',
+          intra: JSON.parse(JSON.stringify(srcW.intra || { ore: '0', gh_carbo: '60', nome: 'Maltodestrine / Gel' })),
+          intra2: hasWo2
+            ? JSON.parse(JSON.stringify(srcW.intra2 || { ore: '0', gh_carbo: '0', nome: '' }))
+            : { ore: '0', gh_carbo: '0', nome: '' },
+          recovery: JSON.parse(JSON.stringify(srcW.recovery || { p: '0', c: '0', f: '0', nome: '' })),
+          recovery2: hasWo2
+            ? JSON.parse(JSON.stringify(srcW.recovery2 || { p: '0', c: '0', f: '0', nome: '' }))
+            : { p: '0', c: '0', f: '0', nome: '' },
+          nota_giorno: srcW.nota_giorno || '',
+          mostra_nota_giorno: srcW.mostra_nota_giorno !== undefined ? Boolean(srcW.mostra_nota_giorno) : true,
+          note: srcW.note || '',
+          pasti_custom: {},
+          p: pStr,
+          f: fStr,
+          c: cStr,
+          target_macro: { p: pStr, f: fStr, c: cStr },
+        };
+      });
+
+      const prevWorkouts = Array.isArray(prevPiano.workouts_fitness) ? prevPiano.workouts_fitness : [];
+      const nextWorkouts = fitCopyMode === 'replace'
+        ? clonedWorkouts.slice(0, 10)
+        : [...prevWorkouts, ...clonedWorkouts].slice(0, 10);
+
+      return {
+        ...prev,
+        piano_dati: {
+          ...prevPiano,
+          workouts_fitness: nextWorkouts,
+        },
+      };
+    });
+
+    const srcName = [srcPatient.anagrafica?.nome, srcPatient.anagrafica?.cognome].filter(Boolean).join(' ').trim() || srcPatient.codice;
+    setShowFitCopyModal(false);
+    setDupFeedback(
+      `✅ ${chosenIdxs.length === 1 ? 'Copiato 1 allenamento' : `Copiati ${chosenIdxs.length} allenamenti`} da ${srcName} (macro ricalcolati, pasti su Auto).`
+    );
+    setTimeout(() => setDupFeedback(''), 5000);
   };
 
   // ─── GESTIONE ATLETA MICROCICLO & UNIFICATA FITNESS/ATLETA ────────────
@@ -3946,14 +4065,22 @@ export default function AdminForm({
                 })
               )}
 
-              {(cur.piano_dati?.workouts_fitness || []).length < 10 ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                {(cur.piano_dati?.workouts_fitness || []).length < 10 ? (
+                  <TouchableOpacity
+                    onPress={handleAddWorkout}
+                    style={[s.sBtn, { flex: 1, minWidth: 180, marginTop: 0, backgroundColor: '#F7FEE7', borderColor: '#84CC16' }]}
+                  >
+                    <Text style={[s.sBtnTxt, { color: LIME_TEXT }]}>+ Aggiungi Tipo Allenamento (max 10)</Text>
+                  </TouchableOpacity>
+                ) : null}
                 <TouchableOpacity
-                  onPress={handleAddWorkout}
-                  style={[s.sBtn, { marginTop: 10, backgroundColor: '#F7FEE7', borderColor: '#84CC16' }]}
+                  onPress={handleOpenFitCopyModal}
+                  style={[s.sBtn, { flex: 1, minWidth: 180, marginTop: 0, backgroundColor: '#EFF6FF', borderColor: '#93C5FD' }]}
                 >
-                  <Text style={[s.sBtnTxt, { color: LIME_TEXT }]}>+ Aggiungi Tipo Allenamento (max 10)</Text>
+                  <Text style={[s.sBtnTxt, { color: '#1D4ED8' }]}>📥 Copia da altro paziente</Text>
                 </TouchableOpacity>
-              ) : null}
+              </View>
             </View>
           </View>
         ) : null}
@@ -5795,6 +5922,287 @@ export default function AdminForm({
           setShowAiAssistant(false);
         }}
       />
+
+      {/* ─── MODAL COPIA SELETTIVA ALLENAMENTI FITNESS DA ALTRO PAZIENTE ──── */}
+      <Modal
+        visible={showFitCopyModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowFitCopyModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.72)', justifyContent: 'center', alignItems: 'center', padding: 14 }}>
+          <View
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: 14,
+              padding: 16,
+              width: '100%',
+              maxWidth: 620,
+              maxHeight: '90%',
+              borderWidth: 1,
+              borderColor: '#CBD5E1',
+            }}
+          >
+            <View style={[s.rowBet, { borderBottomWidth: 1, borderColor: '#E2E8F0', paddingBottom: 10, marginBottom: 10 }]}>
+              <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#0F172A', flex: 1 }}>
+                📥 Copia Allenamenti Fitness da altro Paziente
+              </Text>
+              <TouchableOpacity onPress={() => setShowFitCopyModal(false)} style={{ paddingHorizontal: 6, paddingVertical: 2 }}>
+                <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#64748B' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {(() => {
+              const destPeso = safeNum(cur?.peso_visita) || 70;
+              const destBmr = safeNum(cur?.piano_dati?.bmr_base) || 1500;
+              const destLaf = safeNum(cur?.piano_dati?.coeff_laf) || 1.2;
+              const existingCount = (cur?.piano_dati?.workouts_fitness || []).length;
+              const q = fitCopySearch.trim().toLowerCase();
+              const filteredSources = fitnessCopySources.filter((p) => {
+                if (!q) return true;
+                const full = `${p.anagrafica?.nome || ''} ${p.anagrafica?.cognome || ''} ${p.codice || ''}`.toLowerCase();
+                return full.includes(q);
+              });
+              const srcPatient = fitnessCopySources.find(
+                (p) => String(p.codice || '').trim().toUpperCase() === String(fitCopySourceCode || '').trim().toUpperCase()
+              );
+              const srcWorkouts = Array.isArray(srcPatient?.piano_dati?.workouts_fitness) ? srcPatient.piano_dati.workouts_fitness : [];
+              const wouldExceedAppend = fitCopyMode === 'append' && existingCount + fitCopySelectedIdxs.length > 10;
+
+              return (
+                <ScrollView style={{ maxHeight: 520 }} nestedScrollEnabled>
+                  <View style={{ backgroundColor: '#F0F9FF', borderWidth: 1, borderColor: '#BAE6FD', borderRadius: 8, padding: 9, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 11.5, color: '#0369A1', fontWeight: 'bold' }}>
+                      Ricalcolo automatico su questo paziente: {destPeso} kg • BMR {destBmr} kcal • LAF {destLaf}
+                    </Text>
+                    <Text style={{ fontSize: 10.5, color: '#475569', marginTop: 2 }}>
+                      Mantiene kJ, 1°/2° allenamento, intra, recovery e note; rimette i pasti su Auto e non tocca il giorno di riposo.
+                    </Text>
+                  </View>
+
+                  {!srcPatient ? (
+                    <View>
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 6 }}>
+                        1. Scegli il paziente Fitness sorgente ({filteredSources.length}):
+                      </Text>
+                      <TextInput
+                        style={[s.inp, { textAlign: 'left', fontSize: 12.5, paddingHorizontal: 10, marginBottom: 8 }]}
+                        placeholder="🔍 Cerca per nome, cognome o codice..."
+                        value={fitCopySearch}
+                        onChangeText={setFitCopySearch}
+                      />
+                      {filteredSources.length === 0 ? (
+                        <Text style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', paddingVertical: 14, textAlign: 'center' }}>
+                          Nessun altro paziente Fitness con allenamenti trovati.
+                        </Text>
+                      ) : (
+                        <View style={{ gap: 6 }}>
+                          {filteredSources.map((p) => {
+                            const fullName = [p.anagrafica?.nome, p.anagrafica?.cognome].filter(Boolean).join(' ').trim().toUpperCase();
+                            const wCount = (p.piano_dati?.workouts_fitness || []).length;
+                            return (
+                              <TouchableOpacity
+                                key={p.codice}
+                                onPress={() => {
+                                  setFitCopySourceCode(p.codice);
+                                  setFitCopySelectedIdxs([]);
+                                }}
+                                style={{
+                                  borderWidth: 1,
+                                  borderColor: '#CBD5E1',
+                                  borderRadius: 8,
+                                  padding: 10,
+                                  backgroundColor: '#F8FAFC',
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                }}
+                              >
+                                <View style={{ flex: 1, marginRight: 8 }}>
+                                  <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>
+                                    {fullName || p.codice}
+                                  </Text>
+                                  <Text style={{ fontSize: 11, color: '#64748B' }}>
+                                    🔑 {p.codice} • {p.peso_visita || '?'} kg • {wCount} {wCount === 1 ? 'allenamento' : 'allenamenti'}
+                                  </Text>
+                                </View>
+                                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#1D4ED8' }}>Scegli →</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      )}
+                    </View>
+                  ) : (
+                    <View>
+                      <View style={[s.rowBet, { marginBottom: 8 }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
+                            Sorgente: {[srcPatient.anagrafica?.nome, srcPatient.anagrafica?.cognome].filter(Boolean).join(' ').trim().toUpperCase() || srcPatient.codice} ({srcPatient.codice})
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setFitCopySourceCode(null);
+                            setFitCopySelectedIdxs([]);
+                          }}
+                          style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#334155' }}>← Cambia paziente</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <View style={[s.rowBet, { marginBottom: 6 }]}>
+                        <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155' }}>
+                          2. Spunta gli allenamenti da copiare ({fitCopySelectedIdxs.length}/{srcWorkouts.length}):
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            if (fitCopySelectedIdxs.length === srcWorkouts.length) {
+                              setFitCopySelectedIdxs([]);
+                            } else {
+                              setFitCopySelectedIdxs(srcWorkouts.map((_, i) => i));
+                            }
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#1D4ED8' }}>
+                            {fitCopySelectedIdxs.length === srcWorkouts.length ? 'Deseleziona tutti' : 'Seleziona tutti'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <View style={{ gap: 6, marginBottom: 12 }}>
+                        {srcWorkouts.map((w, idx) => {
+                          const isChecked = fitCopySelectedIdxs.includes(idx);
+                          const kj1 = Math.max(0, safeNum(w.kj) || 0);
+                          const hasWo2 = Boolean(w.has_wo2);
+                          const kj2 = hasWo2 ? Math.max(0, safeNum(w.kj2) || 0) : 0;
+                          const totKj = kj1 + kj2;
+                          const previewMacros = M.calcAthleteMacrosFromKj({
+                            peso: destPeso,
+                            bmr: destBmr,
+                            coeffLaf: destLaf,
+                            kj: totKj,
+                          });
+                          return (
+                            <TouchableOpacity
+                              key={w.id || `src_w_${idx}`}
+                              onPress={() => {
+                                setFitCopySelectedIdxs((prev) =>
+                                  prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]
+                                );
+                              }}
+                              style={{
+                                borderWidth: 1.5,
+                                borderColor: isChecked ? '#2563EB' : '#CBD5E1',
+                                backgroundColor: isChecked ? '#EFF6FF' : '#FFFFFF',
+                                borderRadius: 8,
+                                padding: 9,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 10,
+                              }}
+                            >
+                              <View
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: 5,
+                                  borderWidth: 1.5,
+                                  borderColor: isChecked ? '#2563EB' : '#94A3B8',
+                                  backgroundColor: isChecked ? '#2563EB' : '#FFFFFF',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {isChecked ? <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: 'bold' }}>✓</Text> : null}
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>
+                                  {w.nome || `Allenamento ${idx + 1}`}
+                                  {hasWo2 ? ' (Doppio WO)' : ''}
+                                </Text>
+                                <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                                  ⚡ {hasWo2 ? `${kj1} + ${kj2} = ${totKj} kJ` : `${kj1} kJ`} → Nuovi target: {previewMacros.p}g P • {previewMacros.c}g C • {previewMacros.f}g G ({previewMacros.kcalGiorno} kcal)
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
+                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#334155', marginBottom: 6 }}>
+                        3. Modalità di inserimento (attuali in scheda: {existingCount}/10):
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                        <TouchableOpacity
+                          onPress={() => setFitCopyMode('append')}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            paddingHorizontal: 10,
+                            borderRadius: 8,
+                            borderWidth: 1.5,
+                            borderColor: fitCopyMode === 'append' ? '#16A34A' : '#CBD5E1',
+                            backgroundColor: fitCopyMode === 'append' ? '#DCFCE7' : '#F8FAFC',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: fitCopyMode === 'append' ? '#166534' : '#475569' }}>
+                            ➕ Aggiungi ai presenti
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => setFitCopyMode('replace')}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            paddingHorizontal: 10,
+                            borderRadius: 8,
+                            borderWidth: 1.5,
+                            borderColor: fitCopyMode === 'replace' ? '#DC2626' : '#CBD5E1',
+                            backgroundColor: fitCopyMode === 'replace' ? '#FEE2E2' : '#F8FAFC',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: fitCopyMode === 'replace' ? '#991B1B' : '#475569' }}>
+                            🔄 Sostituisci gli attuali
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {wouldExceedAppend ? (
+                        <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 8, padding: 8, marginBottom: 10 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#B91C1C' }}>
+                            ⚠️ Hai già {existingCount} allenamenti e ne hai selezionati {fitCopySelectedIdxs.length} (massimo 10). Deseleziona qualcosa o scegli «Sostituisci gli attuali».
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      <TouchableOpacity
+                        disabled={fitCopySelectedIdxs.length === 0 || wouldExceedAppend}
+                        onPress={handleConfirmFitCopy}
+                        style={{
+                          backgroundColor: fitCopySelectedIdxs.length === 0 || wouldExceedAppend ? '#CBD5E1' : '#1D4ED8',
+                          paddingVertical: 11,
+                          borderRadius: 9,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 13 }}>
+                          {fitCopyMode === 'replace'
+                            ? `📥 Sostituisci con ${fitCopySelectedIdxs.length} allenamenti`
+                            : `📥 Aggiungi ${fitCopySelectedIdxs.length} allenamenti`}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </ScrollView>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
 
     </View>
   );
