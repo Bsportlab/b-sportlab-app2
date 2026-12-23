@@ -1,0 +1,6 @@
+# Configurazione Supabase Edge Functions per B-sportlab
+# intervals-sync riceve anche webhook POST esterni da Intervals.icu (privi di JWT Supabase)
+# e gestisce internamente auth Dottore / CRON_SECRET / INTERVALS_WEBHOOK_SECRET.
+
+[functions.intervals-sync]
+verify_jwt = false
