@@ -127,6 +127,41 @@ export function generaCodiceSicuro(nome = '', cognome = '') {
   return `${prefisso}-${casuale}`;
 }
 
+export function getAnthropoTargets({ isM = true, eta = 30, livelloAttivita = 'attivo_moderato' } = {}) {
+  const ageNum = Number(eta) || 30;
+  const raw = String(livelloAttivita || '').toLowerCase().trim();
+  const lvl = raw === 'attivo'
+    ? 'attivo_moderato'
+    : (['sedentario', 'attivo_moderato', 'attivo_intenso', 'atleta'].includes(raw) ? raw : 'attivo_moderato');
+
+  if (lvl === 'sedentario') {
+    return {
+      livelloAttivita: lvl,
+      fatOttimale: isM ? (ageNum >= 45 ? 17.0 : 15.0) : (ageNum >= 45 ? 25.0 : 23.0),
+      muscTargetFfmPct: isM ? (ageNum >= 45 ? 49.0 : 51.0) : (ageNum >= 45 ? 44.0 : 46.0),
+    };
+  }
+  if (lvl === 'attivo_intenso') {
+    return {
+      livelloAttivita: lvl,
+      fatOttimale: isM ? (ageNum >= 45 ? 12.5 : 11.0) : (ageNum >= 45 ? 20.0 : 18.0),
+      muscTargetFfmPct: isM ? (ageNum >= 45 ? 52.0 : 54.5) : (ageNum >= 45 ? 47.0 : 49.0),
+    };
+  }
+  if (lvl === 'atleta') {
+    return {
+      livelloAttivita: lvl,
+      fatOttimale: isM ? 7.0 : 13.0,
+      muscTargetFfmPct: isM ? (ageNum >= 45 ? 53.5 : 56.0) : (ageNum >= 45 ? 48.0 : 50.0),
+    };
+  }
+  return {
+    livelloAttivita: 'attivo_moderato',
+    fatOttimale: isM ? (ageNum >= 45 ? 15.0 : 13.5) : (ageNum >= 45 ? 23.0 : 21.0),
+    muscTargetFfmPct: isM ? (ageNum >= 45 ? 50.5 : 52.0) : (ageNum >= 45 ? 45.5 : 47.0),
+  };
+}
+
 /**
  * Calcola l'intera analisi antropometrica a 4 compartimenti (modello FITcompX Marchesi)
  */
@@ -134,6 +169,20 @@ export function calcolaAntropometria(input = {}) {
   const formulaVersion = ['v1', 'v2', 'v3'].includes(input.formulaVersion) ? input.formulaVersion : 'v3';
   const rawHydration = String(input.statoIdratazione || 'normale').toLowerCase().trim();
   const statoIdratazione = ['disidratato', 'ritenzione'].includes(rawHydration) ? rawHydration : 'normale';
+  const rawActivity = String(input.livelloAttivita || 'attivo_moderato').toLowerCase().trim();
+  const livelloAttivita = rawActivity === 'attivo'
+    ? 'attivo_moderato'
+    : (['sedentario', 'attivo_moderato', 'attivo_intenso', 'atleta'].includes(rawActivity) ? rawActivity : 'attivo_moderato');
+  const stressSonnoNum = safeNum(input.stressSonno, 0);
+  const stressSonno = stressSonnoNum >= 1 && stressSonnoNum <= 5 ? Math.round(stressSonnoNum) : null;
+  const rawWO = String(input.ultimoAllenamento || '').toLowerCase().trim();
+  const ultimoAllenamento = ['riposo', 'ieri', 'oggi'].includes(rawWO) ? rawWO : '';
+  const rawAlim = String(input.statoAlimentare || '').toLowerCase().trim();
+  const statoAlimentare = ['digiuno', 'normale', 'post_pasto'].includes(rawAlim) ? rawAlim : '';
+  const rawCiclo = String(input.faseCiclo || '').toLowerCase().trim();
+  const faseCiclo = ['normale', 'ovulazione', 'premestruale', 'ciclo'].includes(rawCiclo) ? rawCiclo : '';
+  const obiettivoFatPct = safeNum(input.obiettivoFatPct, 0);
+  const obiettivoPesoKg = safeNum(input.obiettivoPesoKg, 0);
   const prevRes = input.prevRisultati && typeof input.prevRisultati === 'object' ? input.prevRisultati : null;
   const sesso = String(input.sesso || 'M').toUpperCase() === 'F' ? 'F' : 'M';
   const isM = sesso === 'M';
@@ -251,7 +300,8 @@ export function calcolaAntropometria(input = {}) {
 
   let adjMuscoloKg = rawMuscoloKg;
   if (formulaVersion === 'v2' || formulaVersion === 'v3') {
-    if (prevRes && statoIdratazione === 'normale') {
+    const isWaterShiftCtx = statoIdratazione !== 'normale' || faseCiclo === 'premestruale';
+    if (prevRes && !isWaterShiftCtx) {
       const prevFfm = safeNum(prevRes.massaMagra?.kg, safeNum(prevRes.peso, 0) - safeNum(prevRes.grasso?.kg, 0));
       const prevMusc = safeNum(prevRes.muscolo?.kg, 0);
       if (prevFfm > 10 && prevMusc > 5) {
@@ -261,8 +311,11 @@ export function calcolaAntropometria(input = {}) {
       }
     }
     if (formulaVersion === 'v3') {
-      // Pavimento fisiologico su Altro/Liquidi (>=23% FFM normale/ritenzione, >=20% FFM disidratato)
-      const minAltroRatio = statoIdratazione === 'disidratato' ? 0.20 : 0.23;
+      // Pavimento fisiologico su Altro/Liquidi modulato su profilo attivita' e idratazione
+      const minAltroByLvl = statoIdratazione === 'disidratato'
+        ? { sedentario: 0.22, attivo_moderato: 0.21, attivo_intenso: 0.195, atleta: 0.19 }
+        : { sedentario: 0.25, attivo_moderato: 0.24, attivo_intenso: 0.22, atleta: 0.21 };
+      const minAltroRatio = minAltroByLvl[livelloAttivita] ?? 0.23;
       const maxMuscByAltro = Math.max(ffmKg * 0.35, ffmKg - ossaKg - (ffmKg * minAltroRatio));
       adjMuscoloKg = Math.min(adjMuscoloKg, maxMuscByAltro);
     }
@@ -342,6 +395,22 @@ export function calcolaAntropometria(input = {}) {
   // BMI
   const bmi = Number((peso / ((altezza / 100) ** 2)).toFixed(2));
 
+  const targets = getAnthropoTargets({ isM, eta, livelloAttivita });
+  const hasCustomFat = obiettivoFatPct >= 3 && obiettivoFatPct <= 50;
+  const hasCustomPeso = obiettivoPesoKg >= 30 && obiettivoPesoKg <= 250;
+  const effFatTarget = hasCustomFat ? Number(obiettivoFatPct.toFixed(1)) : targets.fatOttimale;
+  const defaultTargetMuscKg = (ffmKg * targets.muscTargetFfmPct) / 100;
+  const defaultNeedMusc = (defaultTargetMuscKg - muscoloKg) > 0.4;
+  const defaultFfmAdj = ffmKg + (defaultNeedMusc ? (defaultTargetMuscKg - muscoloKg) : 0);
+  const effPesoTarget = hasCustomPeso
+    ? Number(obiettivoPesoKg.toFixed(1))
+    : Number((defaultFfmAdj / (1 - effFatTarget / 100)).toFixed(1));
+  const effFatTargetKg = effPesoTarget * (effFatTarget / 100);
+  const effDeltaFatKg = Number((effFatTargetKg - grassoKg).toFixed(1));
+  const effDeltaMuscKg = hasCustomPeso
+    ? Number(((effPesoTarget - effFatTargetKg) - ffmKg).toFixed(1))
+    : Number((defaultTargetMuscKg - muscoloKg).toFixed(1));
+
   // Generazione diagnosi clinica automatica
   const diagnosi = generaDiagnosiClinica({
     peso,
@@ -359,11 +428,33 @@ export function calcolaAntropometria(input = {}) {
     bmrFITcompX,
     bmrHarrisBenedict,
     statoIdratazione,
+    livelloAttivita,
+    obiettivoFatPct: hasCustomFat ? effFatTarget : null,
+    obiettivoPesoKg: hasCustomPeso ? effPesoTarget : null,
+    contesto: { statoIdratazione, stressSonno, ultimoAllenamento, statoAlimentare, faseCiclo },
   });
 
   return {
     formulaVersion,
     statoIdratazione,
+    livelloAttivita,
+    contesto: {
+      statoIdratazione,
+      stressSonno,
+      ultimoAllenamento,
+      statoAlimentare,
+      faseCiclo,
+    },
+    targetConsigliati: {
+      fatPct: effFatTarget,
+      pesoTargetKg: effPesoTarget,
+      deltaFatKg: effDeltaFatKg,
+      deltaMuscKg: effDeltaMuscKg,
+      muscoloFfmPct: targets.muscTargetFfmPct,
+      isCustom: hasCustomFat || hasCustomPeso,
+      obiettivoFatPct: hasCustomFat ? effFatTarget : null,
+      obiettivoPesoKg: hasCustomPeso ? effPesoTarget : null,
+    },
     repereCosciaMediana: String(input.cosciaMedianaRepere || '').trim(),
     dataVisita: input.dataVisita || new Date().toLocaleDateString('it-IT'),
     sesso,
@@ -468,24 +559,34 @@ export function generaDiagnosiClinica({
   bmrFITcompX,
   bmrHarrisBenedict,
   statoIdratazione = 'normale',
+  livelloAttivita = 'attivo_moderato',
+  obiettivoFatPct = null,
+  obiettivoPesoKg = null,
+  contesto = {},
   lang = 'it',
 }) {
-  const ageNum = Number(eta) || 30;
-  const fatOttimale = isM ? (ageNum >= 45 ? 13.0 : 11.0) : (ageNum >= 45 ? 22.0 : 17.0);
-  const muscTargetFfmPct = isM ? (ageNum >= 45 ? 51.0 : 54.0) : (ageNum >= 45 ? 46.0 : 49.0);
+  const { fatOttimale: defaultFatTarget, muscTargetFfmPct, livelloAttivita: lvl } = getAnthropoTargets({ isM, eta, livelloAttivita });
+  const hasCustomFat = obiettivoFatPct !== null && obiettivoFatPct !== undefined && Number(obiettivoFatPct) >= 3 && Number(obiettivoFatPct) <= 50;
+  const hasCustomPeso = obiettivoPesoKg !== null && obiettivoPesoKg !== undefined && Number(obiettivoPesoKg) >= 30 && Number(obiettivoPesoKg) <= 250;
+  const fatOttimale = hasCustomFat ? Number(Number(obiettivoFatPct).toFixed(1)) : defaultFatTarget;
   const pesoNum = Number(peso) || 70;
   const actFatKg = grassoKg !== null && grassoKg !== undefined ? Number(grassoKg) : (pesoNum * (Number(fatPct) || 0)) / 100;
   const actFfmKg = ffmKg !== null && ffmKg !== undefined ? Number(ffmKg) : Math.max(10, pesoNum - actFatKg);
   const actMuscKg = muscoloKg !== null && muscoloKg !== undefined ? Number(muscoloKg) : (pesoNum * (Number(muscoloPct) || 0)) / 100;
 
   const targetMuscKg = (actFfmKg * muscTargetFfmPct) / 100;
-  const deltaMuscKg = Number((targetMuscKg - actMuscKg).toFixed(1));
-  const needMuscGain = deltaMuscKg > 0.4;
+  let deltaMuscKg = Number((targetMuscKg - actMuscKg).toFixed(1));
+  const needMuscGain = !hasCustomPeso && deltaMuscKg > 0.4;
 
   const targetFfmAdj = actFfmKg + (needMuscGain ? deltaMuscKg : 0);
-  const pesoTargetKg = Number((targetFfmAdj / (1 - fatOttimale / 100)).toFixed(1));
+  const pesoTargetKg = hasCustomPeso
+    ? Number(Number(obiettivoPesoKg).toFixed(1))
+    : Number((targetFfmAdj / (1 - fatOttimale / 100)).toFixed(1));
   const fatTargetKg = pesoTargetKg * (fatOttimale / 100);
   const deltaFatKg = Number((fatTargetKg - actFatKg).toFixed(1));
+  if (hasCustomPeso) {
+    deltaMuscKg = Number(((pesoTargetKg - fatTargetKg) - actFfmKg).toFixed(1));
+  }
 
   const fatDiff = (fatPct - fatOttimale).toFixed(1);
   const bmrDiff = bmrFITcompX - Math.round(bmrHarrisBenedict);
@@ -553,16 +654,28 @@ export function generaDiagnosiClinica({
     return `Gewicht ${peso} kg (${bioDe}er Knochenbau): ${gFat} ${gMuscGoal} ${gDist} ${nBmr}`;
   }
 
+  const lvlLabelIt = lvl === 'atleta'
+    ? 'profilo Atleta'
+    : lvl === 'attivo_intenso'
+    ? 'profilo Attivo Intenso'
+    : lvl === 'sedentario'
+    ? 'profilo Sedentario'
+    : 'profilo Attivo Moderato';
+
   let giudizioGrasso = '';
-  if (fatPct < (isM ? 6.5 : 13.5)) {
+  if (hasCustomFat || hasCustomPeso) {
+    giudizioGrasso = `grasso corporeo al ${fatPct}%. Obiettivo personalizzato: ${pesoTargetKg} kg al ${fatOttimale}% di grasso (variazione grasso ${deltaFatKg >= 0 ? '+' : ''}${deltaFatKg.toFixed(1)} kg, massa magra ${deltaMuscKg >= 0 ? '+' : ''}${deltaMuscKg.toFixed(1)} kg).`;
+  } else if (fatPct < (isM ? 5.5 : 12.0)) {
     giudizioGrasso = `grasso corporeo al ${fatPct}% (molto contenuto; eventuale margine +${Math.max(0.5, deltaFatKg).toFixed(1)} kg di riserva fisiologica), ottimale per la definizione.`;
-  } else if (fatPct <= fatOttimale + 0.5) {
+  } else if (Math.abs(fatPct - fatOttimale) <= 0.6 || fatPct < fatOttimale) {
     giudizioGrasso = `grasso corporeo al ${fatPct}% (in linea col target ${fatOttimale}%, variazione grasso ~0.0 kg: mantenimento).`;
   } else {
     giudizioGrasso = `grasso corporeo al ${fatPct}% (+${fatDiff}% rispetto al target ${fatOttimale}%): obiettivo variazione grasso ${deltaFatKg.toFixed(1)} kg (peso target ~${pesoTargetKg} kg).`;
   }
 
-  const obiettivoMuscolo = needMuscGain
+  const obiettivoMuscolo = hasCustomPeso
+    ? ''
+    : needMuscGain
     ? `Obiettivo muscolo: consigliato un incremento di +${deltaMuscKg.toFixed(1)} kg di massa muscolare (attualmente ${muscoloSuFFMPct}% su massa magra).`
     : `Obiettivo muscolo: massa muscolare gia' adeguata (${muscoloSuFFMPct}% su massa magra, 0.0 kg da prendere: mantenimento).`;
 
@@ -579,13 +692,18 @@ export function generaDiagnosiClinica({
     ? `Metabolismo basale reale stimato a ${bmrFITcompX} kcal/die (+${bmrDiff} kcal rispetto alle stime generiche).`
     : `Metabolismo basale calcolato: ${bmrFITcompX} kcal/die.`;
 
-  const notaIdrIt = statoIdratazione === 'disidratato'
-    ? ' Nota idratazione: rilevazione effettuata in stato di scarico/disidratazione (variazioni ponderali riflesse su fluidi/glicogeno).'
-    : statoIdratazione === 'ritenzione'
-    ? ' Nota idratazione: rilevazione effettuata in stato di ritenzione/carico idrico (surplus assorbito dal compartimento fluidi/altro).'
-    : '';
+  const ctxNotes = [];
+  if (statoIdratazione === 'disidratato') ctxNotes.push('idratazione scarica/disidratata');
+  else if (statoIdratazione === 'ritenzione') ctxNotes.push('ritenzione/carico idrico');
+  if (contesto?.ultimoAllenamento === 'oggi') ctxNotes.push('allenamento svolto in giornata');
+  else if (contesto?.ultimoAllenamento === 'ieri') ctxNotes.push('allenamento ieri');
+  if (contesto?.statoAlimentare === 'post_pasto') ctxNotes.push('rilevazione post-pasto');
+  else if (contesto?.statoAlimentare === 'digiuno') ctxNotes.push('a digiuno');
+  if (contesto?.stressSonno) ctxNotes.push(`sonno/stress ${contesto.stressSonno}/5`);
+  if (!isM && contesto?.faseCiclo && contesto.faseCiclo !== 'normale') ctxNotes.push(`fase ciclo: ${contesto.faseCiclo}`);
+  const notaCtxIt = ctxNotes.length > 0 ? ` Contesto visita: ${ctxNotes.join(', ')}.` : '';
 
-  return `Peso ${peso} kg (struttura ossea ${biotipoOsseo.toLowerCase()}): ${giudizioGrasso} ${obiettivoMuscolo} ${giudizioDistretti} ${notaBmr}${notaIdrIt}`;
+  return `Peso ${peso} kg (${lvlLabelIt}, struttura ossea ${biotipoOsseo.toLowerCase()}): ${giudizioGrasso}${obiettivoMuscolo ? ' ' + obiettivoMuscolo : ''} ${giudizioDistretti} ${notaBmr}${notaCtxIt}`;
 }
 
 export function formatDiagnosiClinica(res, lang = 'it') {
@@ -607,6 +725,182 @@ export function formatDiagnosiClinica(res, lang = 'it') {
     bmrFITcompX: res.metabolismo.bmrFITcompX,
     bmrHarrisBenedict: res.metabolismo.bmrHarrisBenedict,
     statoIdratazione: res.statoIdratazione || 'normale',
+    livelloAttivita: res.livelloAttivita || 'attivo_moderato',
+    obiettivoFatPct: res.targetConsigliati?.obiettivoFatPct ?? null,
+    obiettivoPesoKg: res.targetConsigliati?.obiettivoPesoKg ?? null,
+    contesto: res.contesto || {},
     lang,
   });
+}
+
+/**
+ * Analisi clinica riservata al solo dottore: confronta visita attuale vs precedente vs -1 anno
+ */
+export function buildDoctorClinicalComparison({ curVisit, prevVisit = null, yearAgoVisit = null } = {}) {
+  const extract = (v) => {
+    if (!v) return null;
+    const r = v.risultati || {};
+    const inp = v.input || {};
+    const mis = v.misure || {};
+    const plSrc = r.pliche || mis.pliche || {};
+    const ciSrc = r.circ || r.circonferenze || mis.circonferenze || {};
+    const diSrc = r.diam || r.diametri || mis.diametri || {};
+    const pl = {
+      tricipite: safeNum(inp.tricipite, safeNum(plSrc.tricipite, 0)),
+      scapola: safeNum(inp.scapola ?? inp.sottoscapola, safeNum(plSrc.scapola ?? plSrc.sottoscapola, 0)),
+      torace: safeNum(inp.torace, safeNum(plSrc.torace, 0)),
+      addominale: safeNum(inp.addominale, safeNum(plSrc.addominale, 0)),
+      iliaca: safeNum(inp.iliaca, safeNum(plSrc.iliaca, 0)),
+      coscia: safeNum(inp.coscia, safeNum(plSrc.coscia, 0)),
+    };
+    const sum6 = Number((pl.tricipite + pl.scapola + pl.torace + pl.addominale + pl.iliaca + pl.coscia).toFixed(1));
+    const tronco = Number((pl.scapola + pl.torace + pl.addominale + pl.iliaca).toFixed(1));
+    const arti = Number((pl.tricipite + pl.coscia).toFixed(1));
+    const ci = {
+      braccio: safeNum(inp.braccio, safeNum(ciSrc.braccio, 0)),
+      vita: safeNum(inp.vita, safeNum(ciSrc.vita, 0)),
+      fianchi: safeNum(inp.fianchi, safeNum(ciSrc.fianchi, 0)),
+      cosciaRadice: safeNum(inp.cosciaRadice, safeNum(ciSrc.cosciaRadice ?? ciSrc.coscia_radice, 0)),
+      cosciaMediana: safeNum(inp.cosciaMediana, safeNum(ciSrc.cosciaMediana ?? ciSrc.coscia_mediana, 0)),
+    };
+    const di = {
+      polso: safeNum(inp.polso, safeNum(diSrc.polso, 0)),
+      gomito: safeNum(inp.gomito, safeNum(diSrc.gomito, 0)),
+      ginocchio: safeNum(inp.ginocchio, safeNum(diSrc.ginocchio, 0)),
+      caviglia: safeNum(inp.caviglia, safeNum(diSrc.caviglia, 0)),
+    };
+    const peso = safeNum(r.peso, safeNum(inp.peso, 0));
+    const fatPct = safeNum(r.grasso?.pct, 0);
+    const fatKg = safeNum(r.grasso?.kg, Number(((peso * fatPct) / 100).toFixed(2)));
+    const muscKg = safeNum(r.muscolo?.kg, 0);
+    const muscFfmPct = safeNum(r.muscolo?.suMassaMagraPct ?? r.muscolo?.pct_ffm, 0);
+    const supKg = safeNum(r.muscolo?.superioreKg, 0);
+    const infKg = safeNum(r.muscolo?.inferioreKg, 0);
+    const ossaKg = safeNum(r.ossa?.kg, 0);
+    const altroKg = safeNum(r.altro?.kg, Number((peso - fatKg - muscKg - ossaKg).toFixed(2)));
+    const altroPct = safeNum(r.altro?.pct, peso > 0 ? Number(((altroKg / peso) * 100).toFixed(2)) : 0);
+    const bmrFit = safeNum(r.metabolismo?.bmrFITcompX, 0);
+    const bmrHb = safeNum(r.metabolismo?.bmrHarrisBenedict, 0);
+    const ctx = r.contesto || {};
+    return {
+      data: v.data || inp.dataVisita || '-',
+      sesso: String(r.sesso || inp.sesso || 'M').toUpperCase(),
+      eta: safeNum(r.eta, safeNum(inp.eta, 0)),
+      peso,
+      fatPct,
+      fatKg,
+      muscKg,
+      muscFfmPct,
+      supKg,
+      infKg,
+      ossaKg,
+      altroKg,
+      altroPct,
+      bmrFit,
+      bmrHb,
+      whr: safeNum(typeof r.whr === 'object' ? r.whr?.valore : r.whr, ci.fianchi > 0 ? Number((ci.vita / ci.fianchi).toFixed(2)) : 0),
+      pliche: pl,
+      sum6,
+      tronco,
+      arti,
+      circ: ci,
+      diam: di,
+      repere: String(inp.cosciaMedianaRepere || r.repereCosciaMediana || '').trim(),
+      livelloAttivita: r.livelloAttivita || inp.livelloAttivita || '',
+      statoIdratazione: r.statoIdratazione || ctx.statoIdratazione || inp.statoIdratazione || 'normale',
+      stressSonno: ctx.stressSonno ?? inp.stressSonno ?? null,
+      ultimoAllenamento: ctx.ultimoAllenamento || inp.ultimoAllenamento || '',
+      statoAlimentare: ctx.statoAlimentare || inp.statoAlimentare || '',
+      faseCiclo: ctx.faseCiclo || inp.faseCiclo || '',
+      target: r.targetConsigliati || null,
+    };
+  };
+
+  const cur = extract(curVisit);
+  const prev = extract(prevVisit);
+  const yr = extract(yearAgoVisit);
+  if (!cur) return { cur: null, prev: null, yr: null, alerts: [], notes: [] };
+
+  const fmtD = (v, unit = '') => `${v > 0 ? '+' : ''}${v.toFixed(1)}${unit}`;
+  const alerts = [];
+  const notes = [];
+
+  // 1. Controllo qualità misure attuali
+  if (cur.circ.cosciaMediana > 0 && cur.circ.cosciaRadice > 0 && cur.circ.cosciaMediana > cur.circ.cosciaRadice) {
+    alerts.push(`Coscia mediana (${cur.circ.cosciaMediana} cm) > radice (${cur.circ.cosciaRadice} cm): possibile inversione o repere preso troppo in alto.`);
+  }
+  if (cur.statoIdratazione === 'disidratato') {
+    alerts.push('Rilevazione segnata in stato di DISIDRATAZIONE/SCARICO: possibile sottostima peso/liquidi e leggere variazioni di circonferenza.');
+  } else if (cur.statoIdratazione === 'ritenzione') {
+    alerts.push('Rilevazione segnata in RITENZIONE/CARICO: surplus ponderale riflesso su Altro/Liquidi (ancoraggio FFM disattivato).');
+  }
+  if (cur.statoAlimentare === 'post_pasto') {
+    alerts.push('Visita effettuata POST-PASTO: 0.5-1.0 kg aggiuntivi possono ricadere su Altro/Liquidi.');
+  }
+  if (cur.sesso === 'F' && cur.faseCiclo === 'premestruale') {
+    alerts.push('Fase PREMESTRUALE segnalata: eventuale ritenzione idrica di 1-2 kg e fisiologica.');
+  }
+  if (cur.stressSonno && Number(cur.stressSonno) <= 2) {
+    notes.push(`Recupero critico (Sonno/Stress ${cur.stressSonno}/5): valutare ritenzione da cortisolo e sostenibilita del deficit.`);
+  }
+  if (cur.ultimoAllenamento === 'oggi') {
+    notes.push('Allenamento svolto in giornata: possibile lieve pump/edema muscolare locale o scarico glicogeno.');
+  }
+
+  // 2. Confronto con visita precedente
+  if (prev) {
+    const dPeso = cur.peso - prev.peso;
+    const dFat = cur.fatKg - prev.fatKg;
+    const dFatPct = cur.fatPct - prev.fatPct;
+    const dMusc = cur.muscKg - prev.muscKg;
+    const dAltro = cur.altroKg - prev.altroKg;
+    const dSum6 = cur.sum6 - prev.sum6;
+    const dTronco = cur.tronco - prev.tronco;
+    const dArti = cur.arti - prev.arti;
+    const dMed = cur.circ.cosciaMediana - prev.circ.cosciaMediana;
+    const dRad = cur.circ.cosciaRadice - prev.circ.cosciaRadice;
+    const dBra = cur.circ.braccio - prev.circ.braccio;
+
+    if (Math.abs(dMed) >= 1.5 && Math.abs(dRad) < 1.0) {
+      alerts.push(`Sospetto spostamento repere coscia mediana: ${fmtD(dMed, ' cm')} a fronte di radice quasi ferma (${fmtD(dRad, ' cm')}).`);
+    }
+    if (Math.abs(cur.diam.gomito - prev.diam.gomito) >= 0.3 || Math.abs(cur.diam.ginocchio - prev.diam.ginocchio) >= 0.3) {
+      alerts.push('Diametri ossei (gomito/ginocchio) variati rispetto alla visita precedente: influiscono sul calcolo del muscolo.');
+    }
+    if (Math.abs(dAltro) >= 0.8 && Math.abs(dFat) < 0.5) {
+      alerts.push(`Forte componente idrica/glicogeno: Altro/Liquidi ${fmtD(dAltro, ' kg')} con grasso quasi stabile (${fmtD(dFat, ' kg')}).`);
+    }
+
+    if (dFat <= -0.3 && dMusc >= -0.2) {
+      notes.push(`Ricomposizione favorevole vs ${prev.data}: Grasso ${fmtD(dFat, ' kg')} (${fmtD(dFatPct, '%')}), Muscolo ${fmtD(dMusc, ' kg')}, Peso ${fmtD(dPeso, ' kg')}.`);
+    } else if (dFat > 0.3 && dMusc < -0.3) {
+      notes.push(`Trend da correggere vs ${prev.data}: Grasso ${fmtD(dFat, ' kg')} (${fmtD(dFatPct, '%')}) e Muscolo ${fmtD(dMusc, ' kg')}. Verificare introito proteico, aderenza e carico allenante.`);
+    } else {
+      notes.push(`Variazione vs ${prev.data}: Peso ${fmtD(dPeso, ' kg')}, Grasso ${fmtD(dFat, ' kg')} (${fmtD(dFatPct, '%')}), Muscolo ${fmtD(dMusc, ' kg')}, Altro ${fmtD(dAltro, ' kg')}.`);
+    }
+
+    if (cur.sum6 > 0 && prev.sum6 > 0) {
+      notes.push(`Plicometria vs ${prev.data}: Somma 6 pliche ${fmtD(dSum6, ' mm')} (Tronco ${fmtD(dTronco, ' mm')}, Arti ${fmtD(dArti, ' mm')}) | Vita ${fmtD(cur.circ.vita - prev.circ.vita, ' cm')}, Braccio ${fmtD(dBra, ' cm')}.`);
+    }
+  } else {
+    notes.push(`Prima rilevazione registrata (${cur.data}): nessun controllo precedente disponibile per il calcolo dei delta.`);
+  }
+
+  // 3. Confronto stagionale (-1 anno)
+  if (yr) {
+    const dyPeso = cur.peso - yr.peso;
+    const dyFat = cur.fatKg - yr.fatKg;
+    const dyFatPct = cur.fatPct - yr.fatPct;
+    const dyMusc = cur.muscKg - yr.muscKg;
+    const dySum6 = cur.sum6 - yr.sum6;
+    const dyVita = cur.circ.vita - yr.circ.vita;
+    notes.push(`Confronto stagionale (~1 anno fa, ${yr.data}): Peso ${fmtD(dyPeso, ' kg')}, Grasso ${fmtD(dyFat, ' kg')} (${fmtD(dyFatPct, '%')}), Muscolo ${fmtD(dyMusc, ' kg')}, Somma pliche ${fmtD(dySum6, ' mm')}, Vita ${fmtD(dyVita, ' cm')}.`);
+  }
+
+  // 4. Sintesi obiettivi
+  if (cur.target?.pesoTargetKg) {
+    notes.push(`Obiettivo (${cur.target.isCustom ? 'personalizzato' : 'profilo'}): ${cur.target.pesoTargetKg} kg al ${cur.target.fatPct}% grasso -> Grasso ${fmtD(cur.target.deltaFatKg || 0, ' kg')}, Magra/Muscolo ${fmtD(cur.target.deltaMuscKg || 0, ' kg')}.`);
+  }
+
+  return { cur, prev, yr, alerts, notes };
 }
