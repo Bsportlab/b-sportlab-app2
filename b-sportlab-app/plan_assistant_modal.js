@@ -634,9 +634,12 @@ export default function PlanAssistantModal({
         },
       };
       const prevExistingVisit = updatedVisites.length > 0 ? updatedVisites[updatedVisites.length - 1] : null;
+      const draftMetodo = String(draft.metodo || baseSrc?.metodo || 'FITNESS').toUpperCase();
+      const defaultActLvl = draftMetodo === 'BENESSERE' ? 'sedentario' : (draftMetodo === 'ATLETA' || draftMetodo === 'KJ' ? 'atleta' : 'attivo_moderato');
       computedFromNewAntropo = calcolaAntropometria({
         ...antParams,
         formulaVersion: 'v3',
+        livelloAttivita: nr.livelloAttivita || defaultActLvl,
         prevRisultati: prevExistingVisit?.risultati || null,
       });
       updatedVisites = [
