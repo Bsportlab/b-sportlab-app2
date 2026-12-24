@@ -16,7 +16,7 @@ import {
   getIntervalsReports,
   getPatientStravaDoctorSummary,
 } from './supabase';
-import { pickAndCompressPhotoWeb, openAntropoReportPdf, AntropoReportDetails } from './paziente_tabs';
+import { pickAndCompressPhotoWeb, openAntropoReportPdf, openDoctorClinicalPdf, AntropoReportDetails } from './paziente_tabs';
 import PlanAssistantModal from './plan_assistant_modal';
 
 const LIME_DARK = '#4D7C0F';
@@ -102,9 +102,53 @@ export default function AdminForm({
   // Stato per Visita Antropometrica & Plicometria (FITcompX)
   const [showAntropoModal, setShowAntropoModal] = useState(false);
   const [showComparisonModal, setShowComparisonModal] = useState(false);
+  const getDefaultActivityLevel = () => {
+    const m = String(cur?.metodo || cur?.piano_dati?.metodo || '').toUpperCase();
+    if (m === 'BENESSERE') return 'sedentario';
+    if (m === 'ATLETA' || m === 'KJ') return 'atleta';
+    return 'attivo_moderato';
+  };
+
+  const computeDecimalAge = (dobStr, visitDateStr) => {
+    if (!dobStr) return 0;
+    const parts = String(dobStr).trim().split(/[\/\-\.]/);
+    if (parts.length !== 3) return 0;
+    const isIso = parts[0].length === 4;
+    const d = parseInt(isIso ? parts[2] : parts[0], 10);
+    const m = parseInt(parts[1], 10) - 1;
+    const y = parseInt(isIso ? parts[0] : parts[2], 10);
+    if (!y || y < 1900 || isNaN(d) || isNaN(m)) return 0;
+    const birth = new Date(y, m, d);
+    if (isNaN(birth.getTime())) return 0;
+    let refDate = new Date();
+    if (visitDateStr) {
+      const vp = String(visitDateStr).trim().split(/[\/\-\.]/);
+      if (vp.length === 3) {
+        const vIso = vp[0].length === 4;
+        const vd = new Date(
+          parseInt(vIso ? vp[0] : vp[2], 10),
+          parseInt(vp[1], 10) - 1,
+          parseInt(vIso ? vp[2] : vp[0], 10)
+        );
+        if (!isNaN(vd.getTime())) refDate = vd;
+      }
+    }
+    const diffMs = refDate.getTime() - birth.getTime();
+    const yrs = diffMs / (365.25 * 24 * 60 * 60 * 1000);
+    return yrs > 5 && yrs < 120 ? Number(yrs.toFixed(1)) : 0;
+  };
+
+  const [editingVisitId, setEditingVisitId] = useState(null);
   const [antropoForm, setAntropoForm] = useState({
     dataVisita: new Date().toLocaleDateString('it-IT'),
     statoIdratazione: 'normale',
+    livelloAttivita: getDefaultActivityLevel(),
+    stressSonno: null,
+    ultimoAllenamento: '',
+    statoAlimentare: '',
+    faseCiclo: '',
+    obiettivoFatPct: '',
+    obiettivoPesoKg: '',
     peso: cur.peso_visita ? String(cur.peso_visita) : '',
     altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : '',
     fcr: '',
@@ -493,14 +537,19 @@ export default function AdminForm({
     ? sortedVisitsChrono[sortedVisitsChrono.length - 1]
     : null;
 
-  const getLastVisitData = () => {
-    if (!lastVisit) return null;
-    const inp = lastVisit.input || {};
-    const res = lastVisit.risultati || {};
+  const extractVisitFormData = (visit) => {
+    if (!visit) return null;
+    const inp = visit.input || {};
+    const res = visit.risultati || {};
     const pl = res.pliche || {};
     const ci = res.circ || {};
     const di = res.diam || {};
+    const ctx = res.contesto || {};
+    const tgt = res.targetConsigliati || {};
+    const rawLvl = inp.livelloAttivita || res.livelloAttivita || getDefaultActivityLevel();
+    const normLvl = rawLvl === 'attivo' ? 'attivo_moderato' : rawLvl;
     return {
+      dataVisita: visit.data || inp.dataVisita || new Date().toLocaleDateString('it-IT'),
       peso: inp.peso !== undefined && inp.peso !== "" ? String(inp.peso) : (res.peso ? String(res.peso) : ""),
       altezza: inp.altezza !== undefined && inp.altezza !== "" ? String(inp.altezza) : (res.altezza ? String(res.altezza) : ""),
       fcr: inp.fcr !== undefined && inp.fcr !== "" ? String(inp.fcr) : (res.fcr ? String(res.fcr) : ""),
@@ -516,12 +565,22 @@ export default function AdminForm({
       cosciaRadice: inp.cosciaRadice !== undefined && inp.cosciaRadice !== "" ? String(inp.cosciaRadice) : (ci.cosciaRadice !== undefined ? String(ci.cosciaRadice) : ""),
       cosciaMediana: inp.cosciaMediana !== undefined && inp.cosciaMediana !== "" ? String(inp.cosciaMediana) : (ci.cosciaMediana !== undefined ? String(ci.cosciaMediana) : ""),
       cosciaMedianaRepere: inp.cosciaMedianaRepere !== undefined && inp.cosciaMedianaRepere !== "" ? String(inp.cosciaMedianaRepere) : (res.repereCosciaMediana ? String(res.repereCosciaMediana) : ""),
+      livelloAttivita: normLvl,
+      statoIdratazione: inp.statoIdratazione || res.statoIdratazione || 'normale',
+      stressSonno: inp.stressSonno ?? ctx.stressSonno ?? null,
+      ultimoAllenamento: inp.ultimoAllenamento || ctx.ultimoAllenamento || '',
+      statoAlimentare: inp.statoAlimentare || ctx.statoAlimentare || '',
+      faseCiclo: inp.faseCiclo || ctx.faseCiclo || '',
+      obiettivoFatPct: inp.obiettivoFatPct !== undefined && inp.obiettivoFatPct !== '' ? String(inp.obiettivoFatPct) : (tgt.obiettivoFatPct ? String(tgt.obiettivoFatPct) : ''),
+      obiettivoPesoKg: inp.obiettivoPesoKg !== undefined && inp.obiettivoPesoKg !== '' ? String(inp.obiettivoPesoKg) : (tgt.obiettivoPesoKg ? String(tgt.obiettivoPesoKg) : ''),
       polso: inp.polso !== undefined && inp.polso !== "" ? String(inp.polso) : (di.polso !== undefined ? String(di.polso) : ""),
       gomito: inp.gomito !== undefined && inp.gomito !== "" ? String(inp.gomito) : (di.gomito !== undefined ? String(di.gomito) : ""),
       ginocchio: inp.ginocchio !== undefined && inp.ginocchio !== "" ? String(inp.ginocchio) : (di.ginocchio !== undefined ? String(di.ginocchio) : ""),
       caviglia: inp.caviglia !== undefined && inp.caviglia !== "" ? String(inp.caviglia) : (di.caviglia !== undefined ? String(di.caviglia) : ""),
     };
   };
+
+  const getLastVisitData = () => extractVisitFormData(lastVisit);
 
   const handlePrefillAllFromLast = () => {
     const lastData = getLastVisitData();
@@ -530,6 +589,10 @@ export default function AdminForm({
       ...prev,
       ...lastData,
       statoIdratazione: 'normale',
+      stressSonno: null,
+      ultimoAllenamento: '',
+      statoAlimentare: '',
+      faseCiclo: '',
       dataVisita: prev.dataVisita || new Date().toLocaleDateString("it-IT"),
       peso: cur.peso_visita ? String(cur.peso_visita) : (lastData.peso || prev.peso),
       altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : (lastData.altezza || prev.altezza),
@@ -541,6 +604,11 @@ export default function AdminForm({
     setAntropoForm((prev) => ({
       ...prev,
       statoIdratazione: 'normale',
+      livelloAttivita: lastData.livelloAttivita || prev.livelloAttivita || getDefaultActivityLevel(),
+      stressSonno: null,
+      ultimoAllenamento: '',
+      statoAlimentare: '',
+      faseCiclo: '',
       fcr: "",
       tricipite: "",
       scapola: "",
@@ -624,11 +692,17 @@ export default function AdminForm({
   const compEn = compLang === 'en';
 
   const handleOpenAntropoModal = () => {
+    setEditingVisitId(null);
     const lastData = getLastVisitData();
     if (lastData) {
       setAntropoForm({
         ...lastData,
         statoIdratazione: 'normale',
+        stressSonno: null,
+        ultimoAllenamento: '',
+        statoAlimentare: '',
+        faseCiclo: '',
+        livelloAttivita: lastData.livelloAttivita || getDefaultActivityLevel(),
         dataVisita: new Date().toLocaleDateString("it-IT"),
         peso: cur.peso_visita ? String(cur.peso_visita) : (lastData.peso || ""),
         altezza: cur.anagrafica?.altezza ? String(cur.anagrafica?.altezza) : (lastData.altezza || ""),
@@ -637,6 +711,13 @@ export default function AdminForm({
       setAntropoForm({
         dataVisita: new Date().toLocaleDateString("it-IT"),
         statoIdratazione: 'normale',
+        livelloAttivita: getDefaultActivityLevel(),
+        stressSonno: null,
+        ultimoAllenamento: '',
+        statoAlimentare: '',
+        faseCiclo: '',
+        obiettivoFatPct: '',
+        obiettivoPesoKg: '',
         peso: cur.peso_visita ? String(cur.peso_visita) : "",
         altezza: cur.anagrafica?.altezza ? String(cur.anagrafica.altezza) : "",
         fcr: "",
@@ -662,27 +743,35 @@ export default function AdminForm({
     setShowAntropoModal(true);
   };
 
+  const handleEditVisit = (visit) => {
+    if (!visit) return;
+    const data = extractVisitFormData(visit);
+    if (!data) return;
+    setEditingVisitId(visit.id || `__idx_${(cur.visite_antropometriche || []).indexOf(visit)}`);
+    setAntropoForm(data);
+    setAntropoPreview(null);
+    setShowAntropoModal(true);
+  };
+
+  const getPrevVisitFor = (targetId, visitDateStr) => {
+    if (!targetId) return lastVisit;
+    const targetTs = getVisitSortTs({ data: visitDateStr }, 0);
+    const candidates = sortedVisitsChrono.filter((v, idx) => {
+      const vid = v.id || `__idx_${(cur.visite_antropometriche || []).indexOf(v)}`;
+      if (vid === targetId) return false;
+      return getVisitSortTs(v, idx) <= targetTs;
+    });
+    return candidates.length > 0 ? candidates[candidates.length - 1] : null;
+  };
+
   const getAntropoParams = () => {
-    let calculatedEta = safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta);
     const dobRaw = cur.anagrafica?.data_nascita || cur.piano_dati?.anagrafica?.data_nascita;
-    if (!calculatedEta && dobRaw) {
-      const parts = String(dobRaw).split(/[\/\-\.]/);
-      if (parts.length === 3) {
-        const isIso = parts[0].length === 4;
-        const d = parseInt(isIso ? parts[2] : parts[0], 10);
-        const m = parseInt(parts[1], 10) - 1;
-        const y = parseInt(isIso ? parts[0] : parts[2], 10);
-        const birth = new Date(y, m, d);
-        if (!isNaN(birth.getTime())) {
-          const now = new Date();
-          calculatedEta = now.getFullYear() - birth.getFullYear();
-          if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) {
-            calculatedEta--;
-          }
-        }
-      }
+    let calculatedEta = computeDecimalAge(dobRaw, antropoForm.dataVisita);
+    if (!calculatedEta) {
+      calculatedEta = safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta);
     }
     const safeEta = calculatedEta > 5 ? calculatedEta : 25;
+    const refPrevVisit = editingVisitId ? getPrevVisitFor(editingVisitId, antropoForm.dataVisita) : lastVisit;
 
     const base = {
       sesso: cur.anagrafica?.sesso || cur.piano_dati?.anagrafica?.sesso || 'M',
@@ -708,8 +797,15 @@ export default function AdminForm({
       caviglia: safeNum(antropoForm.caviglia),
       dataVisita: antropoForm.dataVisita || new Date().toLocaleDateString('it-IT'),
       statoIdratazione: antropoForm.statoIdratazione || 'normale',
+      livelloAttivita: antropoForm.livelloAttivita || getDefaultActivityLevel(),
+      stressSonno: antropoForm.stressSonno || null,
+      ultimoAllenamento: antropoForm.ultimoAllenamento || '',
+      statoAlimentare: antropoForm.statoAlimentare || '',
+      faseCiclo: antropoForm.faseCiclo || '',
+      obiettivoFatPct: safeNum(antropoForm.obiettivoFatPct),
+      obiettivoPesoKg: safeNum(antropoForm.obiettivoPesoKg),
       formulaVersion: 'v3',
-      prevRisultati: lastVisit?.risultati || null,
+      prevRisultati: refPrevVisit?.risultati || null,
     };
 
     return {
@@ -746,34 +842,105 @@ export default function AdminForm({
   };
 
   const handleSaveAntropo = async () => {
-    let res = antropoPreview;
-    if (!res) {
-      const params = getAntropoParams();
-      res = calcolaAntropometria(params);
+    const params = getAntropoParams();
+    const res = calcolaAntropometria(params);
+
+    const existingList = [...(cur.visite_antropometriche || [])];
+    let updatedVisite;
+
+    if (editingVisitId) {
+      updatedVisite = existingList.map((v, idx) => {
+        const vid = v.id || `__idx_${idx}`;
+        if (vid !== editingVisitId) return v;
+        return {
+          ...v,
+          id: v.id || `vis_${Date.now()}`,
+          data: res.dataVisita,
+          timestamp: v.timestamp || getVisitSortTs({ data: res.dataVisita }, Date.now()),
+          risultati: res,
+          input: { ...antropoForm },
+        };
+      });
+    } else {
+      const nuovaVisita = {
+        id: `vis_${Date.now()}`,
+        data: res.dataVisita,
+        timestamp: Date.now(),
+        risultati: res,
+        input: { ...antropoForm },
+      };
+      updatedVisite = [...existingList, nuovaVisita];
     }
 
-    const nuovaVisita = {
-      id: `vis_${Date.now()}`,
-      data: res.dataVisita,
-      timestamp: Date.now(),
-      risultati: res,
-      input: { ...antropoForm },
-    };
+    // Riallinea cronologicamente tutte le visite (cosi' un edit su visita passata aggiorna la catena FFM delle successive)
+    const indexedSave = updatedVisite.map((v, idx) => ({ v, idx, ts: getVisitSortTs(v, idx) }));
+    indexedSave.sort((a, b) => (a.ts - b.ts) || ((a.v?.timestamp || 0) - (b.v?.timestamp || 0)) || (a.idx - b.idx));
+    let chainPrev = null;
+    const dobNow = cur.piano_dati?.anagrafica?.data_nascita || cur.anagrafica?.data_nascita || '';
+    const syncedVisite = indexedSave.map(({ v }) => {
+      const vin = v.input || {};
+      const vr = v.risultati || {};
+      const hasRaw = safeNum(vin.tricipite || vr.pliche?.tricipite) > 0;
+      if (!hasRaw) {
+        if (vr.grasso) chainPrev = vr;
+        return v;
+      }
+      const vEta = computeDecimalAge(dobNow, v.data || vin.dataVisita) || safeNum(vr.eta) || 25;
+      const cosR = safeNum(vin.cosciaRadice || vr.circ?.cosciaRadice) || 54;
+      const reRes = calcolaAntropometria({
+        formulaVersion: 'v3',
+        statoIdratazione: vin.statoIdratazione || vr.statoIdratazione || 'normale',
+        livelloAttivita: vin.livelloAttivita || vr.livelloAttivita || getDefaultActivityLevel(),
+        stressSonno: vin.stressSonno ?? vr.contesto?.stressSonno ?? null,
+        ultimoAllenamento: vin.ultimoAllenamento || vr.contesto?.ultimoAllenamento || '',
+        statoAlimentare: vin.statoAlimentare || vr.contesto?.statoAlimentare || '',
+        faseCiclo: vin.faseCiclo || vr.contesto?.faseCiclo || '',
+        obiettivoFatPct: safeNum(vin.obiettivoFatPct || vr.targetConsigliati?.obiettivoFatPct),
+        obiettivoPesoKg: safeNum(vin.obiettivoPesoKg || vr.targetConsigliati?.obiettivoPesoKg),
+        prevRisultati: chainPrev,
+        peso: safeNum(vin.peso || vr.peso) || 70,
+        altezza: safeNum(vin.altezza || vr.altezza || cur.anagrafica?.altezza) || 175,
+        sesso: vin.sesso || vr.sesso || cur.anagrafica?.sesso || cur.piano_dati?.anagrafica?.sesso || 'M',
+        eta: vEta,
+        fcr: safeNum(vin.fcr || vr.fcr) || 60,
+        tricipite: safeNum(vin.tricipite ?? vr.pliche?.tricipite),
+        scapola: safeNum(vin.scapola ?? vin.sottoscapola ?? vr.pliche?.scapola),
+        torace: safeNum(vin.torace ?? vr.pliche?.torace),
+        addominale: safeNum(vin.addominale ?? vr.pliche?.addominale),
+        iliaca: safeNum(vin.iliaca ?? vr.pliche?.iliaca),
+        coscia: safeNum(vin.coscia ?? vr.pliche?.coscia),
+        braccio: safeNum(vin.braccio ?? vr.circ?.braccio) || 30,
+        vita: safeNum(vin.vita ?? vr.circ?.vita) || 78,
+        fianchi: safeNum(vin.fianchi ?? vr.circ?.fianchi) || 95,
+        cosciaRadice: cosR,
+        cosciaMediana: safeNum(vin.cosciaMediana ?? vr.circ?.cosciaMediana) || Number((cosR * 0.93).toFixed(1)),
+        cosciaMedianaRepere: String(vin.cosciaMedianaRepere || vr.repereCosciaMediana || '').trim(),
+        polso: safeNum(vin.polso ?? vr.diam?.polso) || 5.5,
+        gomito: safeNum(vin.gomito ?? vr.diam?.gomito) || 6.8,
+        ginocchio: safeNum(vin.ginocchio ?? vr.diam?.ginocchio) || 9.5,
+        caviglia: safeNum(vin.caviglia ?? vr.diam?.caviglia) || 7.0,
+        dataVisita: v.data || vin.dataVisita || '',
+      });
+      chainPrev = reRes;
+      return { ...v, risultati: reRes };
+    });
 
-    const updatedVisite = [...(cur.visite_antropometriche || []), nuovaVisita];
+    const latestVisitAfterSave = syncedVisite.length > 0 ? syncedVisite[syncedVisite.length - 1] : null;
+    const latestPeso = latestVisitAfterSave?.risultati?.peso || res.peso;
+    const latestAltezza = latestVisitAfterSave?.risultati?.altezza || res.altezza;
 
     const nextCur = {
       ...cur,
-      peso_visita: String(res.peso),
-      visite_antropometriche: updatedVisite,
+      peso_visita: String(latestPeso),
+      visite_antropometriche: syncedVisite,
       ha_antropometria: true,
       anagrafica: {
         ...(cur.anagrafica || {}),
-        altezza: String(res.altezza),
+        altezza: String(latestAltezza),
       },
       piano_dati: {
         ...(cur.piano_dati || {}),
-        visite_antropometriche: updatedVisite,
+        visite_antropometriche: syncedVisite,
         ha_antropometria: true,
       },
     };
@@ -795,12 +962,13 @@ export default function AdminForm({
     setTimeout(() => {
       setAntropoSuccessMsg('');
       setShowAntropoModal(false);
+      setEditingVisitId(null);
       setAntropoPreview(null);
     }, 1500);
   };
 
   const handleViewAntropoPdf = async (visit) => {
-    const targetVisit = visit || ((cur.visite_antropometriche || []).length > 0 ? cur.visite_antropometriche[cur.visite_antropometriche.length - 1] : null);
+    const targetVisit = visit || lastVisit || ((cur.visite_antropometriche || []).length > 0 ? cur.visite_antropometriche[cur.visite_antropometriche.length - 1] : null);
     if (!targetVisit || !targetVisit.risultati?.grasso) return;
     try {
       const pdfLang = (cur.piano_dati?.lingua || 'it') === 'it' ? 'it' : 'en';
@@ -812,6 +980,51 @@ export default function AdminForm({
       });
     } catch (err) {
       setAntropoSuccessMsg(`⚠️ Errore apertura PDF: ${err?.message || 'Riprova'}`);
+      setTimeout(() => setAntropoSuccessMsg(''), 3500);
+    }
+  };
+
+  const findComparisonVisits = (visit = null) => {
+    if (sortedVisitsChrono.length === 0) return { curVisit: null, prevVisit: null, yearAgoVisit: null };
+    let idx = visit
+      ? sortedVisitsChrono.findIndex((v) => v === visit || (visit?.id && v.id === visit.id))
+      : sortedVisitsChrono.length - 1;
+    if (idx < 0) idx = sortedVisitsChrono.length - 1;
+    const curVisit = sortedVisitsChrono[idx];
+    const prevVisit = idx > 0 ? sortedVisitsChrono[idx - 1] : null;
+    const curTs = getVisitSortTs(curVisit, idx);
+    const dayMs = 86400000;
+    let yearAgoVisit = null;
+    let bestDiff = Infinity;
+    for (let i = 0; i < idx; i++) {
+      const cand = sortedVisitsChrono[i];
+      if (cand === prevVisit) continue;
+      const candTs = getVisitSortTs(cand, i);
+      const daysDiff = (curTs - candTs) / dayMs;
+      if (daysDiff >= 305 && daysDiff <= 425) {
+        const distFrom365 = Math.abs(daysDiff - 365);
+        if (distFrom365 < bestDiff) {
+          bestDiff = distFrom365;
+          yearAgoVisit = cand;
+        }
+      }
+    }
+    return { curVisit, prevVisit, yearAgoVisit };
+  };
+
+  const handleViewDoctorClinicalPdf = async (visit = null) => {
+    const { curVisit, prevVisit, yearAgoVisit } = findComparisonVisits(visit);
+    if (!curVisit || !curVisit.risultati?.grasso) return;
+    try {
+      await openDoctorClinicalPdf({
+        norm: cur,
+        curVisit,
+        prevVisit,
+        yearAgoVisit,
+        mode: 'open',
+      });
+    } catch (err) {
+      setAntropoSuccessMsg(`⚠️ Errore apertura PDF Clinico: ${err?.message || 'Riprova'}`);
       setTimeout(() => setAntropoSuccessMsg(''), 3500);
     }
   };
@@ -880,36 +1093,26 @@ export default function AdminForm({
       const inputSum = tri + sca + tor + add + ili + cos;
 
       if (inputSum > 0) {
-        let etaCalc = parseNum(inp.eta, 0);
         const dataNascita = cur.piano_dati?.anagrafica?.data_nascita || cur.anagrafica?.data_nascita || '';
-        if (!etaCalc && dataNascita) {
-          const parts = dataNascita.split(/[-/.]/);
-          if (parts.length === 3) {
-            const bDate = parts[0].length === 4
-              ? new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10))
-              : new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
-            if (!isNaN(bDate.getTime())) {
-              let refDate = new Date();
-              const vDateStr = v.data || inp.dataVisita;
-              if (vDateStr) {
-                const vp = vDateStr.split(/[-/.]/);
-                if (vp.length === 3) {
-                  refDate = vp[0].length === 4
-                    ? new Date(parseInt(vp[0], 10), parseInt(vp[1], 10) - 1, parseInt(vp[2], 10))
-                    : new Date(parseInt(vp[2], 10), parseInt(vp[1], 10) - 1, parseInt(vp[0], 10));
-                }
-              }
-              const diffMs = refDate.getTime() - bDate.getTime();
-              etaCalc = Number((diffMs / (365.25 * 24 * 60 * 60 * 1000)).toFixed(1));
-            }
-          }
+        const dobTrim = String(dataNascita || '').trim();
+        const isDobComplete = !dobTrim || /^\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4}$/.test(dobTrim) || /^\d{4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2}$/.test(dobTrim);
+        if (!isDobComplete) return;
+        let etaCalc = computeDecimalAge(dataNascita, v.data || inp.dataVisita);
+        if (!etaCalc || etaCalc <= 0) {
+          etaCalc = parseNum(inp.eta, 0) || parseNum(oldR?.eta, 0) || safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta) || 25;
         }
-        if (!etaCalc || etaCalc <= 0) etaCalc = parseNum(oldR?.eta, 0) || safeNum(cur.anagrafica?.eta) || safeNum(cur.piano_dati?.anagrafica?.eta) || 25;
         const cosRad = parseNum(inp.cosciaRadice, parseNum(ci.cosciaRadice, 54));
         const fallbackAlt = parseNum(cur.anagrafica?.altezza, parseNum(cur.piano_dati?.anagrafica?.altezza, 175));
         const newRes = calcolaAntropometria({
           formulaVersion: 'v3',
           statoIdratazione: inp.statoIdratazione || oldR?.statoIdratazione || 'normale',
+          livelloAttivita: inp.livelloAttivita || oldR?.livelloAttivita || getDefaultActivityLevel(),
+          stressSonno: inp.stressSonno ?? oldR?.contesto?.stressSonno ?? null,
+          ultimoAllenamento: inp.ultimoAllenamento || oldR?.contesto?.ultimoAllenamento || '',
+          statoAlimentare: inp.statoAlimentare || oldR?.contesto?.statoAlimentare || '',
+          faseCiclo: inp.faseCiclo || oldR?.contesto?.faseCiclo || '',
+          obiettivoFatPct: parseNum(inp.obiettivoFatPct, parseNum(oldR?.targetConsigliati?.obiettivoFatPct, 0)),
+          obiettivoPesoKg: parseNum(inp.obiettivoPesoKg, parseNum(oldR?.targetConsigliati?.obiettivoPesoKg, 0)),
           prevRisultati: prevV3Res,
           peso: parseNum(inp.peso, parseNum(oldR?.peso, cur.peso_visita || 70)),
           altezza: parseNum(inp.altezza, parseNum(oldR?.altezza, fallbackAlt)),
@@ -938,6 +1141,7 @@ export default function AdminForm({
 
         const needsRepair = !oldR
           || oldR.formulaVersion !== 'v3'
+          || Math.abs((oldR.eta || 0) - newRes.eta) > 0.2
           || (Math.abs(inputSum - 44) > 1 && oldR.sommaPliche === 44)
           || Math.abs((oldR.grasso?.pct || 0) - newRes.grasso.pct) > 0.15
           || Math.abs((oldR.ossa?.kg || 0) - newRes.ossa.kg) > 0.15
@@ -971,7 +1175,7 @@ export default function AdminForm({
         return nextCur;
       });
     }
-  }, [cur.codice]);
+  }, [cur.codice, cur.anagrafica?.data_nascita]);
 
   // Carica libreria integratori frequenti salvata
   useEffect(() => {
@@ -3576,6 +3780,26 @@ export default function AdminForm({
                     📄 Vedi PDF
                   </Text>
                 </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    s.btn,
+                    {
+                      marginTop: 0,
+                      paddingVertical: 8,
+                      paddingHorizontal: 12,
+                      backgroundColor: '#78350F',
+                      borderColor: '#D97706',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                    },
+                  ]}
+                  onPress={() => handleViewDoctorClinicalPdf()}
+                >
+                  <Text style={[s.btnTxt, { color: '#FEF3C7', fontSize: 12, fontWeight: 'bold' }]}>
+                    🔒 PDF Clinico
+                  </Text>
+                </TouchableOpacity>
               </>
             ) : null}
             <TouchableOpacity
@@ -3660,12 +3884,24 @@ export default function AdminForm({
                     <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#0F172A' }}>
                       📅 Visita del {v.data} ({r.peso || cur.peso_visita} kg)
                     </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <TouchableOpacity
+                        onPress={() => handleEditVisit(v)}
+                        style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FCD34D', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}
+                      >
+                        <Text style={{ fontSize: 11.5, color: '#92400E', fontWeight: 'bold' }}>✏️ Modifica</Text>
+                      </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => handleViewAntropoPdf(v)}
                         style={{ backgroundColor: '#E0F2FE', borderWidth: 1, borderColor: '#7DD3FC', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}
                       >
                         <Text style={{ fontSize: 11.5, color: '#0369A1', fontWeight: 'bold' }}>📄 Vedi PDF</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleViewDoctorClinicalPdf(v)}
+                        style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}
+                      >
+                        <Text style={{ fontSize: 11.5, color: '#92400E', fontWeight: 'bold' }}>🔒 Clinico</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => handleDeleteVisit(v.id)} style={{ padding: 2 }}>
                         <Text style={{ fontSize: 12, color: '#EF4444', fontWeight: 'bold' }}>🗑️ Elimina</Text>
@@ -5018,13 +5254,15 @@ export default function AdminForm({
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
               <View>
                 <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#0F172A' }}>
-                  {lastVisit ? `🩺 Visita di Controllo (Visita #${(cur.visite_antropometriche || []).length + 1})` : '🩺 Nuova Visita Antropometrica (Prima Visita)'}
+                  {editingVisitId
+                    ? `✏️ Modifica Visita del ${antropoForm.dataVisita || '-'}`
+                    : (lastVisit ? `🩺 Visita di Controllo (Visita #${(cur.visite_antropometriche || []).length + 1})` : '🩺 Nuova Visita Antropometrica (Prima Visita)')}
                 </Text>
                 <Text style={{ fontSize: 12, color: '#64748B' }}>
                   {cur.anagrafica?.nome ? `${cur.anagrafica.nome} ${cur.anagrafica.cognome || ''}` : cur.codice}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setShowAntropoModal(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity onPress={() => { setShowAntropoModal(false); setEditingVisitId(null); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Text style={{ fontSize: 14, color: '#94A3B8', fontWeight: 'bold' }}>✕ Chiudi</Text>
               </TouchableOpacity>
             </View>
@@ -5160,6 +5398,52 @@ export default function AdminForm({
                     onChangeText={(v) => setAntropoForm({ ...antropoForm, fcr: v })}
                   />
                 </View>
+                {(() => {
+                  const dobNow = cur.anagrafica?.data_nascita || cur.piano_dati?.anagrafica?.data_nascita;
+                  const decAge = computeDecimalAge(dobNow, antropoForm.dataVisita);
+                  return decAge > 5 ? (
+                    <Text style={{ fontSize: 11, color: '#0369A1', fontWeight: '600', marginTop: 4 }}>
+                      🎂 Età alla visita: <Text style={{ fontWeight: 'bold' }}>{decAge} anni</Text> (da Data di Nascita {dobNow})
+                    </Text>
+                  ) : (
+                    <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5', borderRadius: 6, padding: 6, marginTop: 6 }}>
+                      <Text style={{ fontSize: 11, color: '#B91C1C', fontWeight: 'bold' }}>
+                        ⚠️ Data di nascita mancante in Anagrafica: il calcolo userà 25 anni di default (può alterare % grasso e ossa).
+                      </Text>
+                    </View>
+                  );
+                })()}
+                <View style={{ marginTop: 8 }}>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569', marginBottom: 4 }}>🏃 Profilo Paziente (target & valutazione):</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {[
+                      ['sedentario', '🛋️ Sedentario'],
+                      ['attivo_moderato', '🚶 Attivo Moderato'],
+                      ['attivo_intenso', '🏃 Attivo Intenso'],
+                      ['atleta', '🏅 Atleta'],
+                    ].map(([val, lbl]) => {
+                      const rawCurLvl = antropoForm.livelloAttivita || getDefaultActivityLevel();
+                      const normCurLvl = rawCurLvl === 'attivo' ? 'attivo_moderato' : rawCurLvl;
+                      const act = normCurLvl === val;
+                      return (
+                        <TouchableOpacity
+                          key={val}
+                          onPress={() => setAntropoForm({ ...antropoForm, livelloAttivita: val })}
+                          style={{
+                            paddingVertical: 5,
+                            paddingHorizontal: 9,
+                            borderRadius: 7,
+                            borderWidth: 1,
+                            borderColor: act ? '#15803D' : '#CBD5E1',
+                            backgroundColor: act ? '#DCFCE7' : '#FFFFFF',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: act ? 'bold' : '600', color: act ? '#166534' : '#475569' }}>{lbl}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
                 <View style={{ marginTop: 8 }}>
                   <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569', marginBottom: 4 }}>💧 Stato Idratazione / Glicogeno alla visita:</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -5186,6 +5470,155 @@ export default function AdminForm({
                         </TouchableOpacity>
                       );
                     })}
+                  </View>
+                </View>
+
+                {/* Contesto Visita Rapido */}
+                <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#0369A1', marginBottom: 6 }}>📝 Contesto Visita (compare nel PDF):</Text>
+                  <View style={{ marginBottom: 6 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569', marginBottom: 3 }}>😴 Voto Sonno / Stress (1 = pessimo, 5 = ottimo):</Text>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {[1, 2, 3, 4, 5].map((num) => {
+                        const act = Number(antropoForm.stressSonno) === num;
+                        return (
+                          <TouchableOpacity
+                            key={num}
+                            onPress={() => setAntropoForm({ ...antropoForm, stressSonno: act ? null : num })}
+                            style={{
+                              width: 32,
+                              height: 28,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: act ? '#7C3AED' : '#CBD5E1',
+                              backgroundColor: act ? '#EDE9FE' : '#FFFFFF',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: act ? '#5B21B6' : '#475569' }}>{num}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                  <View style={{ marginBottom: 6 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569', marginBottom: 3 }}>🏋️ Ultimo Allenamento:</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {[
+                        ['riposo', '🛋️ Riposo 24h+'],
+                        ['ieri', '🏋️ Allenato ieri'],
+                        ['oggi', '⚡ Allenato oggi'],
+                      ].map(([val, lbl]) => {
+                        const act = antropoForm.ultimoAllenamento === val;
+                        return (
+                          <TouchableOpacity
+                            key={val}
+                            onPress={() => setAntropoForm({ ...antropoForm, ultimoAllenamento: act ? '' : val })}
+                            style={{
+                              paddingVertical: 4,
+                              paddingHorizontal: 8,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: act ? '#0284C7' : '#CBD5E1',
+                              backgroundColor: act ? '#E0F2FE' : '#FFFFFF',
+                            }}
+                          >
+                            <Text style={{ fontSize: 10.5, fontWeight: act ? 'bold' : '600', color: act ? '#0369A1' : '#475569' }}>{lbl}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                  <View style={{ marginBottom: String(cur.anagrafica?.sesso || cur.piano_dati?.anagrafica?.sesso || 'M').toUpperCase() === 'F' ? 6 : 0 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569', marginBottom: 3 }}>🍽️ Stato Alimentare alla visita:</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {[
+                        ['digiuno', '🌅 Digiuno'],
+                        ['normale', '🍽️ Normale'],
+                        ['post_pasto', '🍲 Post-pasto'],
+                      ].map(([val, lbl]) => {
+                        const act = antropoForm.statoAlimentare === val;
+                        return (
+                          <TouchableOpacity
+                            key={val}
+                            onPress={() => setAntropoForm({ ...antropoForm, statoAlimentare: act ? '' : val })}
+                            style={{
+                              paddingVertical: 4,
+                              paddingHorizontal: 8,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: act ? '#0284C7' : '#CBD5E1',
+                              backgroundColor: act ? '#E0F2FE' : '#FFFFFF',
+                            }}
+                          >
+                            <Text style={{ fontSize: 10.5, fontWeight: act ? 'bold' : '600', color: act ? '#0369A1' : '#475569' }}>{lbl}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                  {String(cur.anagrafica?.sesso || cur.piano_dati?.anagrafica?.sesso || 'M').toUpperCase() === 'F' ? (
+                    <View>
+                      <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569', marginBottom: 3 }}>🌸 Fase del Ciclo:</Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                        {[
+                          ['normale', 'Normale'],
+                          ['ovulazione', 'Ovulazione'],
+                          ['premestruale', 'Premestruale'],
+                          ['ciclo', 'Ciclo'],
+                        ].map(([val, lbl]) => {
+                          const act = antropoForm.faseCiclo === val;
+                          return (
+                            <TouchableOpacity
+                              key={val}
+                              onPress={() => setAntropoForm({ ...antropoForm, faseCiclo: act ? '' : val })}
+                              style={{
+                                paddingVertical: 4,
+                                paddingHorizontal: 8,
+                                borderRadius: 6,
+                                borderWidth: 1,
+                                borderColor: act ? '#DB2777' : '#CBD5E1',
+                                backgroundColor: act ? '#FCE7F3' : '#FFFFFF',
+                              }}
+                            >
+                              <Text style={{ fontSize: 10.5, fontWeight: act ? 'bold' : '600', color: act ? '#9D174D' : '#475569' }}>{lbl}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* Obiettivi Personalizzati */}
+                <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#15803D', marginBottom: 4 }}>🎯 Obiettivi Personalizzati (opzionale — compare nel PDF):</Text>
+                  <View style={s.row}>
+                    <View style={{ flex: 1, marginRight: 6 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569' }}>% Grasso Target:</Text>
+                      <TextInput
+                        style={s.tInp}
+                        keyboardType="numeric"
+                        placeholder={
+                          (antropoForm.livelloAttivita || getDefaultActivityLevel()) === 'atleta'
+                            ? (String(cur.anagrafica?.sesso || cur.piano_dati?.anagrafica?.sesso || 'M').toUpperCase() === 'F' ? 'default 13%' : 'default 7%')
+                            : 'automatico'
+                        }
+                        value={String(antropoForm.obiettivoFatPct || '')}
+                        onChangeText={(v) => setAntropoForm({ ...antropoForm, obiettivoFatPct: v })}
+                      />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 6 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#475569' }}>Peso Target (kg):</Text>
+                      <TextInput
+                        style={s.tInp}
+                        keyboardType="numeric"
+                        placeholder="automatico"
+                        value={String(antropoForm.obiettivoPesoKg || '')}
+                        onChangeText={(v) => setAntropoForm({ ...antropoForm, obiettivoPesoKg: v })}
+                      />
+                    </View>
                   </View>
                 </View>
               </View>
@@ -5316,9 +5749,17 @@ export default function AdminForm({
                   <Text style={{ fontSize: 12, color: '#0F172A', marginBottom: 6 }}>
                     💧 <Text style={{ fontWeight: 'bold' }}>Liquidi / Altro:</Text> {antropoPreview.altro.kg} kg ({antropoPreview.altro.pct}%)
                   </Text>
+                  {antropoPreview.targetConsigliati?.pesoTargetKg ? (
+                    <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 6, padding: 6, marginBottom: 6 }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534' }}>
+                        🎯 {antropoPreview.targetConsigliati.isCustom ? 'Obiettivo Personalizzato' : 'Obiettivo Profilo'}: {antropoPreview.targetConsigliati.pesoTargetKg} kg • {antropoPreview.targetConsigliati.fatPct}% grasso (Grasso {antropoPreview.targetConsigliati.deltaFatKg >= 0 ? '+' : ''}{antropoPreview.targetConsigliati.deltaFatKg} kg, Magra {antropoPreview.targetConsigliati.deltaMuscKg >= 0 ? '+' : ''}{antropoPreview.targetConsigliati.deltaMuscKg} kg)
+                      </Text>
+                    </View>
+                  ) : null}
 
                   {(() => {
-                    const prevR = lastVisit?.risultati;
+                    const compVisit = editingVisitId ? getPrevVisitFor(editingVisitId, antropoForm.dataVisita) : lastVisit;
+                    const prevR = compVisit?.risultati;
                     if (!prevR) return null;
                     const fmtD = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
                     const dPeso = safeNum(antropoPreview.peso) - safeNum(prevR.peso);
@@ -5326,7 +5767,7 @@ export default function AdminForm({
                     const dFat = safeNum(antropoPreview.grasso?.kg) - safeNum(prevR.grasso?.kg);
                     const dAltro = safeNum(antropoPreview.altro?.kg) - safeNum(prevR.altro?.kg);
 
-                    const lastInp = getLastVisitData() || {};
+                    const lastInp = extractVisitFormData(compVisit) || {};
                     const dMed = safeNum(antropoForm.cosciaMediana) > 0 && safeNum(lastInp.cosciaMediana) > 0
                       ? safeNum(antropoForm.cosciaMediana) - safeNum(lastInp.cosciaMediana)
                       : 0;
@@ -5371,7 +5812,7 @@ export default function AdminForm({
                       <View style={{ marginBottom: 6 }}>
                         <View style={{ backgroundColor: '#EFF6FF', borderRadius: 6, padding: 7, marginBottom: warnings.length > 0 ? 6 : 0 }}>
                           <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E40AF', marginBottom: 2 }}>
-                            📈 Delta vs visita precedente ({lastVisit.data || '-'}):
+                            📈 Delta vs visita precedente ({compVisit.data || '-'}):
                           </Text>
                           <Text style={{ fontSize: 11, color: '#1E3A8A' }}>
                             Peso {fmtD(dPeso)} kg • Muscolo {fmtD(dMusc)} kg • Grasso {fmtD(dFat)} kg • Liquidi/Altro {fmtD(dAltro)} kg
@@ -5445,7 +5886,9 @@ export default function AdminForm({
                 style={[s.btn, { backgroundColor: LIME_DARK, borderColor: '#3F6212', marginVertical: 10 }]}
                 onPress={handleSaveAntropo}
               >
-                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 15 }]}>💾 Salva Visita nello Storico</Text>
+                <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 15 }]}>
+                  {editingVisitId ? '💾 Salva Modifiche Visita' : '💾 Salva Visita nello Storico'}
+                </Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
