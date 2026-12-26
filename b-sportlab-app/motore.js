@@ -664,6 +664,7 @@ export const normalizePaziente = (p) => {
             { id: 'w2', nome: 'Allenamento B (Corsa / Cardio)', delta_kcal: '450' },
           ],
       data_fine_fitness: String(piano.data_fine_fitness || '').trim(),
+      data_fine_atleta: String(piano.data_fine_atleta || '').trim(),
       // 3. Atleta
       bmr_base: String(piano.bmr_base ?? '1500'),
       coeff_laf: String(piano.coeff_laf ?? '1.2'),
