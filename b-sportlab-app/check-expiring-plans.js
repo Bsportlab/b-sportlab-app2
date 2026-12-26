@@ -79,13 +79,12 @@ module.exports = async function handler(req, res) {
     const [ty, tm, td] = tomorrowIso.split('-');
     const tomorrowDMY = `${td}/${tm}/${ty}`;
 
-    // Tiene solo l'ultimo piano per ogni patient_id ed esclude chi è in gestione autonoma
+    // Tiene solo l'ultimo piano per ogni patient_id
     const latestByPatient = new Map();
     for (const p of pazienti) {
       const piano = p.piano_dati || {};
       const metodo = piano.metodo || p.metodo || '';
       if (metodo !== 'ATLETA' && metodo !== 'KJ' && metodo !== 'FITNESS') continue;
-      if ((metodo === 'ATLETA' || metodo === 'KJ') && piano.allow_self_kj_atleta) continue;
 
       const key = p.patient_id || piano.patient_id || p.codice;
       const prev = latestByPatient.get(key);
@@ -104,6 +103,8 @@ module.exports = async function handler(req, res) {
       let rawEndDate = '';
       if (metodo === 'FITNESS') {
         rawEndDate = String(piano.data_fine_fitness || '').trim();
+      } else if (piano.allow_self_kj_atleta) {
+        rawEndDate = String(piano.data_fine_atleta || '').trim();
       } else {
         const days = piano.giorni_atleta;
         if (!Array.isArray(days) || days.length === 0) continue;
@@ -119,7 +120,7 @@ module.exports = async function handler(req, res) {
         expiringTomorrow.push({
           codice: p.codice,
           fullName,
-          metodo: metodo === 'FITNESS' ? 'Fitness' : 'Atleta',
+          metodo: metodo === 'FITNESS' ? 'Fitness' : (piano.allow_self_kj_atleta ? 'Atleta Autogestito' : 'Atleta'),
           endDate: rawEndDate || tomorrowDMY,
         });
       }
