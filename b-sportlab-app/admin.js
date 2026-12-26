@@ -323,8 +323,10 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
   const openNewWithMetodo = (targetMetodo = 'BENESSERE') => {
     setMsg('');
     setShowNewModal(false);
+    const existingCodesList = list.map((p) => p.codice).filter(Boolean);
+    const autoInitCode = generaNuovoCodicePiano({ anagrafica: {} }, existingCodesList);
     const norm = normalizePaziente({
-      codice: '',
+      codice: autoInitCode,
       attivo: true,
       peso_visita: '',
       metodo: targetMetodo,
@@ -387,12 +389,15 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     setLoading(true);
     setMsg('');
     try {
-      const nextCode = cur.codice ? cur.codice.trim().toUpperCase() : '';
+      const existingCodesList = list.map((p) => p.codice).filter(Boolean);
+      const rawNextCode = cur.codice ? cur.codice.trim().toUpperCase() : '';
+      const nextCode = rawNextCode || (cur._isNew ? generaNuovoCodicePiano(cur, existingCodesList) : '');
+      const payloadToSave = nextCode && nextCode !== rawNextCode ? { ...cur, codice: nextCode } : cur;
       const prevCode = cur._initialCodice ? cur._initialCodice.trim().toUpperCase() : '';
       if (!cur._isNew && prevCode && nextCode && prevCode !== nextCode) {
         await rinominaCodicePaziente(prevCode, nextCode);
       }
-      await savePaziente(cur);
+      await savePaziente(payloadToSave);
       if (nextCode) {
         setCur((prev) => {
           if (!prev) return prev;
