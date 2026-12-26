@@ -1201,9 +1201,15 @@ const allTargetDays = useMemo(() => {
     return athleteDays[athleteDays.length - 2];
   }, [normPaz?.metodo, athleteDays]);
 
-  const fitnessEndInfo = useMemo(() => {
-    if (normPaz?.metodo !== 'FITNESS') return null;
-    const raw = String(normPaz?.piano_dati?.data_fine_fitness || '').trim();
+  const customPlanEndInfo = useMemo(() => {
+    let raw = '';
+    if (normPaz?.metodo === 'FITNESS') {
+      raw = String(normPaz?.piano_dati?.data_fine_fitness || '').trim();
+    } else if (normPaz?.metodo === 'ATLETA' && normPaz?.allow_self_kj_atleta) {
+      raw = String(normPaz?.piano_dati?.data_fine_atleta || '').trim();
+    } else {
+      return null;
+    }
     const endIso = toIsoDateKey(raw, '');
     if (!endIso) return null;
     const [ey, em, ed] = endIso.split('-').map((n) => parseInt(n, 10));
@@ -1217,24 +1223,75 @@ const allTargetDays = useMemo(() => {
       date: `${String(ed).padStart(2, '0')}/${String(em).padStart(2, '0')}/${ey}`,
       diff,
     };
-  }, [normPaz?.metodo, normPaz?.piano_dati?.data_fine_fitness, todayIsoKey]);
+  }, [normPaz?.metodo, normPaz?.allow_self_kj_atleta, normPaz?.piano_dati?.data_fine_fitness, normPaz?.piano_dati?.data_fine_atleta, todayIsoKey]);
 
   const isPenultimateDay = useMemo(() => {
-    if (normPaz?.metodo === 'FITNESS') {
-      return fitnessEndInfo?.diff === 1;
+    if (customPlanEndInfo) {
+      return customPlanEndInfo.diff === 1;
     }
     if (!penultimateDay || normPaz?.allow_self_kj_atleta) return false;
     return todayDMY === penultimateDay.data || activeAthleteDay?.id === penultimateDay.id;
-  }, [normPaz?.metodo, fitnessEndInfo, penultimateDay, todayDMY, activeAthleteDay, normPaz?.allow_self_kj_atleta]);
+  }, [customPlanEndInfo, penultimateDay, todayDMY, activeAthleteDay, normPaz?.allow_self_kj_atleta]);
 
   const isPlanExpired = useMemo(() => {
-    if (normPaz?.metodo === 'FITNESS') {
-      return Boolean(fitnessEndInfo && fitnessEndInfo.diff < 0);
+    if (customPlanEndInfo) {
+      return customPlanEndInfo.diff < 0;
     }
     if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0 || normPaz?.allow_self_kj_atleta) return false;
     const lastDay = athleteDays[athleteDays.length - 1];
     return M.isDateAfter(todayDMY, lastDay.data);
-  }, [normPaz?.metodo, fitnessEndInfo, athleteDays, todayDMY, normPaz?.allow_self_kj_atleta]);
+  }, [customPlanEndInfo, normPaz?.metodo, athleteDays, todayDMY, normPaz?.allow_self_kj_atleta]);
+
+  const renderExpiredPlanBanner = (marginBottom = 10) => {
+    if (!((normPaz?.metodo === 'ATLETA' || normPaz?.metodo === 'FITNESS') && isPlanExpired)) return null;
+    const hasCustomEnd = Boolean(customPlanEndInfo);
+    return (
+      <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom }]}>
+        <Text style={[s.wTit, { color: '#1E40AF' }]}>
+          {hasCustomEnd
+            ? (lang === 'de' ? '📅 Programm beendet' : lang === 'fr' ? '📅 Programme terminé' : lang === 'en' ? '📅 Program Ended' : '📅 Piano Terminato')
+            : (t.microcycleEndedTitle || '📅 Microciclo Terminato')}
+        </Text>
+        <Text style={[s.wSub, { color: '#1D4ED8' }]}>
+          {hasCustomEnd
+            ? (lang === 'de'
+                ? `Dein Programm endete am ${customPlanEndInfo.date}. Bis zum neuen Plan von Federico Baldassarre kannst du die aktuellen Parameter weiterhin normal nutzen.`
+                : lang === 'fr'
+                ? `Votre programme s'est terminé le ${customPlanEndInfo.date}. En attendant le nouveau plan de Federico Baldassarre, vous pouvez continuer avec les paramètres actuels.`
+                : lang === 'en'
+                ? `Your program ended on ${customPlanEndInfo.date}. While waiting for Federico Baldassarre’s new plan, you can keep using your current settings.`
+                : `Il programma corrente è terminato il ${customPlanEndInfo.date}. In attesa del nuovo piano di Federico Baldassarre, puoi continuare ad usare normalmente i parametri attuali.`)
+            : (t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:')}
+        </Text>
+      </View>
+    );
+  };
+
+  const renderRenewalReminderBanner = (endLabel) => (
+    <View style={[s.wBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706', marginTop: 12, marginBottom: 4 }]}>
+      <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Piano'}</Text>
+      <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
+        {lang === 'de'
+          ? `Dein Programm endet morgen (${endLabel}). Schreib Federico Baldassarre auf WhatsApp für den nächsten Zyklus:`
+          : lang === 'fr'
+          ? `Votre programme se termine demain (${endLabel}). Prévenez Federico Baldassarre sur WhatsApp pour préparer le prochain cycle :`
+          : lang === 'en'
+          ? `Your program ends tomorrow (${endLabel}). Message Federico Baldassarre on WhatsApp to prepare the next cycle:`
+          : `Domani finisce il tuo programma (${endLabel}). Avvisa Federico Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
+      </Text>
+      <TouchableOpacity
+        style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 8, marginTop: 0 }]}
+        onPress={() => {
+          const msg = t?.penultimateWaMsg || 'Ciao Federico Baldassarre, domani finisce il mio programma per B-sportlab. Vorrei accordarmi per il prossimo ciclo.';
+          Linking.openURL(`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(msg)}`);
+        }}
+      >
+        <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 13 }]}>
+          {t?.notifyWaBtn || '📲 Avvisa Federico Baldassarre su WhatsApp'}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
 
   const activeAthleteDayKey = normPaz?.metodo === 'ATLETA' && activeAthleteDay
     ? (activeAthleteDay.id || activeAthleteDay.data || null)
@@ -1897,26 +1954,7 @@ const allTargetDays = useMemo(() => {
           </View>
 
           {/* Avviso piano scaduto (Atleta / Fitness) */}
-          {(normPaz?.metodo === 'ATLETA' || normPaz?.metodo === 'FITNESS') && isPlanExpired ? (
-            <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 12 }]}>
-              <Text style={[s.wTit, { color: '#1E40AF' }]}>
-                {normPaz?.metodo === 'FITNESS'
-                  ? (lang === 'de' ? '📅 Programm beendet' : lang === 'fr' ? '📅 Programme terminé' : lang === 'en' ? '📅 Program Ended' : '📅 Piano Terminato')
-                  : (t.microcycleEndedTitle || '📅 Microciclo Terminato')}
-              </Text>
-              <Text style={[s.wSub, { color: '#1D4ED8' }]}>
-                {normPaz?.metodo === 'FITNESS'
-                  ? (lang === 'de'
-                      ? `Dein Programm endete am ${fitnessEndInfo?.date || '-'}. Bis zum neuen Plan von Federico Baldassarre kannst du die aktuellen Parameter weiterhin normal nutzen.`
-                      : lang === 'fr'
-                      ? `Votre programme s'est terminé le ${fitnessEndInfo?.date || '-'}. En attendant le nouveau plan de Federico Baldassarre, vous pouvez continuer avec les paramètres actuels.`
-                      : lang === 'en'
-                      ? `Your program ended on ${fitnessEndInfo?.date || '-'}. While waiting for Federico Baldassarre’s new plan, you can keep using your current settings.`
-                      : `Il programma corrente è terminato il ${fitnessEndInfo?.date || '-'}. In attesa del nuovo piano di Federico Baldassarre, puoi continuare ad usare normalmente i parametri attuali.`)
-                  : (t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:')}
-              </Text>
-            </View>
-          ) : null}
+          {renderExpiredPlanBanner(12)}
 
           {/* DOMANDA 1 IN BASE AL PROFILO */}
           {normPaz?.metodo === 'BENESSERE' ? (
@@ -2074,31 +2112,9 @@ const allTargetDays = useMemo(() => {
                 </View>
               ) : null}
 
-              {isPenultimateDay && normPaz?.metodo === 'FITNESS' ? (
-                <View style={[s.wBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706', marginTop: 12, marginBottom: 4 }]}>
-                  <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Piano'}</Text>
-                  <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
-                    {lang === 'de'
-                      ? `Dein Programm endet morgen (${fitnessEndInfo?.date || '-'}). Schreib Federico Baldassarre auf WhatsApp für den nächsten Zyklus:`
-                      : lang === 'fr'
-                      ? `Votre programme se termine demain (${fitnessEndInfo?.date || '-'}). Prévenez Federico Baldassarre sur WhatsApp pour préparer le prochain cycle :`
-                      : lang === 'en'
-                      ? `Your program ends tomorrow (${fitnessEndInfo?.date || '-'}). Message Federico Baldassarre on WhatsApp to prepare the next cycle:`
-                      : `Domani finisce il tuo programma (${fitnessEndInfo?.date || '-'}). Avvisa Federico Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
-                  </Text>
-                  <TouchableOpacity
-                    style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 8, marginTop: 0 }]}
-                    onPress={() => {
-                      const msg = t?.penultimateWaMsg || 'Ciao Federico Baldassarre, domani finisce il mio programma per B-sportlab. Vorrei accordarmi per il prossimo ciclo.';
-                      Linking.openURL(`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(msg)}`);
-                    }}
-                  >
-                    <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 13 }]}>
-                      {t?.notifyWaBtn || '📲 Avvisa Federico Baldassarre su WhatsApp'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
+              {isPenultimateDay && normPaz?.metodo === 'FITNESS' && customPlanEndInfo
+                ? renderRenewalReminderBanner(customPlanEndInfo.date)
+                : null}
             </View>
           ) : normPaz?.metodo === 'ATLETA' ? (
             <View style={s.card}>
@@ -2171,31 +2187,9 @@ const allTargetDays = useMemo(() => {
               ) : null}
 
               {/* Banner Promemoria Rinnovo Microciclo (mostrato solo qui all'apertura del giorno) */}
-              {isPenultimateDay && penultimateDay ? (
-                <View style={[s.wBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706', marginTop: 12, marginBottom: 4 }]}>
-                  <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Microciclo'}</Text>
-                  <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
-                    {lang === 'de'
-                      ? `Dein Programm endet morgen (${trDayLabel(penultimateDay.nome, lang)}). Schreib Federico Baldassarre auf WhatsApp für den nächsten Zyklus:`
-                      : lang === 'fr'
-                      ? `Votre programme se termine demain (${trDayLabel(penultimateDay.nome, lang)}). Prévenez Federico Baldassarre sur WhatsApp pour préparer le prochain cycle :`
-                      : lang === 'en'
-                      ? `Your program ends tomorrow (${trDayLabel(penultimateDay.nome, lang)}). Message Federico Baldassarre on WhatsApp to prepare the next cycle:`
-                      : `Domani finisce il tuo programma (${penultimateDay.nome}). Avvisa Federico Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
-                  </Text>
-                  <TouchableOpacity
-                    style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 8, marginTop: 0 }]}
-                    onPress={() => {
-                      const msg = t?.penultimateWaMsg || 'Ciao Federico Baldassarre, domani finisce il mio programma per B-sportlab. Vorrei accordarmi per il prossimo ciclo.';
-                      Linking.openURL(`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(msg)}`);
-                    }}
-                  >
-                    <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 13 }]}>
-                      {t?.notifyWaBtn || '📲 Avvisa Federico Baldassarre su WhatsApp'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
+              {isPenultimateDay && (customPlanEndInfo || penultimateDay)
+                ? renderRenewalReminderBanner(customPlanEndInfo ? customPlanEndInfo.date : trDayLabel(penultimateDay?.nome || '', lang))
+                : null}
             </View>
           ) : null}
 
@@ -2424,26 +2418,7 @@ const allTargetDays = useMemo(() => {
             ) : null}
 
             {/* Avviso piano scaduto (Atleta / Fitness) */}
-            {(normPaz?.metodo === 'ATLETA' || normPaz?.metodo === 'FITNESS') && isPlanExpired ? (
-              <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 10 }]}>
-                <Text style={[s.wTit, { color: '#1E40AF' }]}>
-                  {normPaz?.metodo === 'FITNESS'
-                    ? (lang === 'de' ? '📅 Programm beendet' : lang === 'fr' ? '📅 Programme terminé' : lang === 'en' ? '📅 Program Ended' : '📅 Piano Terminato')
-                    : (t.microcycleEndedTitle || '📅 Microciclo Terminato')}
-                </Text>
-                <Text style={[s.wSub, { color: '#1D4ED8' }]}>
-                  {normPaz?.metodo === 'FITNESS'
-                    ? (lang === 'de'
-                        ? `Dein Programm endete am ${fitnessEndInfo?.date || '-'}. Bis zum neuen Plan von Federico Baldassarre kannst du die aktuellen Parameter weiterhin normal nutzen.`
-                        : lang === 'fr'
-                        ? `Votre programme s'est terminé le ${fitnessEndInfo?.date || '-'}. En attendant le nouveau plan de Federico Baldassarre, vous pouvez continuer avec les paramètres actuels.`
-                        : lang === 'en'
-                        ? `Your program ended on ${fitnessEndInfo?.date || '-'}. While waiting for Federico Baldassarre’s new plan, you can keep using your current settings.`
-                        : `Il programma corrente è terminato il ${fitnessEndInfo?.date || '-'}. In attesa del nuovo piano di Federico Baldassarre, puoi continuare ad usare normalmente i parametri attuali.`)
-                    : (t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:')}
-                </Text>
-              </View>
-            ) : null}
+            {renderExpiredPlanBanner(10)}
 
             {/* Card Unica Compatta: Saluto + Giornata + Idratazione (+ Passi / kJ autonomi / Cambio Rapido) */}
             <View style={[s.card, { borderLeftWidth: 4, borderLeftColor: '#0F172A', paddingVertical: 13, paddingHorizontal: 15, marginBottom: 14 }]}>
