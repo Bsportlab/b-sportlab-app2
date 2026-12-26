@@ -57,10 +57,13 @@ const parseStrictCalendarDate = (raw) => {
 const getPlanEndInfo = (p) => {
   let rawEnd = '';
   if (p.metodo === 'ATLETA') {
-    if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) return null;
-    const days = p.piano_dati?.giorni_atleta;
-    if (!Array.isArray(days) || days.length === 0) return null;
-    rawEnd = days[days.length - 1]?.data || '';
+    if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) {
+      rawEnd = String(p.piano_dati?.data_fine_atleta || '').trim();
+    } else {
+      const days = p.piano_dati?.giorni_atleta;
+      if (!Array.isArray(days) || days.length === 0) return null;
+      rawEnd = days[days.length - 1]?.data || '';
+    }
   } else if (p.metodo === 'FITNESS') {
     rawEnd = String(p.piano_dati?.data_fine_fitness || '').trim();
   } else {
@@ -791,13 +794,11 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
             {/* Riquadro Riepilogo Piani in Scadenza (Domani / Oggi / Scaduti) */}
             {(() => {
               // Per ogni paziente (patient_id), considera solo l'ultimo piano creato/aggiornato
-              // (Atleta con date reali non autogestito + Fitness con data_fine_fitness)
+              // (Atleta date reali / Atleta autogestito con data_fine_atleta / Fitness con data_fine_fitness)
               const latestByPatient = new Map();
               list.forEach((p) => {
                 if (!p.attivo) return;
-                if (p.metodo === 'ATLETA') {
-                  if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) return;
-                } else if (p.metodo !== 'FITNESS') {
+                if (p.metodo !== 'ATLETA' && p.metodo !== 'FITNESS') {
                   return;
                 }
                 const key = p.patient_id || p.codice;
