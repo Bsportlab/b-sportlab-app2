@@ -26,6 +26,36 @@ const DOC_SUPP_STORAGE_KEY = '@bsportlab_doc_supplements_v1';
 
 const safeNum = (v) => parseFloat(String(v ?? 0).replace(',', '.')) || 0;
 
+const formatDateMaskInput = (raw, prev = '') => {
+  const s = String(raw || '');
+  const p = String(prev || '');
+  const isoMatch = s.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  const isDeleting = s.length < p.length;
+  let digits = s.replace(/\D/g, '').slice(0, 8);
+  if (isDeleting && p.endsWith('/') && s === p.slice(0, -1) && digits.length > 0) {
+    digits = digits.slice(0, -1);
+  } else if (!isDeleting && s.endsWith('/')) {
+    if (digits.length === 1) digits = `0${digits}`;
+    else if (digits.length === 3) digits = `${digits.slice(0, 2)}0${digits.slice(2)}`;
+  }
+  if (digits.length < 2) return digits;
+  if (digits.length === 2) {
+    return (!isDeleting || s.endsWith('/')) ? `${digits}/` : digits;
+  }
+  if (digits.length < 4) {
+    return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  }
+  if (digits.length === 4) {
+    return (!isDeleting || s.endsWith('/'))
+      ? `${digits.slice(0, 2)}/${digits.slice(2)}/`
+      : `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  }
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+};
+
 const PROFILI_LIST = [
   {
     id: 'BENESSERE',
@@ -3524,9 +3554,11 @@ export default function AdminForm({
             <Text style={s.lbl}>Data di Nascita:</Text>
             <TextInput
               style={s.tInp}
+              keyboardType="numeric"
+              maxLength={10}
               placeholder="GG/MM/AAAA"
               value={cur.anagrafica?.data_nascita || ''}
-              onChangeText={(v) => updAnagrafica('data_nascita', v)}
+              onChangeText={(v) => updAnagrafica('data_nascita', formatDateMaskInput(v, cur.anagrafica?.data_nascita || ''))}
             />
           </View>
         </View>
@@ -4274,9 +4306,11 @@ export default function AdminForm({
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <TextInput
                   style={[s.inp, { flex: 1, minWidth: 150, marginBottom: 0, backgroundColor: '#FFFFFF', borderColor: '#F59E0B' }]}
+                  keyboardType="numeric"
+                  maxLength={10}
                   placeholder="GG/MM/AAAA (es. 31/01/2027)"
                   value={String(cur.piano_dati?.data_fine_fitness || '')}
-                  onChangeText={(v) => updPianoRoot('data_fine_fitness', v)}
+                  onChangeText={(v) => updPianoRoot('data_fine_fitness', formatDateMaskInput(v, cur.piano_dati?.data_fine_fitness || ''))}
                 />
                 {cur.piano_dati?.data_fine_fitness ? (
                   <TouchableOpacity
@@ -4461,9 +4495,11 @@ export default function AdminForm({
                   <Text style={s.lbl}>Data Inizio (GG/MM/AAAA):</Text>
                   <TextInput
                     style={s.inp}
+                    keyboardType="numeric"
+                    maxLength={10}
                     placeholder="es. 26/11/2026"
                     value={athStartDate}
-                    onChangeText={setAthStartDate}
+                    onChangeText={(v) => setAthStartDate(formatDateMaskInput(v, athStartDate))}
                   />
                 </View>
                 <View style={{ flex: 1, marginLeft: 8 }}>
@@ -5414,8 +5450,11 @@ export default function AdminForm({
                     <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#475569' }}>Data Visita:</Text>
                     <TextInput
                       style={s.tInp}
+                      keyboardType="numeric"
+                      maxLength={10}
+                      placeholder="GG/MM/AAAA"
                       value={antropoForm.dataVisita}
-                      onChangeText={(v) => setAntropoForm({ ...antropoForm, dataVisita: v })}
+                      onChangeText={(v) => setAntropoForm({ ...antropoForm, dataVisita: formatDateMaskInput(v, antropoForm.dataVisita) })}
                     />
                   </View>
                   <View style={{ flex: 1, marginHorizontal: 4 }}>
