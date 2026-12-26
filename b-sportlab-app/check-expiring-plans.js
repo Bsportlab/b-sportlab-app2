@@ -84,8 +84,8 @@ module.exports = async function handler(req, res) {
     for (const p of pazienti) {
       const piano = p.piano_dati || {};
       const metodo = piano.metodo || p.metodo || '';
-      if (metodo !== 'ATLETA' && metodo !== 'KJ') continue;
-      if (piano.allow_self_kj_atleta) continue;
+      if (metodo !== 'ATLETA' && metodo !== 'KJ' && metodo !== 'FITNESS') continue;
+      if ((metodo === 'ATLETA' || metodo === 'KJ') && piano.allow_self_kj_atleta) continue;
 
       const key = p.patient_id || piano.patient_id || p.codice;
       const prev = latestByPatient.get(key);
@@ -100,11 +100,16 @@ module.exports = async function handler(req, res) {
 
     for (const p of latestByPatient.values()) {
       const piano = p.piano_dati || {};
-      const days = piano.giorni_atleta;
-      if (!Array.isArray(days) || days.length === 0) continue;
-
-      const lastDay = days[days.length - 1];
-      const lastIso = toIsoDate(lastDay?.data);
+      const metodo = piano.metodo || p.metodo || '';
+      let rawEndDate = '';
+      if (metodo === 'FITNESS') {
+        rawEndDate = String(piano.data_fine_fitness || '').trim();
+      } else {
+        const days = piano.giorni_atleta;
+        if (!Array.isArray(days) || days.length === 0) continue;
+        rawEndDate = days[days.length - 1]?.data || '';
+      }
+      const lastIso = toIsoDate(rawEndDate);
       if (!lastIso) continue;
 
       if (lastIso === tomorrowIso) {
@@ -114,7 +119,8 @@ module.exports = async function handler(req, res) {
         expiringTomorrow.push({
           codice: p.codice,
           fullName,
-          endDate: lastDay.data || tomorrowDMY,
+          metodo: metodo === 'FITNESS' ? 'Fitness' : 'Atleta',
+          endDate: rawEndDate || tomorrowDMY,
         });
       }
     }
@@ -172,26 +178,26 @@ module.exports = async function handler(req, res) {
         : `⚠️ B-sportlab: ${expiringTomorrow.length} piani scadono domani (${tomorrowDMY})`;
 
     const listText = expiringTomorrow
-      .map((item) => `- ${item.fullName} (Codice: ${item.codice}) • Scadenza: ${item.endDate}`)
+      .map((item) => `- ${item.fullName} [${item.metodo}] (Codice: ${item.codice}) • Scadenza: ${item.endDate}`)
       .join('\n');
 
     const listHtml = expiringTomorrow
       .map(
         (item) =>
-          `<li style="margin-bottom:8px;"><strong>${escapeHtml(item.fullName)}</strong> — Codice: <code>${escapeHtml(item.codice)}</code> — Scadenza: <strong>${escapeHtml(item.endDate)}</strong></li>`
+          `<li style="margin-bottom:8px;"><strong>${escapeHtml(item.fullName)}</strong> (${escapeHtml(item.metodo)}) — Codice: <code>${escapeHtml(item.codice)}</code> — Scadenza: <strong>${escapeHtml(item.endDate)}</strong></li>`
       )
       .join('');
 
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0F172A; max-width: 560px;">
-        <h2 style="color: #B45309; margin-bottom: 8px;">⚠️ Piani Atleta in scadenza domani (${escapeHtml(tomorrowDMY)})</h2>
+        <h2 style="color: #B45309; margin-bottom: 8px;">⚠️ Piani in scadenza domani (${escapeHtml(tomorrowDMY)})</h2>
         <p style="font-size: 14px; color: #334155;">Ciao Federico, i seguenti piani terminano domani:</p>
         <ul style="font-size: 14px; color: #0F172A; padding-left: 18px;">${listHtml}</ul>
         <p style="font-size: 12px; color: #64748B; margin-top: 16px;">Apri il Pannello Dottore su B-sportlab per preparare o aggiornare la prossima settimana.</p>
       </div>
     `;
 
-    const text = `Piani Atleta in scadenza domani (${tomorrowDMY}):\n\n${listText}\n\nApri il Pannello Dottore su B-sportlab per aggiornare il piano.`;
+    const text = `Piani in scadenza domani (${tomorrowDMY}):\n\n${listText}\n\nApri il Pannello Dottore su B-sportlab per aggiornare il piano.`;
 
     const emailRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
