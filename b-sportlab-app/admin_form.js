@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { confirmAction } from './confirm';
 import { s } from './stile';
 import * as M from './motore';
-import { calcolaAntropometria, generaCodiceSicuro, COLORBLIND_PALETTE, formatDiagnosiClinica } from './antropometria';
+import { calcolaAntropometria, COLORBLIND_PALETTE, formatDiagnosiClinica } from './antropometria';
 import {
   calcolaAntropometriaServer,
   scansionaSettimanaScreenshotAI,
@@ -531,14 +531,37 @@ export default function AdminForm({
     setIvLoading(false);
   };
 
+  const codeManuallyEditedRef = useRef(false);
+  useEffect(() => {
+    codeManuallyEditedRef.current = false;
+  }, [isNew, cur?._initialCodice]);
+
   const updAnagrafica = (field, val) => {
-    setCur((prev) => ({
-      ...prev,
-      anagrafica: {
+    setCur((prev) => {
+      const nextAnag = {
         ...(prev?.anagrafica || {}),
         [field]: val,
-      },
-    }));
+      };
+      let nextCodice = prev?.codice || '';
+      if (isNew && !codeManuallyEditedRef.current && (field === 'nome' || field === 'cognome')) {
+        const fresh = M.generaNuovoCodicePiano({ ...prev, anagrafica: nextAnag }, existingCodes);
+        const freshPrefix = fresh.split('-')[0] || 'BS';
+        const curParts = String(prev?.codice || '').trim().toUpperCase().split('-');
+        const curSuffix = curParts.length === 2 ? curParts[1] : '';
+        if (curSuffix && /^[A-Z0-9]{4}$/.test(curSuffix)) {
+          const candidate = `${freshPrefix}-${curSuffix}`;
+          const usedSet = new Set((existingCodes || []).map((c) => String(c || '').trim().toUpperCase()));
+          nextCodice = usedSet.has(candidate) ? fresh : candidate;
+        } else {
+          nextCodice = fresh;
+        }
+      }
+      return {
+        ...prev,
+        codice: nextCodice,
+        anagrafica: nextAnag,
+      };
+    });
   };
 
   const getVisitSortTs = (v, idx = 0) => {
@@ -3656,7 +3679,8 @@ export default function AdminForm({
             <Text style={[s.lbl, { marginTop: 0 }]}>🔑 Codice Personale (Accesso App):</Text>
             <TouchableOpacity
               onPress={() => {
-                const nuovoCod = generaCodiceSicuro(cur.anagrafica?.nome, cur.anagrafica?.cognome);
+                codeManuallyEditedRef.current = false;
+                const nuovoCod = M.generaNuovoCodicePiano(cur, existingCodes);
                 setCur({ ...cur, codice: nuovoCod });
               }}
               style={{ backgroundColor: LIME_SOFT, borderWidth: 1, borderColor: LIME_DARK, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
@@ -3669,7 +3693,10 @@ export default function AdminForm({
             autoCapitalize="characters"
             placeholder="es. EP-8392"
             value={cur.codice || ''}
-            onChangeText={(v) => setCur({ ...cur, codice: v })}
+            onChangeText={(v) => {
+              codeManuallyEditedRef.current = true;
+              setCur({ ...cur, codice: v.toUpperCase() });
+            }}
           />
           <Text style={{ fontSize: 11, color: '#64748B', fontStyle: 'italic' }}>
             Codice con suffisso casuale sicuro: non deducibile dal solo nome per garantire la privacy del paziente.
