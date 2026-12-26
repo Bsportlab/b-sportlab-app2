@@ -2025,6 +2025,47 @@ export default function AdminForm({
     existingCodes.some((c) => c.trim().toUpperCase() === trimmedCode) &&
     (isNew || (initialCodice && initialCodice.trim().toUpperCase() !== trimmedCode));
 
+  // Box riutilizzabile per scadenza piano opzionale (Fitness & Atleta Autogestito)
+  const renderPlanEndDateBox = (fieldKey, title, hintText) => (
+    <View style={{ marginTop: 8, marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' }}>
+      <Text style={[s.bold, { color: '#92400E', marginBottom: 4 }]}>{title}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <TextInput
+          style={[s.inp, { flex: 1, minWidth: 150, marginBottom: 0, backgroundColor: '#FFFFFF', borderColor: '#F59E0B' }]}
+          keyboardType="numeric"
+          maxLength={10}
+          placeholder="GG/MM/AAAA (es. 31/01/2027)"
+          value={String(cur.piano_dati?.[fieldKey] || '')}
+          onChangeText={(v) => updPianoRoot(fieldKey, formatDateMaskInput(v, cur.piano_dati?.[fieldKey] || ''))}
+        />
+        {cur.piano_dati?.[fieldKey] ? (
+          <TouchableOpacity
+            onPress={() => updPianoRoot(fieldKey, '')}
+            style={{ backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FCA5A5', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8 }}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#991B1B' }}>✕ Nessuna</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+        {[4, 6, 8, 12].map((weeks) => (
+          <TouchableOpacity
+            key={weeks}
+            onPress={() => {
+              const d = new Date();
+              d.setDate(d.getDate() + weeks * 7);
+              updPianoRoot(fieldKey, M.formatDateDMY(d));
+            }}
+            style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F59E0B', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>+{weeks} sett.</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <Text style={{ fontSize: 10.5, color: '#78350F', marginTop: 5 }}>{hintText}</Text>
+    </View>
+  );
+
   // Card unificata di compilazione (identica per Atleta, Fitness Riposo e Fitness Allenamenti)
   const renderAthleteStyleDayCard = ({
     targetSpec,
@@ -4299,47 +4340,11 @@ export default function AdminForm({
                   </View>
 
             {/* Scadenza / Fine Piano opzionale per utenti Fitness */}
-            <View style={{ marginTop: 12, padding: 10, borderRadius: 10, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A' }}>
-              <Text style={[s.bold, { color: '#92400E', marginBottom: 4 }]}>
-                🏁 Fine Piano / Data di Scadenza Fitness (Opzionale):
-              </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <TextInput
-                  style={[s.inp, { flex: 1, minWidth: 150, marginBottom: 0, backgroundColor: '#FFFFFF', borderColor: '#F59E0B' }]}
-                  keyboardType="numeric"
-                  maxLength={10}
-                  placeholder="GG/MM/AAAA (es. 31/01/2027)"
-                  value={String(cur.piano_dati?.data_fine_fitness || '')}
-                  onChangeText={(v) => updPianoRoot('data_fine_fitness', formatDateMaskInput(v, cur.piano_dati?.data_fine_fitness || ''))}
-                />
-                {cur.piano_dati?.data_fine_fitness ? (
-                  <TouchableOpacity
-                    onPress={() => updPianoRoot('data_fine_fitness', '')}
-                    style={{ backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FCA5A5', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8 }}
-                  >
-                    <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#991B1B' }}>✕ Nessuna</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                {[4, 6, 8, 12].map((weeks) => (
-                  <TouchableOpacity
-                    key={weeks}
-                    onPress={() => {
-                      const d = new Date();
-                      d.setDate(d.getDate() + weeks * 7);
-                      updPianoRoot('data_fine_fitness', M.formatDateDMY(d));
-                    }}
-                    style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F59E0B', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>+{weeks} sett.</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text style={{ fontSize: 10.5, color: '#78350F', marginTop: 5 }}>
-                Se impostata, riceverai avvisi in Admin e email/Push il giorno prima della scadenza (e l’utente vedrà il promemoria rinnovo senza bloccare l’app).
-              </Text>
-            </View>
+            {renderPlanEndDateBox(
+              'data_fine_fitness',
+              '🏁 Fine Piano / Data di Scadenza Fitness (Opzionale):',
+              'Se impostata, riceverai avvisi in Admin e email/Push il giorno prima della scadenza (e l’utente vedrà il promemoria rinnovo senza bloccare l’app).'
+            )}
 
             {dupFeedback ? (
               <View style={{ marginTop: 8, padding: 8, backgroundColor: '#DCFCE7', borderRadius: 6, borderWidth: 1, borderColor: '#86EFAC' }}>
@@ -4488,6 +4493,14 @@ export default function AdminForm({
                 </Text>
               </View>
             </TouchableOpacity>
+
+            {cur.piano_dati?.allow_self_kj_atleta
+              ? renderPlanEndDateBox(
+                  'data_fine_atleta',
+                  '🏁 Fine Piano / Data di Scadenza Atleta in Autogestione (Opzionale):',
+                  'Se impostata, riceverai avvisi in Admin e email/Push il giorno prima della scadenza anche per l’atleta autogestito (senza bloccare l’app).'
+                )
+              : null}
             <View style={{ marginTop: 8 }}>
               <Text style={[s.bold, { color: LIME_TEXT }]}>📅 Creazione Microciclo a Date Reali:</Text>
               <View style={s.row}>
