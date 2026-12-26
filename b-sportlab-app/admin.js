@@ -39,24 +39,46 @@ const isoToDMYShort = (iso) => {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
 };
 
-const getAthleteEndInfo = (p) => {
-  if (p.metodo !== 'ATLETA') return null;
-  if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) return null;
-  const days = p.piano_dati?.giorni_atleta;
-  if (!Array.isArray(days) || days.length === 0) return null;
-  const lastDay = days[days.length - 1];
-  if (!lastDay?.data) return null;
+const parseStrictCalendarDate = (raw) => {
+  const s = String(raw || '').trim();
+  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) {
+    const dt = new Date(parseInt(dmy[3], 10), parseInt(dmy[2], 10) - 1, parseInt(dmy[1], 10));
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    const dt = new Date(parseInt(iso[1], 10), parseInt(iso[2], 10) - 1, parseInt(iso[3], 10));
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+  return null;
+};
+
+const getPlanEndInfo = (p) => {
+  let rawEnd = '';
+  if (p.metodo === 'ATLETA') {
+    if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) return null;
+    const days = p.piano_dati?.giorni_atleta;
+    if (!Array.isArray(days) || days.length === 0) return null;
+    rawEnd = days[days.length - 1]?.data || '';
+  } else if (p.metodo === 'FITNESS') {
+    rawEnd = String(p.piano_dati?.data_fine_fitness || '').trim();
+  } else {
+    return null;
+  }
+  const end = parseStrictCalendarDate(rawEnd);
+  if (!end) return null;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const end = parseDMY(lastDay.data);
   end.setHours(0, 0, 0, 0);
   const diff = Math.round((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   return {
-    date: lastDay.data,
+    date: formatDateDMY(end),
     diff,
     isExpired: diff < 0,
     isToday: diff === 0,
     isTomorrow: diff === 1,
+    metodo: p.metodo,
   };
 };
 
@@ -147,7 +169,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     try {
       const res = await sendExpiringPlansPush();
       if (!res?.expiringCount) {
-        setMsg('ℹ️ Nessun piano Atleta in scadenza domani.');
+        setMsg('ℹ️ Nessun piano in scadenza domani.');
       } else if (res?.sent > 0) {
         setMsg(`✅ Notifica Push inviata per ${res.expiringCount} piano/i in scadenza domani.`);
       } else {
@@ -769,12 +791,15 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
             {/* Riquadro Riepilogo Piani in Scadenza (Domani / Oggi / Scaduti) */}
             {(() => {
               // Per ogni paziente (patient_id), considera solo l'ultimo piano creato/aggiornato
-              // ed esclude i pazienti in gestione autonoma (allow_self_kj_atleta)
+              // (Atleta con date reali non autogestito + Fitness con data_fine_fitness)
               const latestByPatient = new Map();
               list.forEach((p) => {
                 if (!p.attivo) return;
-                if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) return;
-                if (p.metodo !== 'ATLETA') return;
+                if (p.metodo === 'ATLETA') {
+                  if (p.allow_self_kj_atleta || p.piano_dati?.allow_self_kj_atleta) return;
+                } else if (p.metodo !== 'FITNESS') {
+                  return;
+                }
                 const key = p.patient_id || p.codice;
                 const prev = latestByPatient.get(key);
                 const curTs = new Date(p.aggiornato_il || p.created_at || 0).getTime() || 0;
@@ -785,7 +810,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
               });
 
               const expiringItems = Array.from(latestByPatient.values())
-                .map((p) => ({ p, info: getAthleteEndInfo(p) }))
+                .map((p) => ({ p, info: getPlanEndInfo(p) }))
                 .filter(({ info }) => info && (info.isTomorrow || info.isToday || info.isExpired))
                 .sort((a, b) => a.info.diff - b.info.diff);
 
@@ -798,7 +823,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                 <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1.5, borderColor: '#F59E0B', borderRadius: 10, padding: 12, marginBottom: 12 }}>
                   <View style={[s.rowBet, { marginBottom: 4 }]}>
                     <Text style={{ fontWeight: 'bold', color: '#92400E', fontSize: 13.5, flex: 1, marginRight: 6 }}>
-                      ⏰ Piani Atleta da aggiornare ({expiringItems.length})
+                      ⏰ Piani da aggiornare ({expiringItems.length})
                       {tomorrowCount > 0 ? ` • ${tomorrowCount} in scadenza DOMANI` : ''}
                       {todayOrExpCount > 0 ? ` • ${todayOrExpCount} oggi/scaduti` : ''}
                     </Text>
@@ -842,7 +867,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                         >
                           <View style={{ flex: 1 }}>
                             <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A' }}>
-                              {fullName} <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>({p.codice})</Text>
+                              {fullName} <Text style={{ fontSize: 11, color: '#64748B', fontWeight: '600' }}>({p.codice} • {p.metodo === 'FITNESS' ? '⚡ Fitness' : '🔥 Atleta'})</Text>
                             </Text>
                           </View>
                           <View style={{ backgroundColor: badgeBg, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5 }}>
@@ -906,7 +931,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
               const groups = Array.from(groupsMap.entries());
 
               const renderPlanCard = (p, isSubCard = false) => {
-                const athInfo = getAthleteEndInfo(p);
+                const athInfo = getPlanEndInfo(p);
                 const fullName = p.anagrafica?.nome || p.anagrafica?.cognome
                   ? `${p.anagrafica.nome || ''} ${p.anagrafica.cognome || ''}`.trim().toUpperCase()
                   : '';
