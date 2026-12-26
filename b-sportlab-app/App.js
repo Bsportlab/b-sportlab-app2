@@ -226,6 +226,7 @@ const lastCloudDailyTargetRef = useRef(null);
         setRole('patient');
         setDayType('ON');
         setFitnessWorkoutId(null);
+        setAthleteDayId(null);
         setSlot2('none');
         setQuizDone(false);
         setPassErr('');
@@ -252,6 +253,7 @@ const lastCloudDailyTargetRef = useRef(null);
       setRole('patient');
       setDayType('ON');
       setFitnessWorkoutId(null);
+      setAthleteDayId(null);
       setSlot2('none');
       setQuizDone(false);
       setPassErr('');
@@ -272,6 +274,7 @@ const lastCloudDailyTargetRef = useRef(null);
     setPaziente(null);
     setDayType('ON');
     setFitnessWorkoutId(null);
+    setAthleteDayId(null);
     setSlot2('none');
     setQuizDone(false);
     setShowTour(false);
@@ -381,134 +384,6 @@ const lastCloudDailyTargetRef = useRef(null);
 
   // ─── MEMORIZZAZIONE GIORNALIERA DIARIO LIBERO & COMPONI PIATTO ─────────
   const [todayIsoKey, setTodayIsoKey] = useState(() => M.formatIsoDate(new Date()));
-  const activeDailyLogKey = (role === 'patient' && savedCode)
-    ? `@bsportlab_daily_log_${savedCode.trim().toUpperCase()}_${todayIsoKey}`
-    : null;
-
-  useEffect(() => {
-    let active = true;
-    if (!activeDailyLogKey) {
-      dailyLogLoadedKeyRef.current = null;
-      return () => { active = false; };
-    }
-    dailyLogLoadedKeyRef.current = null;
-    AsyncStorage.getItem(activeDailyLogKey)
-      .then((raw) => {
-        if (!active) return;
-        let localParsed = null;
-        if (raw) {
-          try {
-            localParsed = JSON.parse(raw);
-          } catch (err) {
-            console.warn('Errore parsing diario giornaliero:', err);
-          }
-        }
-        const cloudLog = pazienteRef.current?.diario_alimentare?.[todayIsoKey] || null;
-        const localTs = Number(localParsed?.updatedAt || 0);
-        const cloudTs = Number(cloudLog?.updatedAt || 0);
-        const chosen = (cloudLog && (!localParsed || cloudTs > localTs)) ? cloudLog : localParsed;
-
-        if (chosen && typeof chosen === 'object') {
-          const d = chosen.diaryEntries || {};
-          const nextDiary = {
-            Colazione: Array.isArray(d.Colazione) ? d.Colazione : [],
-            'Spuntino mattina': Array.isArray(d['Spuntino mattina']) ? d['Spuntino mattina'] : [],
-            Pranzo: Array.isArray(d.Pranzo) ? d.Pranzo : [],
-            Merenda: Array.isArray(d.Merenda) ? d.Merenda : [],
-            Cena: Array.isArray(d.Cena) ? d.Cena : [],
-            'Pre-nanna': Array.isArray(d['Pre-nanna']) ? d['Pre-nanna'] : [],
-          };
-          const nextPlate = chosen.consumedPlateItems && typeof chosen.consumedPlateItems === 'object' ? chosen.consumedPlateItems : {};
-          const nextConsumedRecipes = chosen.consumedRecipes && typeof chosen.consumedRecipes === 'object' ? chosen.consumedRecipes : {};
-          const nextSkippedMeals = Array.isArray(chosen.skippedPlateMeals) ? chosen.skippedPlateMeals : [];
-          const nextPeri = chosen.periConsumed && typeof chosen.periConsumed === 'object'
-            ? { intra: Boolean(chosen.periConsumed.intra), post: Boolean(chosen.periConsumed.post) }
-            : { intra: false, post: false };
-          const canCustomIntraLoad = Boolean(pazienteRef.current?.allow_custom_intra_diario && pazienteRef.current?.metodo === 'ATLETA');
-          const nextIntra = canCustomIntraLoad && chosen.customIntraC !== undefined && chosen.customIntraC !== null ? String(chosen.customIntraC) : null;
-          const nextAdjustMode = canCustomIntraLoad ? (chosen.intraAdjustMode || null) : null;
-          const nextSelfFit = (chosen.selfFitnessWorkout && typeof chosen.selfFitnessWorkout === 'object' && chosen.selfFitnessWorkout.active)
-            ? chosen.selfFitnessWorkout
-            : null;
-
-          setDiaryEntries(nextDiary);
-          setConsumedPlateItems(nextPlate);
-          setConsumedRecipes(nextConsumedRecipes);
-          setSkippedPlateMeals(nextSkippedMeals);
-          setPeriConsumed(nextPeri);
-          setCustomIntraC(nextIntra);
-          setIntraAdjustMode(nextAdjustMode);
-          setSelfFitnessWorkout(nextSelfFit);
-          if (nextSelfFit?.slot) setSlot1(nextSelfFit.slot);
-          if (cloudLog && chosen === cloudLog) {
-            const canCustomIntraCloud = Boolean(pazienteRef.current?.allow_custom_intra_diario && pazienteRef.current?.metodo === 'ATLETA');
-            lastCloudDailyCoreRef.current = JSON.stringify({
-              diaryEntries: nextDiary,
-              consumedPlateItems: nextPlate,
-              consumedRecipes: nextConsumedRecipes,
-              periConsumed: nextPeri,
-              customIntraC: canCustomIntraCloud ? nextIntra : null,
-              intraAdjustMode: canCustomIntraCloud ? nextAdjustMode : null,
-              customKj: chosen.customKj ?? null,
-              customRecovery: chosen.customRecovery ?? null,
-              selfFitnessWorkout: nextSelfFit,
-            });
-            lastCloudDailyTargetRef.current = JSON.stringify(cloudLog.target || null);
-          } else {
-            lastCloudDailyCoreRef.current = null;
-            lastCloudDailyTargetRef.current = null;
-          }
-          dailyLogLoadedKeyRef.current = activeDailyLogKey;
-          return;
-        }
-        const emptyDiary = { Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] };
-        setDiaryEntries(emptyDiary);
-        setConsumedPlateItems({});
-        setConsumedRecipes({});
-        setSkippedPlateMeals([]);
-        setPeriConsumed({ intra: false, post: false });
-        setCustomIntraC(null);
-        setIntraAdjustMode(null);
-        setSelfFitnessWorkout(null);
-        lastCloudDailyCoreRef.current = JSON.stringify({
-          diaryEntries: emptyDiary,
-          consumedPlateItems: {},
-          consumedRecipes: {},
-          periConsumed: { intra: false, post: false },
-          customIntraC: null,
-          intraAdjustMode: null,
-          customKj: null,
-          customRecovery: null,
-          selfFitnessWorkout: null,
-        });
-        lastCloudDailyTargetRef.current = null;
-        dailyLogLoadedKeyRef.current = activeDailyLogKey;
-      })
-      .catch(() => {
-        if (!active) return;
-        dailyLogLoadedKeyRef.current = activeDailyLogKey;
-      });
-    return () => { active = false; };
-  }, [activeDailyLogKey, todayIsoKey]);
-
-  useEffect(() => {
-    if (!activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
-    AsyncStorage.setItem(
-      activeDailyLogKey,
-      JSON.stringify({
-        date: todayIsoKey,
-        updatedAt: Date.now(),
-        diaryEntries,
-        consumedPlateItems,
-        consumedRecipes,
-        skippedPlateMeals,
-        periConsumed,
-        customIntraC,
-        intraAdjustMode,
-        selfFitnessWorkout,
-      })
-    ).catch(() => {});
-  }, [activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, skippedPlateMeals, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
 
   // ─── ALIMENTI PERSONALI PERSISTENTI DEL PAZIENTE ────────────────────────
   const activeCustomFoodsKey = (role === 'patient' && savedCode)
@@ -566,9 +441,9 @@ const lastCloudDailyTargetRef = useRef(null);
   }, [activeCustomFoodsKey]);
 
   useEffect(() => {
-    if (!activeCustomFoodsKey || customFoodsLoadedKeyRef.current !== activeCustomFoodsKey) return;
+    if (doctorPreview || !activeCustomFoodsKey || customFoodsLoadedKeyRef.current !== activeCustomFoodsKey) return;
     AsyncStorage.setItem(activeCustomFoodsKey, JSON.stringify(customFoods)).catch(() => {});
-  }, [activeCustomFoodsKey, customFoods]);
+  }, [doctorPreview, activeCustomFoodsKey, customFoods]);
 
   // ─── MEMORIZZAZIONE kJ AUTONOMI PER ATLETA ────────────────────────────────
   const activeSelfKjKey = (role === 'patient' && savedCode)
@@ -613,9 +488,9 @@ const lastCloudDailyTargetRef = useRef(null);
   }, [activeSelfKjKey]);
 
   useEffect(() => {
-    if (!activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
+    if (doctorPreview || !activeSelfKjKey || selfKjLoadedKeyRef.current !== activeSelfKjKey) return;
     AsyncStorage.setItem(activeSelfKjKey, JSON.stringify(customAthleteKjMap)).catch(() => {});
-  }, [activeSelfKjKey, customAthleteKjMap]);
+  }, [doctorPreview, activeSelfKjKey, customAthleteKjMap]);
 
   // ─── MEMORIZZAZIONE DOSI ABITUALI RECOVERY SHAKE (ATLETA AUTONOMO) ──────
   const activeSelfRecoveryKey = (role === 'patient' && savedCode)
@@ -656,13 +531,13 @@ const lastCloudDailyTargetRef = useRef(null);
   }, [activeSelfRecoveryKey]);
 
   useEffect(() => {
-    if (!activeSelfRecoveryKey || selfRecoveryLoadedKeyRef.current !== activeSelfRecoveryKey) return;
+    if (doctorPreview || !activeSelfRecoveryKey || selfRecoveryLoadedKeyRef.current !== activeSelfRecoveryKey) return;
     if (customRecovery === null) {
       AsyncStorage.removeItem(activeSelfRecoveryKey).catch(() => {});
     } else {
       AsyncStorage.setItem(activeSelfRecoveryKey, JSON.stringify(customRecovery)).catch(() => {});
     }
-  }, [activeSelfRecoveryKey, customRecovery]);
+  }, [doctorPreview, activeSelfRecoveryKey, customRecovery]);
 
   // ─── SINCRONIZZAZIONE AUTOMATICA SILENZIOSA (LATO PAZIENTE) ───
   const [silentUpdateMsg, setSilentUpdateMsg] = useState('');
@@ -750,11 +625,16 @@ const lastCloudDailyTargetRef = useRef(null);
         setTodayIsoKey(nowIso);
         setDayName(nextItDay);
         setShopDay(nextItDay);
+        setAthleteDayId(null);
         stravaCheckedKeyRef.current = '';
         stravaAutoAppliedRef.current = '';
         if (!doctorPreview) {
           setSelfFitnessWorkout(null);
           setSkippedPlateMeals([]);
+          setConsumedPlateItems({});
+          setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
+          setConsumedRecipes({});
+          setPeriConsumed({ intra: false, post: false });
           setQuizDone(false);
         }
       }
@@ -885,6 +765,7 @@ const lastCloudDailyTargetRef = useRef(null);
         setPassInput('');
         setDayType('ON');
         setFitnessWorkoutId(null);
+        setAthleteDayId(null);
         setSlot2('none');
         setQuizDone(false);
         setShowTour(false);
@@ -1075,20 +956,21 @@ const handleRemoveCustomFood = (foodId) => {
     return next;
   });
 };
-  const todayDMY = useMemo(() => M.formatDateDMY(new Date()), []);
-  const prevDiaryEntries = useMemo(() => {
-    const diaryMap = normPaz?.diario_alimentare || {};
-    const prevKeys = Object.keys(diaryMap)
-      .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && k < todayIsoKey)
-      .sort((a, b) => b.localeCompare(a));
-    for (const k of prevKeys) {
-      const entries = diaryMap[k]?.diaryEntries;
-      if (entries && Object.values(entries).some((arr) => Array.isArray(arr) && arr.length > 0)) {
-        return entries;
-      }
+  const toIsoDateKey = (raw, fallbackIso = '') => {
+    const s = String(raw || '').trim();
+    const isoM = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoM) return `${isoM[1]}-${isoM[2]}-${isoM[3]}`;
+    const dmyM = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+    if (dmyM) {
+      return `${dmyM[3]}-${String(dmyM[2]).padStart(2, '0')}-${String(dmyM[1]).padStart(2, '0')}`;
     }
-    return {};
-  }, [normPaz?.diario_alimentare, todayIsoKey]);
+    return fallbackIso;
+  };
+  const todayDMY = useMemo(() => {
+    const parts = String(todayIsoKey || '').split('-');
+    if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    return M.formatDateDMY(new Date());
+  }, [todayIsoKey]);
   const athleteDays = useMemo(() => {
     const rawDays = normPaz?.piano_dati?.giorni_atleta || [];
     if (normPaz?.metodo !== 'ATLETA' || !normPaz?.allow_self_kj_atleta || rawDays.length === 0) {
@@ -1128,10 +1010,170 @@ const handleRemoveCustomFood = (foodId) => {
       const found = athleteDays.find((g) => g.id === athleteDayId);
       if (found) return found;
     }
-    const matchToday = athleteDays.find((g) => g.data === todayDMY || g.data === M.formatIsoDate(new Date()));
+    const matchToday = athleteDays.find((g) => g.data === todayDMY || g.data === todayIsoKey);
     if (matchToday) return matchToday;
     return athleteDays[0];
-  }, [normPaz?.metodo, athleteDays, athleteDayId, todayDMY]);
+  }, [normPaz?.metodo, athleteDays, athleteDayId, todayDMY, todayIsoKey]);
+
+  const activeLogIsoKey = useMemo(() => {
+    if (normPaz?.metodo === 'ATLETA' && activeAthleteDay?.data) {
+      return toIsoDateKey(activeAthleteDay.data, todayIsoKey);
+    }
+    return todayIsoKey;
+  }, [normPaz?.metodo, activeAthleteDay?.data, todayIsoKey]);
+
+  const isViewingDifferentDay = normPaz?.metodo === 'ATLETA' && activeLogIsoKey !== todayIsoKey;
+  const hasTodayInAthleteDays = useMemo(() => {
+    if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0) return false;
+    return athleteDays.some((g) => toIsoDateKey(g.data, '') === todayIsoKey);
+  }, [normPaz?.metodo, athleteDays, todayIsoKey]);
+
+  const prevDiaryEntries = useMemo(() => {
+    const diaryMap = normPaz?.diario_alimentare || {};
+    const prevKeys = Object.keys(diaryMap)
+      .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && k < activeLogIsoKey)
+      .sort((a, b) => b.localeCompare(a));
+    for (const k of prevKeys) {
+      const entries = diaryMap[k]?.diaryEntries;
+      if (entries && Object.values(entries).some((arr) => Array.isArray(arr) && arr.length > 0)) {
+        return entries;
+      }
+    }
+    return {};
+  }, [normPaz?.diario_alimentare, activeLogIsoKey]);
+
+  // ─── MEMORIZZAZIONE GIORNALIERA DIARIO LIBERO & COMPONI PIATTO (LEGATA ALLA DATA DEL GIORNO SELEZIONATO) ───
+  const activeDailyLogKey = (!doctorPreview && role === 'patient' && savedCode)
+    ? `@bsportlab_daily_log_${savedCode.trim().toUpperCase()}_${activeLogIsoKey}`
+    : null;
+
+  useEffect(() => {
+    let active = true;
+    const emptyDiary = { Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] };
+    dailyLogLoadedKeyRef.current = null;
+    setDiaryEntries(emptyDiary);
+    setConsumedPlateItems({});
+    setConsumedRecipes({});
+    setSkippedPlateMeals([]);
+    setPeriConsumed({ intra: false, post: false });
+    setCustomIntraC(null);
+    setIntraAdjustMode(null);
+    setSelfFitnessWorkout(null);
+    lastCloudDailyCoreRef.current = null;
+    lastCloudDailyTargetRef.current = null;
+
+    if (!activeDailyLogKey) {
+      return () => { active = false; };
+    }
+
+    AsyncStorage.getItem(activeDailyLogKey)
+      .then((raw) => {
+        if (!active) return;
+        let localParsed = null;
+        if (raw) {
+          try {
+            localParsed = JSON.parse(raw);
+          } catch (err) {
+            console.warn('Errore parsing diario giornaliero:', err);
+          }
+        }
+        const cloudLog = pazienteRef.current?.diario_alimentare?.[activeLogIsoKey] || null;
+        const localTs = Number(localParsed?.updatedAt || 0);
+        const cloudTs = Number(cloudLog?.updatedAt || 0);
+        const chosen = (cloudLog && (!localParsed || cloudTs > localTs)) ? cloudLog : localParsed;
+
+        if (chosen && typeof chosen === 'object') {
+          const d = chosen.diaryEntries || {};
+          const nextDiary = {
+            Colazione: Array.isArray(d.Colazione) ? d.Colazione : [],
+            'Spuntino mattina': Array.isArray(d['Spuntino mattina']) ? d['Spuntino mattina'] : [],
+            Pranzo: Array.isArray(d.Pranzo) ? d.Pranzo : [],
+            Merenda: Array.isArray(d.Merenda) ? d.Merenda : [],
+            Cena: Array.isArray(d.Cena) ? d.Cena : [],
+            'Pre-nanna': Array.isArray(d['Pre-nanna']) ? d['Pre-nanna'] : [],
+          };
+          const nextPlate = chosen.consumedPlateItems && typeof chosen.consumedPlateItems === 'object' ? chosen.consumedPlateItems : {};
+          const nextConsumedRecipes = chosen.consumedRecipes && typeof chosen.consumedRecipes === 'object' ? chosen.consumedRecipes : {};
+          const nextSkippedMeals = Array.isArray(chosen.skippedPlateMeals) ? chosen.skippedPlateMeals : [];
+          const nextPeri = chosen.periConsumed && typeof chosen.periConsumed === 'object'
+            ? { intra: Boolean(chosen.periConsumed.intra), post: Boolean(chosen.periConsumed.post) }
+            : { intra: false, post: false };
+          const canCustomIntraLoad = Boolean(pazienteRef.current?.allow_custom_intra_diario && pazienteRef.current?.metodo === 'ATLETA');
+          const nextIntra = canCustomIntraLoad && chosen.customIntraC !== undefined && chosen.customIntraC !== null ? String(chosen.customIntraC) : null;
+          const nextAdjustMode = canCustomIntraLoad ? (chosen.intraAdjustMode || null) : null;
+          const nextSelfFit = (chosen.selfFitnessWorkout && typeof chosen.selfFitnessWorkout === 'object' && chosen.selfFitnessWorkout.active)
+            ? chosen.selfFitnessWorkout
+            : null;
+
+          setDiaryEntries(nextDiary);
+          setConsumedPlateItems(nextPlate);
+          setConsumedRecipes(nextConsumedRecipes);
+          setSkippedPlateMeals(nextSkippedMeals);
+          setPeriConsumed(nextPeri);
+          setCustomIntraC(nextIntra);
+          setIntraAdjustMode(nextAdjustMode);
+          setSelfFitnessWorkout(nextSelfFit);
+          if (nextSelfFit?.slot) setSlot1(nextSelfFit.slot);
+          if (cloudLog && chosen === cloudLog) {
+            const canCustomIntraCloud = Boolean(pazienteRef.current?.allow_custom_intra_diario && pazienteRef.current?.metodo === 'ATLETA');
+            lastCloudDailyCoreRef.current = JSON.stringify({
+              diaryEntries: nextDiary,
+              consumedPlateItems: nextPlate,
+              consumedRecipes: nextConsumedRecipes,
+              periConsumed: nextPeri,
+              customIntraC: canCustomIntraCloud ? nextIntra : null,
+              intraAdjustMode: canCustomIntraCloud ? nextAdjustMode : null,
+              customKj: chosen.customKj ?? null,
+              customRecovery: chosen.customRecovery ?? null,
+              selfFitnessWorkout: nextSelfFit,
+            });
+            lastCloudDailyTargetRef.current = JSON.stringify(cloudLog.target || null);
+          } else {
+            lastCloudDailyCoreRef.current = null;
+            lastCloudDailyTargetRef.current = null;
+          }
+          dailyLogLoadedKeyRef.current = activeDailyLogKey;
+          return;
+        }
+        lastCloudDailyCoreRef.current = JSON.stringify({
+          diaryEntries: emptyDiary,
+          consumedPlateItems: {},
+          consumedRecipes: {},
+          periConsumed: { intra: false, post: false },
+          customIntraC: null,
+          intraAdjustMode: null,
+          customKj: null,
+          customRecovery: null,
+          selfFitnessWorkout: null,
+        });
+        lastCloudDailyTargetRef.current = null;
+        dailyLogLoadedKeyRef.current = activeDailyLogKey;
+      })
+      .catch(() => {
+        if (!active) return;
+        dailyLogLoadedKeyRef.current = activeDailyLogKey;
+      });
+    return () => { active = false; };
+  }, [activeDailyLogKey, activeLogIsoKey]);
+
+  useEffect(() => {
+    if (doctorPreview || !activeDailyLogKey || dailyLogLoadedKeyRef.current !== activeDailyLogKey) return;
+    AsyncStorage.setItem(
+      activeDailyLogKey,
+      JSON.stringify({
+        date: activeLogIsoKey,
+        updatedAt: Date.now(),
+        diaryEntries,
+        consumedPlateItems,
+        consumedRecipes,
+        skippedPlateMeals,
+        periConsumed,
+        customIntraC,
+        intraAdjustMode,
+        selfFitnessWorkout,
+      })
+    ).catch(() => {});
+  }, [doctorPreview, activeDailyLogKey, activeLogIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, skippedPlateMeals, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
 
 const allTargetDays = useMemo(() => {
   if (normPaz?.metodo === 'ATLETA' && athleteDays.length > 0) {
@@ -1159,16 +1201,40 @@ const allTargetDays = useMemo(() => {
     return athleteDays[athleteDays.length - 2];
   }, [normPaz?.metodo, athleteDays]);
 
+  const fitnessEndInfo = useMemo(() => {
+    if (normPaz?.metodo !== 'FITNESS') return null;
+    const raw = String(normPaz?.piano_dati?.data_fine_fitness || '').trim();
+    const endIso = toIsoDateKey(raw, '');
+    if (!endIso) return null;
+    const [ey, em, ed] = endIso.split('-').map((n) => parseInt(n, 10));
+    const [ty, tm, td] = String(todayIsoKey || '').split('-').map((n) => parseInt(n, 10));
+    if (!ey || !ty) return null;
+    const endDt = new Date(ey, em - 1, ed);
+    const todayDt = new Date(ty, tm - 1, td);
+    const diff = Math.round((endDt.getTime() - todayDt.getTime()) / (1000 * 60 * 60 * 24));
+    return {
+      iso: endIso,
+      date: `${String(ed).padStart(2, '0')}/${String(em).padStart(2, '0')}/${ey}`,
+      diff,
+    };
+  }, [normPaz?.metodo, normPaz?.piano_dati?.data_fine_fitness, todayIsoKey]);
+
   const isPenultimateDay = useMemo(() => {
+    if (normPaz?.metodo === 'FITNESS') {
+      return fitnessEndInfo?.diff === 1;
+    }
     if (!penultimateDay || normPaz?.allow_self_kj_atleta) return false;
     return todayDMY === penultimateDay.data || activeAthleteDay?.id === penultimateDay.id;
-  }, [penultimateDay, todayDMY, activeAthleteDay, normPaz?.allow_self_kj_atleta]);
+  }, [normPaz?.metodo, fitnessEndInfo, penultimateDay, todayDMY, activeAthleteDay, normPaz?.allow_self_kj_atleta]);
 
   const isPlanExpired = useMemo(() => {
+    if (normPaz?.metodo === 'FITNESS') {
+      return Boolean(fitnessEndInfo && fitnessEndInfo.diff < 0);
+    }
     if (normPaz?.metodo !== 'ATLETA' || athleteDays.length === 0 || normPaz?.allow_self_kj_atleta) return false;
     const lastDay = athleteDays[athleteDays.length - 1];
     return M.isDateAfter(todayDMY, lastDay.data);
-  }, [normPaz?.metodo, athleteDays, todayDMY, normPaz?.allow_self_kj_atleta]);
+  }, [normPaz?.metodo, fitnessEndInfo, athleteDays, todayDMY, normPaz?.allow_self_kj_atleta]);
 
   const activeAthleteDayKey = normPaz?.metodo === 'ATLETA' && activeAthleteDay
     ? (activeAthleteDay.id || activeAthleteDay.data || null)
@@ -1610,7 +1676,7 @@ const allTargetDays = useMemo(() => {
       Boolean(periConsumed?.intra || periConsumed?.post) ||
       Boolean(effCustomIntraPayload !== null && effCustomIntraPayload !== '') ||
       Boolean(effSelfFitPayload) ||
-      Boolean(pazienteRef.current?.diario_alimentare?.[todayIsoKey]);
+      Boolean(pazienteRef.current?.diario_alimentare?.[activeLogIsoKey]);
 
     const coreChanged = lastCloudDailyCoreRef.current !== coreSerialized;
     const targetChanged = hasAnyActivity && lastCloudDailyTargetRef.current !== targetSerialized;
@@ -1618,7 +1684,7 @@ const allTargetDays = useMemo(() => {
 
     const timer = setTimeout(() => {
       const payload = {
-        date: todayIsoKey,
+        date: activeLogIsoKey,
         updatedAt: Date.now(),
         dietMode,
         diaryEntries,
@@ -1635,11 +1701,11 @@ const allTargetDays = useMemo(() => {
       };
       lastCloudDailyCoreRef.current = coreSerialized;
       lastCloudDailyTargetRef.current = targetSerialized;
-      salvaDiarioPaziente(savedCode, todayIsoKey, payload).catch(() => {});
+      salvaDiarioPaziente(savedCode, activeLogIsoKey, payload).catch(() => {});
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [role, savedCode, activeDailyLogKey, todayIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout, activeOverrideKj, customRecovery, normPaz, activeAthleteDay]);
+  }, [role, savedCode, activeDailyLogKey, activeLogIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout, activeOverrideKj, customRecovery, normPaz, activeAthleteDay]);
 
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
@@ -1830,12 +1896,24 @@ const allTargetDays = useMemo(() => {
             <Text style={s.wSub}>{t.quizSub}</Text>
           </View>
 
-          {/* Avviso piano scaduto (Atleta) */}
-          {normPaz?.metodo === 'ATLETA' && isPlanExpired ? (
+          {/* Avviso piano scaduto (Atleta / Fitness) */}
+          {(normPaz?.metodo === 'ATLETA' || normPaz?.metodo === 'FITNESS') && isPlanExpired ? (
             <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 12 }]}>
-              <Text style={[s.wTit, { color: '#1E40AF' }]}>{t.microcycleEndedTitle || '📅 Microciclo Terminato'}</Text>
+              <Text style={[s.wTit, { color: '#1E40AF' }]}>
+                {normPaz?.metodo === 'FITNESS'
+                  ? (lang === 'de' ? '📅 Programm beendet' : lang === 'fr' ? '📅 Programme terminé' : lang === 'en' ? '📅 Program Ended' : '📅 Piano Terminato')
+                  : (t.microcycleEndedTitle || '📅 Microciclo Terminato')}
+              </Text>
               <Text style={[s.wSub, { color: '#1D4ED8' }]}>
-                {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:'}
+                {normPaz?.metodo === 'FITNESS'
+                  ? (lang === 'de'
+                      ? `Dein Programm endete am ${fitnessEndInfo?.date || '-'}. Bis zum neuen Plan von Federico Baldassarre kannst du die aktuellen Parameter weiterhin normal nutzen.`
+                      : lang === 'fr'
+                      ? `Votre programme s'est terminé le ${fitnessEndInfo?.date || '-'}. En attendant le nouveau plan de Federico Baldassarre, vous pouvez continuer avec les paramètres actuels.`
+                      : lang === 'en'
+                      ? `Your program ended on ${fitnessEndInfo?.date || '-'}. While waiting for Federico Baldassarre’s new plan, you can keep using your current settings.`
+                      : `Il programma corrente è terminato il ${fitnessEndInfo?.date || '-'}. In attesa del nuovo piano di Federico Baldassarre, puoi continuare ad usare normalmente i parametri attuali.`)
+                  : (t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:')}
               </Text>
             </View>
           ) : null}
@@ -1995,6 +2073,32 @@ const allTargetDays = useMemo(() => {
                   ) : null}
                 </View>
               ) : null}
+
+              {isPenultimateDay && normPaz?.metodo === 'FITNESS' ? (
+                <View style={[s.wBox, { backgroundColor: '#FEF3C7', borderColor: '#D97706', marginTop: 12, marginBottom: 4 }]}>
+                  <Text style={[s.wTit, { color: '#92400E' }]}>{t.renewalReminderTitle || '📢 Promemoria Rinnovo Piano'}</Text>
+                  <Text style={[s.wSub, { color: '#B45309', marginBottom: 8 }]}>
+                    {lang === 'de'
+                      ? `Dein Programm endet morgen (${fitnessEndInfo?.date || '-'}). Schreib Federico Baldassarre auf WhatsApp für den nächsten Zyklus:`
+                      : lang === 'fr'
+                      ? `Votre programme se termine demain (${fitnessEndInfo?.date || '-'}). Prévenez Federico Baldassarre sur WhatsApp pour préparer le prochain cycle :`
+                      : lang === 'en'
+                      ? `Your program ends tomorrow (${fitnessEndInfo?.date || '-'}). Message Federico Baldassarre on WhatsApp to prepare the next cycle:`
+                      : `Domani finisce il tuo programma (${fitnessEndInfo?.date || '-'}). Avvisa Federico Baldassarre su WhatsApp per predisporre il prossimo ciclo:`}
+                  </Text>
+                  <TouchableOpacity
+                    style={[s.btn, { backgroundColor: '#25D366', borderColor: '#16A34A', paddingVertical: 8, marginTop: 0 }]}
+                    onPress={() => {
+                      const msg = t?.penultimateWaMsg || 'Ciao Federico Baldassarre, domani finisce il mio programma per B-sportlab. Vorrei accordarmi per il prossimo ciclo.';
+                      Linking.openURL(`https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(msg)}`);
+                    }}
+                  >
+                    <Text style={[s.btnTxt, { color: '#FFFFFF', fontSize: 13 }]}>
+                      {t?.notifyWaBtn || '📲 Avvisa Federico Baldassarre su WhatsApp'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
             </View>
           ) : normPaz?.metodo === 'ATLETA' ? (
             <View style={s.card}>
@@ -2002,6 +2106,8 @@ const allTargetDays = useMemo(() => {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                 {athleteDays.map((g) => {
                   const active = g.id === activeAthleteDay?.id;
+                  const isTodayChip = toIsoDateKey(g.data, '') === todayIsoKey;
+                  const todayChipLbl = lang === 'de' ? 'HEUTE' : lang === 'fr' ? 'AUJ.' : lang === 'en' ? 'TODAY' : 'OGGI';
                   return (
                     <TouchableOpacity
                       key={g.id}
@@ -2012,13 +2118,15 @@ const allTargetDays = useMemo(() => {
                           paddingVertical: 8,
                           paddingHorizontal: 12,
                           borderWidth: active ? 2 : 1,
-                          borderColor: active ? '#4D7C0F' : '#CBD5E1',
+                          borderColor: active ? '#4D7C0F' : (isTodayChip ? '#16A34A' : '#CBD5E1'),
                         },
                       ]}
                       onPress={() => setAthleteDayId(g.id)}
                     >
                       <Text style={[s.cTxt, active && s.cTxtAct, { fontWeight: 'bold' }]}>
-                        📅 {g.data} • {trDayLabel(g.nome, lang)}
+                        {isTodayChip ? '⭐ ' : '📅 '}
+                        {g.data} • {trDayLabel(g.nome, lang)}
+                        {isTodayChip ? ` (${todayChipLbl})` : ''}
                         {normPaz?.allow_self_kj_atleta
                           ? ` (${customAthleteKjMap[g.id || g.data] !== undefined && customAthleteKjMap[g.id || g.data] !== '' ? customAthleteKjMap[g.id || g.data] : (g.kj || 0)} kJ)`
                           : ''}
@@ -2315,12 +2423,24 @@ const allTargetDays = useMemo(() => {
               </View>
             ) : null}
 
-            {/* Avviso piano scaduto (Atleta) */}
-            {normPaz?.metodo === 'ATLETA' && isPlanExpired ? (
+            {/* Avviso piano scaduto (Atleta / Fitness) */}
+            {(normPaz?.metodo === 'ATLETA' || normPaz?.metodo === 'FITNESS') && isPlanExpired ? (
               <View style={[s.wBox, { backgroundColor: '#EFF6FF', borderColor: '#2563EB', marginBottom: 10 }]}>
-                <Text style={[s.wTit, { color: '#1E40AF' }]}>{t.microcycleEndedTitle || '📅 Microciclo Terminato'}</Text>
+                <Text style={[s.wTit, { color: '#1E40AF' }]}>
+                  {normPaz?.metodo === 'FITNESS'
+                    ? (lang === 'de' ? '📅 Programm beendet' : lang === 'fr' ? '📅 Programme terminé' : lang === 'en' ? '📅 Program Ended' : '📅 Piano Terminato')
+                    : (t.microcycleEndedTitle || '📅 Microciclo Terminato')}
+                </Text>
                 <Text style={[s.wSub, { color: '#1D4ED8' }]}>
-                  {t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:'}
+                  {normPaz?.metodo === 'FITNESS'
+                    ? (lang === 'de'
+                        ? `Dein Programm endete am ${fitnessEndInfo?.date || '-'}. Bis zum neuen Plan von Federico Baldassarre kannst du die aktuellen Parameter weiterhin normal nutzen.`
+                        : lang === 'fr'
+                        ? `Votre programme s'est terminé le ${fitnessEndInfo?.date || '-'}. En attendant le nouveau plan de Federico Baldassarre, vous pouvez continuer avec les paramètres actuels.`
+                        : lang === 'en'
+                        ? `Your program ended on ${fitnessEndInfo?.date || '-'}. While waiting for Federico Baldassarre’s new plan, you can keep using your current settings.`
+                        : `Il programma corrente è terminato il ${fitnessEndInfo?.date || '-'}. In attesa del nuovo piano di Federico Baldassarre, puoi continuare ad usare normalmente i parametri attuali.`)
+                    : (t?.expiredPlanNotice || 'Il microciclo corrente si è concluso. In attesa del nuovo programma di Federico Baldassarre, puoi continuare selezionando una qualsiasi delle giornate:')}
                 </Text>
               </View>
             ) : null}
@@ -2424,6 +2544,8 @@ const allTargetDays = useMemo(() => {
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                     {athleteDays.map((g) => {
                       const active = g.id === activeAthleteDay?.id;
+                      const isTodayChip = toIsoDateKey(g.data, '') === todayIsoKey;
+                      const todayChipLbl = lang === 'de' ? 'HEUTE' : lang === 'fr' ? 'AUJ.' : lang === 'en' ? 'TODAY' : 'OGGI';
                       return (
                         <TouchableOpacity
                           key={g.id}
@@ -2433,12 +2555,12 @@ const allTargetDays = useMemo(() => {
                             paddingVertical: 5,
                             borderRadius: 8,
                             borderWidth: active ? 1.5 : 1,
-                            borderColor: active ? LIME_DARK : '#CBD5E1',
-                            backgroundColor: active ? '#F7FEE7' : '#F8FAFC',
+                            borderColor: active ? LIME_DARK : (isTodayChip ? '#16A34A' : '#CBD5E1'),
+                            backgroundColor: active ? '#F7FEE7' : (isTodayChip ? '#F0FDF4' : '#F8FAFC'),
                           }}
                         >
-                          <Text style={{ fontSize: 11, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : '#334155' }}>
-                            {trDayLabel(g.nome, lang)} ({g.data})
+                          <Text style={{ fontSize: 11, fontWeight: active ? '800' : '600', color: active ? LIME_TEXT : (isTodayChip ? '#166534' : '#334155') }}>
+                            {isTodayChip ? `${todayChipLbl} • ` : ''}{trDayLabel(g.nome, lang)} ({g.data})
                           </Text>
                         </TouchableOpacity>
                       );
@@ -2499,6 +2621,56 @@ const allTargetDays = useMemo(() => {
 
             {/* Protocollo Integratori (richiudibile) */}
             <SupplementsPanel paziente={normPaz} daily={daily} lang={lang} />
+
+            {/* Avviso visivo quando si visualizza/compila un giorno diverso da Oggi */}
+            {isViewingDifferentDay ? (
+              <View
+                style={{
+                  backgroundColor: '#FFFBEB',
+                  borderWidth: 1,
+                  borderColor: '#F59E0B',
+                  borderRadius: 10,
+                  padding: 10,
+                  marginBottom: 10,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#92400E' }}>
+                    📅{' '}
+                    {lang === 'de'
+                      ? `Du bearbeitest: ${activeAthleteDay?.data || activeLogIsoKey} (nicht heute)`
+                      : lang === 'fr'
+                      ? `Vous consultez le ${activeAthleteDay?.data || activeLogIsoKey} (pas aujourd'hui)`
+                      : lang === 'en'
+                      ? `Viewing ${activeAthleteDay?.data || activeLogIsoKey} (not today)`
+                      : `Stai visualizzando il ${activeAthleteDay?.data || activeLogIsoKey} (non è oggi)`}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#78350F', marginTop: 2 }}>
+                    {lang === 'de'
+                      ? 'Auswahlen werden getrennt für dieses Datum gespeichert.'
+                      : lang === 'fr'
+                      ? 'Les choix sont enregistrés séparément pour cette date.'
+                      : lang === 'en'
+                      ? 'Selections are saved separately for this date.'
+                      : 'Le spunte e gli alimenti vengono salvati separatamente su questa data.'}
+                  </Text>
+                </View>
+                {hasTodayInAthleteDays ? (
+                  <TouchableOpacity
+                    onPress={() => setAthleteDayId(null)}
+                    style={{ backgroundColor: '#0F172A', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8 }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#A3E635' }}>
+                      {lang === 'de' ? 'Zu Heute' : lang === 'fr' ? "Aujourd'hui" : lang === 'en' ? 'Go to Today' : 'Torna a Oggi'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : null}
 
 {/* Modalità 1: Componi Piatto Semplice */}
 {dietMode === 'PIATTO' ? (
