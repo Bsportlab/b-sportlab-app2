@@ -163,7 +163,6 @@ export default function AdminForm({
   const [ivLoading, setIvLoading] = useState(false);
   const [ivMsg, setIvMsg] = useState('');
   const [ivReports, setIvReports] = useState([]);
-  const [ivImportDebug, setIvImportDebug] = useState([]);
   const ivSessionKeyRef = useRef('');
   const ivConfigKeyRef = useRef('');
 
@@ -321,7 +320,6 @@ export default function AdminForm({
       setIvAthleteId('');
       setIvAlertEnabled(true);
       setIvReports([]);
-      setIvImportDebug([]);
       setStravaDocSummary(null);
       setAthNumDays(String(cur?.piano_dati?.giorni_atleta?.length || 5));
       setAthStartDate(cur?.piano_dati?.data_inizio ? M.formatDateDMY(cur.piano_dati.data_inizio) : M.formatDateDMY(new Date()));
@@ -382,6 +380,52 @@ export default function AdminForm({
   };
 
   const applyExtractedDaysToAthlete = (extractedDays, sourceLabel) => {
+    const applyImportedMatchToDay = (prevState, baseDay, match) => {
+      const rawKj1 = Math.round(Number(match.kj) || 0);
+      const kjStr = match.wo1IsGym
+        ? (rawKj1 > 0 ? String(rawKj1) : (safeNum(baseDay.kj) > 0 ? String(baseDay.kj) : '400'))
+        : String(rawKj1);
+      const wTitle = match.workoutTitle || (Array.isArray(match.titles) ? match.titles.join(', ') : '');
+      let mergedDay = {
+        ...baseDay,
+        ...(wTitle ? { nota_giorno: baseDay.nota_giorno ? baseDay.nota_giorno : wTitle } : {}),
+      };
+      let nextKj2 = mergedDay.kj2 ?? '0';
+      if (match.hasWo2) {
+        const rawKj2 = Math.round(Number(match.kj2) || 0);
+        nextKj2 = rawKj2 > 0
+          ? String(rawKj2)
+          : (mergedDay.has_wo2 && safeNum(mergedDay.kj2) > 0 ? String(mergedDay.kj2) : '400');
+        const gymLabel = match.wo2Title ? `Gel / Maltodestrine (${match.wo2Title})` : 'Gel / Maltodestrine (2° WO)';
+        mergedDay = {
+          ...mergedDay,
+          has_wo2: true,
+          kj2: nextKj2,
+          intra2: { ore: '1', gh_carbo: '45', nome: gymLabel },
+          recovery2:
+            mergedDay.recovery2 && (safeNum(mergedDay.recovery2.p) > 0 || safeNum(mergedDay.recovery2.c) > 0 || safeNum(mergedDay.recovery2.f) > 0)
+              ? mergedDay.recovery2
+              : { nome: 'Recovery Shake (2° WO)', p: '25', c: '30', f: '2' },
+        };
+      }
+      const recalculated = recalcDayWithState(prevState, mergedDay, kjStr, nextKj2);
+      if (match.wo1IsGym && !match.hasWo2) {
+        const gym1Label = match.wo1GymTitle ? `Gel / Maltodestrine (${match.wo1GymTitle})` : 'Gel / Maltodestrine (Gym)';
+        const hasExistingRec1 =
+          baseDay.recovery &&
+          (safeNum(baseDay.recovery.p) > 0 || safeNum(baseDay.recovery.c) > 0 || safeNum(baseDay.recovery.f) > 0);
+        return {
+          ...recalculated,
+          has_wo2: false,
+          intra: { ore: '1', gh_carbo: '45', nome: gym1Label },
+          recovery: hasExistingRec1
+            ? baseDay.recovery
+            : { nome: 'Recovery Shake', p: '25', c: '30', f: '2' },
+        };
+      }
+      return recalculated;
+    };
+
     setCur((prev) => {
       const prevPiano = prev?.piano_dati || {};
       const existing = [...(prevPiano.giorni_atleta || [])];
@@ -396,19 +440,18 @@ export default function AdminForm({
           const dt = new Date(startD.getTime());
           dt.setDate(dt.getDate() + i);
           const dateStr = M.formatDateDMY(d.dateDMY || d.date || d.dateIso || dt);
-          const kjStr = String(Math.round(Number(d.kj) || 0));
           const baseDay = {
             id: `ath_imp_${i + 1}_${Date.now()}`,
             data: dateStr,
             nome: d.dayName || `Giorno ${i + 1}`,
-            kj: kjStr,
+            kj: String(Math.round(Number(d.kj) || 0)),
             intra: { ore: '0', gh_carbo: '60', nome: 'Maltodestrine / Gel' },
             recovery: { p: '0', c: '0', f: '0', nome: '' },
             nota_giorno: d.workoutTitle || (Array.isArray(d.titles) ? d.titles.join(', ') : '') || '',
             mostra_nota_giorno: true,
             pasti_custom: {},
           };
-          return recalcDayWithState(prev, baseDay, kjStr);
+          return applyImportedMatchToDay(prev, baseDay, d);
         });
       } else {
         let baseDays = existing;
@@ -437,13 +480,7 @@ export default function AdminForm({
           });
           const match = byDate || (hasSingleDatedItem ? null : extractedDays[idx]);
           if (!match) return g;
-          const kjStr = String(Math.round(Number(match.kj) || 0));
-          const wTitle = match.workoutTitle || (Array.isArray(match.titles) ? match.titles.join(', ') : '');
-          const mergedDay = {
-            ...g,
-            ...(wTitle ? { nota_giorno: g.nota_giorno ? g.nota_giorno : wTitle } : {}),
-          };
-          return recalcDayWithState(prev, mergedDay, kjStr);
+          return applyImportedMatchToDay(prev, g, match);
         });
       }
 
@@ -514,18 +551,6 @@ export default function AdminForm({
       if (typeof console !== 'undefined' && console.info) {
         console.info('[Intervals import_week]', res.syncVersion || 'legacy', res.days);
       }
-      const dbgList = (res.days || [])
-        .filter((d) => Array.isArray(d.debugEvents) && d.debugEvents.length > 0)
-        .map((d) => {
-          const evSummary = d.debugEvents
-            .map(
-              (ev) =>
-                `${ev.name || ev.cat}: imp=${ev.chosenKj} (cal=${ev.unresKj}, res=${ev.resKj}, doc=${ev.wDocKj}, step=${ev.stepsKj}, WxD=${ev.wattsDurKj}${ev.wDocFtp ? `, FTP=${ev.wDocFtp}` : ''}${ev.pairedActivityId ? `, svol=${ev.pairedActivityId}` : ''})`,
-            )
-            .join(' + ');
-          return `${d.dateDMY || d.dateIso}: ${evSummary}`;
-        });
-      setIvImportDebug(dbgList);
       applyExtractedDaysToAthlete(res.days, 'Importato da Intervals.icu');
       const unstruct = res.days.filter((d) => d.hasUnstructured && d.kj === 0).length;
       const staleVersionWarn = !res.syncVersion
@@ -3626,24 +3651,6 @@ export default function AdminForm({
                   <Text style={{ fontSize: 11, fontWeight: 'bold', color: ivMsg.startsWith('❌') ? '#FCA5A5' : '#4ADE80', marginTop: 8 }}>
                     {ivMsg}
                   </Text>
-                ) : null}
-
-                {ivImportDebug.length > 0 ? (
-                  <View style={{ marginTop: 8, padding: 8, borderRadius: 6, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#475569' }}>
-                    <View style={s.rowBet}>
-                      <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#38BDF8' }}>
-                        🔍 Dettaglio valori letti da Intervals.icu:
-                      </Text>
-                      <TouchableOpacity onPress={() => setIvImportDebug([])}>
-                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#94A3B8' }}>✕</Text>
-                      </TouchableOpacity>
-                    </View>
-                    {ivImportDebug.map((line, dIdx) => (
-                      <Text key={`ivdbg_${dIdx}`} selectable style={{ fontSize: 10.5, color: '#E2E8F0', marginTop: 3 }}>
-                        • {line}
-                      </Text>
-                    ))}
-                  </View>
                 ) : null}
 
                 {ivReports.length > 0 ? (
