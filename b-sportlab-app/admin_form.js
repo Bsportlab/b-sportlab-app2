@@ -163,6 +163,7 @@ export default function AdminForm({
   const [ivLoading, setIvLoading] = useState(false);
   const [ivMsg, setIvMsg] = useState('');
   const [ivReports, setIvReports] = useState([]);
+  const [ivReportOpen, setIvReportOpen] = useState(false);
   const ivSessionKeyRef = useRef('');
   const ivConfigKeyRef = useRef('');
 
@@ -320,6 +321,7 @@ export default function AdminForm({
       setIvAthleteId('');
       setIvAlertEnabled(true);
       setIvReports([]);
+      setIvReportOpen(false);
       setStravaDocSummary(null);
       setAthNumDays(String(cur?.piano_dati?.giorni_atleta?.length || 5));
       setAthStartDate(cur?.piano_dati?.data_inizio ? M.formatDateDMY(cur.piano_dati.data_inizio) : M.formatDateDMY(new Date()));
@@ -585,6 +587,7 @@ export default function AdminForm({
       await syncIntervalsReports({ codice: code, daysBack: 14, sendPush: false });
       const rows = await getIntervalsReports({ codice: code, limit: 14 });
       setIvReports(Array.isArray(rows) ? rows : []);
+      setIvReportOpen(true);
       setIvMsg('✅ Report Intervals aggiornato (ultimi 14 giorni).');
     } catch (e) {
       setIvMsg(`❌ ${e?.message || 'Errore report Intervals'}`);
@@ -3655,10 +3658,20 @@ export default function AdminForm({
 
                 {ivReports.length > 0 ? (
                   <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderColor: '#334155', gap: 6 }}>
-                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#CBD5E1' }}>
-                      Confronto Previsto vs Svolto (ultimi {ivReports.length} allenamenti):
-                    </Text>
-                    {ivReports.map((r) => {
+                    <TouchableOpacity
+                      onPress={() => setIvReportOpen((prev) => !prev)}
+                      style={s.rowBet}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#CBD5E1', flex: 1 }}>
+                        📊 Confronto Previsto vs Svolto (ultimi {ivReports.length} allenamenti)
+                      </Text>
+                      <View style={{ backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#475569', borderRadius: 5, paddingHorizontal: 8, paddingVertical: 3 }}>
+                        <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#A3E635' }}>
+                          {ivReportOpen ? '▴ Chiudi' : '▾ Apri'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                    {ivReportOpen ? ivReports.map((r) => {
                       const sign = Number(r.delta_pct) > 0 ? '+' : '';
                       const isAlert = Boolean(r.exceeds_threshold);
                       return (
@@ -3689,7 +3702,7 @@ export default function AdminForm({
                           </View>
                         </View>
                       );
-                    })}
+                    }) : null}
                   </View>
                 ) : null}
               </View>
