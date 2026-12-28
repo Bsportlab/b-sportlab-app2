@@ -16,7 +16,6 @@ export function AdminComparisonModal({
   handleViewAntropoPdf,
 }) {
   return (
-      {/* ─── MODAL PRESENTAZIONE STUDIO: CONFRONTO PROGRESSI AL PAZIENTE ─── */}
       <Modal
         visible={showComparisonModal}
         transparent
@@ -489,7 +488,6 @@ export function AdminFitCopyModal({
   handleConfirmFitCopy,
 }) {
   return (
-      {/* ─── MODAL COPIA SELETTIVA ALLENAMENTI FITNESS DA ALTRO PAZIENTE ──── */}
       <Modal
         visible={showFitCopyModal}
         transparent
