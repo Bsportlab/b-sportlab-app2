@@ -13,6 +13,10 @@ export function ComponiPiattoView({
   isFixedMode = false,
   consumedItems = {},
   onToggleConsumed,
+  customPlateGrams = {},
+  onSetCustomPlateGrams = null,
+  onResetMealCustomGrams = null,
+  patientFoodPrefs = null,
   diaryEntries = {},
   onRemoveDiaryEntry = null,
   consumedRecipes = {},
@@ -25,8 +29,8 @@ export function ComponiPiattoView({
 }) {
   const t = UI[lang] || UI.it;
   const plateMeals = useMemo(() => {
-    return M.buildComponiPiattoMeals(daily, flt, bad, skippedMeals);
-  }, [daily, flt, bad, skippedMeals]);
+    return M.buildComponiPiattoMeals(daily, flt, bad, skippedMeals, patientFoodPrefs);
+  }, [daily, flt, bad, skippedMeals, patientFoodPrefs]);
 
   const mealOrder = useMemo(() => {
     const baseOrder = M.getComponiMealsOrder ? M.getComponiMealsOrder(daily) : M.MEALS;
@@ -41,6 +45,7 @@ export function ComponiPiattoView({
   const [altModalCat, setAltModalCat] = useState(null);
   const [altModalSearchOpen, setAltModalSearchOpen] = useState(false);
   const [altModalQuery, setAltModalQuery] = useState('');
+  const [gramEditor, setGramEditor] = useState(null);
   const [showSaladTip, setShowSaladTip] = useState(false);
   const [savedPlateMenuMsg, setSavedPlateMenuMsg] = useState('');
 
@@ -58,6 +63,67 @@ export function ComponiPiattoView({
     setAltModalQuery('');
   };
 
+  const previewCookedGrams = (rawG, it) => {
+    const g = Number(rawG) || 0;
+    if (!it?.isCookable || g <= 0) return g;
+    const ratio = Number(it.cookedRatio) || 1.0;
+    if (ratio === 1.0) return g;
+    const exact = Math.round(g * ratio);
+    if (exact >= 100) {
+      const r5 = Math.round(exact / 5) * 5;
+      return r5 !== g ? r5 : exact;
+    }
+    return exact;
+  };
+
+  const openGramEditor = (mealKey, item, currentG, isLocked, companionItem = null) => {
+    if (isFixedMode || !onSetCustomPlateGrams || !item) return;
+    if (altModalCat) closeAltModal();
+    const bounds = M.getComponiFoodBounds ? M.getComponiFoodBounds(item) : { minG: 5, maxG: 300 };
+    const minG = item.id === 'uova_intere' ? 50 : Math.min(bounds.minG, item.cat === 'F' ? 2 : 5);
+    const maxG = Math.max(minG, bounds.maxG || 300);
+    const step = maxG <= 45 ? 1 : 5;
+    const initVal = Math.max(minG, Math.min(maxG, Math.round(Number(currentG) || minG)));
+    setGramEditor({
+      meal: mealKey,
+      item,
+      minG,
+      maxG,
+      step,
+      inputVal: String(initVal),
+      isLocked: Boolean(isLocked),
+      companionItem: companionItem || null,
+    });
+  };
+
+  const closeGramEditor = () => setGramEditor(null);
+
+  const stepGramEditor = (delta) => {
+    setGramEditor((prev) => {
+      if (!prev) return null;
+      const parsed = Number(String(prev.inputVal || '').replace(',', '.'));
+      const cur = Number.isFinite(parsed) && parsed > 0 ? parsed : prev.minG;
+      const next = Math.max(prev.minG, Math.min(prev.maxG, Math.round(cur + delta)));
+      return { ...prev, inputVal: String(next) };
+    });
+  };
+
+  const applyGramEditor = () => {
+    if (!gramEditor || !onSetCustomPlateGrams) return;
+    const parsed = Number(String(gramEditor.inputVal || '').replace(',', '.'));
+    const safeG = Number.isFinite(parsed) && parsed > 0
+      ? Math.max(gramEditor.minG, Math.min(gramEditor.maxG, Math.round(parsed)))
+      : gramEditor.minG;
+    onSetCustomPlateGrams(gramEditor.meal, gramEditor.item.id, safeG, gramEditor.item, gramEditor.companionItem);
+    setGramEditor(null);
+  };
+
+  const resetGramEditorItem = () => {
+    if (!gramEditor || !onSetCustomPlateGrams) return;
+    onSetCustomPlateGrams(gramEditor.meal, gramEditor.item.id, null, gramEditor.item, null);
+    setGramEditor(null);
+  };
+
   const mealIcons = {
     Colazione: '🌅',
     'Spuntino mattina': '🍎',
@@ -67,13 +133,16 @@ export function ComponiPiattoView({
     'Pre-nanna': '🫐',
   };
 
-  const renderPlateItem = (m, item, isPrimary = true, solved = null, extraTag = null) => {
+  const renderPlateItem = (m, item, isPrimary = true, solved = null, extraTag = null, companionItem = null) => {
     const isChecked = Boolean(consumedItems[`${m}_${item.id}`]);
+    const isLockedItem = Boolean(isChecked && Number(customPlateGrams?.[`${m}_${item.id}`]) > 0);
+    const isPatientFav = Number(item.patientFreqCount || 0) >= 3;
     const shortCooked = trCookedShort(item.cookedLabel, lang);
     const displayG = solved?.gramsById?.[item.id] !== undefined ? solved.gramsById[item.id] : item.gCrudo;
     const effCotto = solved?.gCottoById?.[item.id] !== undefined ? solved.gCottoById[item.id] : item.gCotto;
     const effMacros = solved?.macrosById?.[item.id] || { c: item.c || 0, p: item.p || 0, f: item.f || 0, kcal: item.kcal || 0 };
     const isZeroCovered = displayG === 0;
+    const canEditGrams = !isFixedMode && !isZeroCovered && Boolean(onSetCustomPlateGrams);
     const itemWithSolved = { ...item, gCrudo: displayG, gCotto: effCotto, c: effMacros.c, p: effMacros.p, f: effMacros.f, kcal: effMacros.kcal };
 
     return (
@@ -103,7 +172,7 @@ export function ComponiPiattoView({
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ fontSize: 13.5, fontWeight: '700', color: isZeroCovered ? '#64748B' : '#0F172A' }}>
-              {trFood(item.nome, lang)}
+              {trFood(item.nome, lang)}{isPatientFav ? ' ⭐' : ''}
             </Text>
             {extraTag && !isZeroCovered && !isChecked ? (
               <Text style={{ fontSize: 10.5, color: '#B45309', fontWeight: '700', marginTop: 1 }}>
@@ -118,12 +187,27 @@ export function ComponiPiattoView({
           </View>
         </View>
 
-        <View style={{ alignItems: 'flex-end', flexShrink: 0, minWidth: 64 }}>
-          <View style={{ backgroundColor: isChecked ? '#BBF7D0' : (isZeroCovered ? '#E2E8F0' : '#F1F5F9'), paddingVertical: 3, paddingHorizontal: 8, borderRadius: 6 }}>
-            <Text style={{ fontSize: 12.5, fontWeight: '800', color: isZeroCovered ? '#64748B' : '#0F172A' }}>
-              {isZeroCovered ? '0g' : `${displayG}g`}{!isZeroCovered && item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}
+        <View style={{ alignItems: 'flex-end', flexShrink: 0, minWidth: 68 }}>
+          <TouchableOpacity
+            disabled={!canEditGrams}
+            activeOpacity={0.75}
+            onPress={(e) => {
+              if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+              openGramEditor(m, itemWithSolved, displayG, isLockedItem, companionItem);
+            }}
+            style={{
+              backgroundColor: isLockedItem ? '#FEF3C7' : (isChecked ? '#BBF7D0' : (isZeroCovered ? '#E2E8F0' : '#F1F5F9')),
+              borderWidth: canEditGrams ? 1 : 0,
+              borderColor: isLockedItem ? '#F59E0B' : (isChecked ? '#4ADE80' : '#CBD5E1'),
+              paddingVertical: 3,
+              paddingHorizontal: 8,
+              borderRadius: 6,
+            }}
+          >
+            <Text style={{ fontSize: 12.5, fontWeight: '800', color: isLockedItem ? '#92400E' : (isZeroCovered ? '#64748B' : '#0F172A') }}>
+              {isLockedItem ? '🔒 ' : ''}{isZeroCovered ? '0g' : `${displayG}g`}{!isZeroCovered && item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}{canEditGrams && !isLockedItem ? <Text style={{ fontSize: 10, color: '#64748B' }}> ✎</Text> : null}
             </Text>
-          </View>
+          </TouchableOpacity>
           {!isZeroCovered && item.isCookable && effCotto !== displayG ? (
             <Text style={{ fontSize: 11, color: '#0284C7', fontWeight: '600', marginTop: 2 }}>
               ~{effCotto}g {shortCooked}
@@ -143,6 +227,14 @@ export function ComponiPiattoView({
   const mealCheckedIds = Object.keys(consumedItems || {})
     .filter((k) => k.startsWith(prefix) && consumedItems[k])
     .map((k) => k.slice(prefix.length));
+  const mealManualGrams = {};
+  Object.keys(customPlateGrams || {}).forEach((k) => {
+    if (!k.startsWith(prefix)) return;
+    const val = Number(customPlateGrams[k]);
+    if (Number.isFinite(val) && val > 0) {
+      mealManualGrams[k.slice(prefix.length)] = val;
+    }
+  });
   const mealDiaryEntries = diaryEntries[m] || [];
   const mealConsumedRecipe = consumedRecipes?.[m] || null;
   const diaryExtra = mealDiaryEntries.reduce(
@@ -158,7 +250,7 @@ export function ComponiPiattoView({
     }
   );
   const solved = M.solveComponiPiattoMeal
-    ? M.solveComponiPiattoMeal(mealData, mealCheckedIds, diaryExtra)
+    ? M.solveComponiPiattoMeal(mealData, mealCheckedIds, diaryExtra, mealManualGrams)
     : null;
 
   const checkedSet = new Set(mealCheckedIds);
@@ -402,17 +494,22 @@ export function ComponiPiattoView({
               paddingVertical: 6,
               paddingHorizontal: 10,
               marginTop: 8,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              flexWrap: 'wrap',
             }}
           >
-            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: isMealComplete ? '#166534' : (mealCheckedIds.length > 0 ? '#1E40AF' : '#475569') }}>
+            <Text style={{ flex: 1, minWidth: 160, fontSize: 11.5, fontWeight: 'bold', color: isMealComplete ? '#166534' : (mealCheckedIds.length > 0 ? '#1E40AF' : '#475569') }}>
               {mealCheckedIds.length === 0
                 ? (lang === 'de'
-                    ? '👆 Tippe auf deine Auswahl oder öffne „Alternativen“'
+                    ? '👆 Tippe auf deine Auswahl oder auf die Gramm'
                     : lang === 'fr'
-                    ? '👆 Touchez vos aliments ou ouvrez « Alternatives »'
+                    ? '👆 Touchez vos aliments ou les grammes'
                     : lang === 'en'
-                    ? '👆 Tap your foods or open “Alternatives”'
-                    : '👆 Tocca gli alimenti o apri «Alternative»')
+                    ? '👆 Tap foods to select or tap grams to adjust'
+                    : '👆 Tocca gli alimenti o i grammi per personalizzare')
                 : isMealComplete
                 ? (lang === 'de'
                     ? '✅ Mahlzeit komplett!'
@@ -429,6 +526,23 @@ export function ComponiPiattoView({
                     ? `➕ Remaining: ${missingSteps.join(' • ')}`
                     : `➕ Manca: ${missingSteps.join(' • ')}`)}
             </Text>
+            {onResetMealCustomGrams && (solved?.lockedIds?.length || 0) > 0 ? (
+              <TouchableOpacity
+                onPress={() => onResetMealCustomGrams(m)}
+                style={{
+                  backgroundColor: '#FEF3C7',
+                  borderWidth: 1,
+                  borderColor: '#F59E0B',
+                  borderRadius: 6,
+                  paddingVertical: 3,
+                  paddingHorizontal: 8,
+                }}
+              >
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#92400E' }}>
+                  ↺ {lang === 'de' ? 'Auto-Gewicht' : lang === 'fr' ? 'Poids auto' : lang === 'en' ? 'Auto grams' : 'Pesi Auto'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : null}
 
@@ -639,7 +753,10 @@ export function ComponiPiattoView({
                     {visibleSecItems.map((item) => {
                       const isAutoSecondItem = showAutoSecond && autoSecond?.id === item.id;
                       const isPrimItem = sec.catData.primary.some((p) => p.id === item.id);
-                      return renderPlateItem(m, item, isPrimItem, solved, isAutoSecondItem ? secondSourceTag : null);
+                      const companionForEdit = (showAutoSecond && checkedSecItems.length === 0)
+                        ? (isAutoSecondItem ? (sec.catData.primary?.[0] || null) : (isPrimItem ? autoSecond : null))
+                        : null;
+                      return renderPlateItem(m, item, isPrimItem, solved, isAutoSecondItem ? secondSourceTag : null, companionForEdit);
                     })}
 
                     {altCount > 0 ? (
@@ -787,6 +904,152 @@ export function ComponiPiattoView({
                         </TouchableOpacity>
                       </>
                     ) : null}
+                  </View>
+                </View>
+              </Modal>
+
+              {/* Modale Modifica Rapida Grammi + Ribilanciamento Automatico */}
+              <Modal visible={Boolean(gramEditor)} transparent animationType="fade" onRequestClose={closeGramEditor}>
+                <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+                  <View style={{ width: '100%', maxWidth: 380, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                    {gramEditor ? (() => {
+                      const parsedG = Number(String(gramEditor.inputVal || '').replace(',', '.'));
+                      const previewG = Number.isFinite(parsedG) && parsedG > 0 ? Math.round(parsedG) : 0;
+                      const previewCooked = previewCookedGrams(previewG, gramEditor.item);
+                      const shortCookedLabel = trCookedShort(gramEditor.item.cookedLabel, lang);
+                      return (
+                        <>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                            <Text style={{ flex: 1, fontSize: 15, fontWeight: '800', color: '#0F172A' }}>
+                              ⚖️ {trFood(gramEditor.item.nome, lang)}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={closeGramEditor}
+                              style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#475569' }}>✕</Text>
+                            </TouchableOpacity>
+                          </View>
+
+                          <Text style={{ fontSize: 11.5, color: '#64748B', marginBottom: 12 }}>
+                            {lang === 'de'
+                              ? `Bereich ${gramEditor.minG}–${gramEditor.maxG}g • Andere Lebensmittel im Gericht passen sich automatisch an.`
+                              : lang === 'fr'
+                              ? `Plage ${gramEditor.minG}–${gramEditor.maxG}g • Les autres aliments du repas se rééquilibrent automatiquement.`
+                              : lang === 'en'
+                              ? `Range ${gramEditor.minG}–${gramEditor.maxG}g • Other foods in the meal rebalance automatically.`
+                              : `Intervallo ${gramEditor.minG}–${gramEditor.maxG}g • Gli altri alimenti del pasto si ribilanciano in automatico.`}
+                          </Text>
+
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 8 }}>
+                            <TouchableOpacity
+                              onPress={() => stepGramEditor(-gramEditor.step)}
+                              style={{
+                                width: 46,
+                                height: 46,
+                                borderRadius: 10,
+                                backgroundColor: '#F1F5F9',
+                                borderWidth: 1,
+                                borderColor: '#CBD5E1',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>-{gramEditor.step}</Text>
+                            </TouchableOpacity>
+
+                            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderWidth: 1.5, borderColor: '#0F172A', borderRadius: 10, paddingHorizontal: 10, height: 46, minWidth: 108, justifyContent: 'center' }}>
+                              <TextInput
+                                value={gramEditor.inputVal}
+                                onChangeText={(txt) => setGramEditor((prev) => (prev ? { ...prev, inputVal: txt.replace(/[^0-9.,]/g, '') } : null))}
+                                keyboardType="numeric"
+                                selectTextOnFocus
+                                style={{ fontSize: 20, fontWeight: '800', color: '#0F172A', textAlign: 'center', minWidth: 58, outlineStyle: 'none' }}
+                              />
+                              <Text style={{ fontSize: 14, fontWeight: '700', color: '#64748B', marginLeft: 2 }}>g</Text>
+                            </View>
+
+                            <TouchableOpacity
+                              onPress={() => stepGramEditor(gramEditor.step)}
+                              style={{
+                                width: 46,
+                                height: 46,
+                                borderRadius: 10,
+                                backgroundColor: '#F1F5F9',
+                                borderWidth: 1,
+                                borderColor: '#CBD5E1',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A' }}>+{gramEditor.step}</Text>
+                            </TouchableOpacity>
+                          </View>
+
+                          {gramEditor.item.isCookable && previewG > 0 && previewCooked !== previewG ? (
+                            <Text style={{ fontSize: 12, color: '#0284C7', fontWeight: '700', textAlign: 'center', marginBottom: 10 }}>
+                              ≈ {previewCooked}g {shortCookedLabel}
+                            </Text>
+                          ) : (
+                            <View style={{ height: 8 }} />
+                          )}
+
+                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                            {gramEditor.isLocked ? (
+                              <TouchableOpacity
+                                onPress={resetGramEditorItem}
+                                style={{
+                                  paddingVertical: 10,
+                                  paddingHorizontal: 12,
+                                  borderRadius: 10,
+                                  backgroundColor: '#FEF3C7',
+                                  borderWidth: 1,
+                                  borderColor: '#F59E0B',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#92400E' }}>
+                                  ↺ Auto
+                                </Text>
+                              </TouchableOpacity>
+                            ) : null}
+
+                            <TouchableOpacity
+                              onPress={closeGramEditor}
+                              style={{
+                                flex: 1,
+                                paddingVertical: 10,
+                                borderRadius: 10,
+                                backgroundColor: '#F1F5F9',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 13, fontWeight: '700', color: '#475569' }}>
+                                {lang === 'de' ? 'Abbrechen' : lang === 'fr' ? 'Annuler' : lang === 'en' ? 'Cancel' : 'Annulla'}
+                              </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              onPress={applyGramEditor}
+                              style={{
+                                flex: 1.3,
+                                paddingVertical: 10,
+                                borderRadius: 10,
+                                backgroundColor: '#0F172A',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 13, fontWeight: '800', color: '#A3E635' }}>
+                                ✓ {lang === 'de' ? 'Anwenden' : lang === 'fr' ? 'Appliquer' : lang === 'en' ? 'Apply' : 'Applica'}
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </>
+                      );
+                    })() : null}
                   </View>
                 </View>
               </Modal>
