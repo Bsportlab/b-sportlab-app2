@@ -1310,6 +1310,13 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       pastiCustom: hasSelfFit ? null : activeFitDayObj?.pasti_custom,
     });
 
+    const fitWorkoutText = hasSelfFit
+      ? [selfFitnessWorkout?.summary, selfFitnessWorkout?.activity].filter(Boolean).join(' ')
+      : (hasWorkout ? [activeFitDayObj?.nome, activeFitDayObj?.nota_giorno].filter(Boolean).join(' ') : '');
+    const fitDeltaKcalEst = hasSelfFit
+      ? (toNum(selfFitnessWorkout?.deltaKcal) || selfFitEst?.deltaKcal || 0)
+      : (hasWorkout ? (fitKjOggi > 0 ? Math.round(fitKjOggi / 4.184) : (toNum(activeFitDayObj?.delta_kcal) || 350)) : 0);
+
     return {
       mealTargets,
       remP,
@@ -1321,6 +1328,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       kjOggi: fitKjOggi,
       kj1: fitKj1,
       kj2: fitKj2,
+      deltaKcalEst: fitDeltaKcalEst,
+      workoutText: fitWorkoutText,
       totP,
       totF,
       totC,
@@ -1538,6 +1547,15 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const waterExtra = Math.round(kjOggi * 0.6);
     waterLiters = ((waterBase + waterExtra) / 1000).toFixed(1);
 
+    const curAthIdx = giorni.indexOf(curAthleteDay);
+    const nextDayObj = curAthIdx >= 0 && curAthIdx + 1 < giorni.length
+      ? giorni[curAthIdx + 1]
+      : (normPaz.allow_self_kj_atleta && curAthIdx === giorni.length - 1 && giorni.length > 1 ? giorni[0] : null);
+    const nextDayKj = nextDayObj
+      ? ((toNum(nextDayObj.kj) || 0) + (nextDayObj.has_wo2 ? (toNum(nextDayObj.kj2) || 0) : 0))
+      : null;
+    const athWorkoutText = [curAthleteDay?.nome, curAthleteDay?.nota_giorno].filter(Boolean).join(' ');
+
     return {
       mealTargets,
       remP,
@@ -1549,6 +1567,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       kjOggi,
       kj1: hasOverrideKj ? kjOggi : baseKj1,
       kj2: hasOverrideKj ? 0 : baseKj2,
+      nextDayKj,
+      workoutText: athWorkoutText,
       totP,
       totF,
       totC,
@@ -2260,6 +2280,23 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
     });
   }
 
+  const metodo = daily?.metodo || 'BENESSERE';
+  const isFitOrAth = metodo === 'ATLETA' || metodo === 'FITNESS';
+  const hasWorkout = Boolean(daily?.hasWorkout);
+  const kjOggi = Number(daily?.kjOggi) || 0;
+  const fitDeltaKcalEst = Number(daily?.deltaKcalEst) || 0;
+  const isZeroKjRest = !hasWorkout || (metodo === 'ATLETA' && kjOggi <= 0);
+  const workoutText = String(daily?.workoutText || daily?.curAthleteDay?.nome || daily?.curAthleteDay?.nota_giorno || '');
+  const isEnduranceWorkout = hasWorkout && /\bendu/i.test(workoutText);
+  const isHighKjNonEndu = isFitOrAth && hasWorkout && !isEnduranceWorkout && (
+    metodo === 'ATLETA' ? kjOggi >= 1800 : (kjOggi >= 1800 || fitDeltaKcalEst >= 430)
+  );
+  const fitSlots = Array.isArray(daily?.slots) ? daily.slots : [];
+  const isFitMorningLunch = hasWorkout && fitSlots.some((sl) => ['fasted', 'morning', 'lunch'].includes(sl));
+  const isPostWoLunch = (metodo === 'ATLETA' && hasWorkout) || (metodo === 'FITNESS' && isFitMorningLunch);
+  const nextDayKj = daily?.nextDayKj;
+  const preferRedMeatDinner = metodo === 'ATLETA' && nextDayKj !== null && nextDayKj !== undefined && Number(nextDayKj) < 1500;
+
   meals.forEach((m) => {
     if (m === 'Pre-nanna') {
       let allFruits = [
@@ -2471,20 +2508,60 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
         arr.sort((a, b) => idxOf(a.id) - idxOf(b.id));
       };
       if (m === 'Colazione') {
-        const prioBkfC = [
-          'avena_fiocchi', 'corn_flakes', 'muesli_frutta', 'granola_avena',
-          'muesli_cioccolato', 'frosties_cornflakes', 'rice_crispies_choco', 'barchette_cioccolato',
-          'farina_avena', 'crusca_avena',
-          'fette_biscottate', 'fette_biscottate_int', 'pane_bauletto_integrale', 'pane_integrale', 'pane_segale',
-          'gallette_riso', 'gallette_mais', 'gallette_farro',
-        ];
-        const prioBkfP = [
-          'yogurt_greco_5', 'yogurt_greco_intero', 'latte_ps', 'latte_soia', 'skyr_bianco',
-          'yogurt_bianco_magro', 'yogurt_bianco_intero',
-          'latte_zymil', 'latte_intero', 'latte_scremato', 'latte_avena', 'latte_mandorla',
-          'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
-        ];
-        const prioBkfF = ['burro_arachidi', 'burro_mandorle', 'mandorle', 'cioccolato_85'];
+        let prioBkfC;
+        let prioBkfP;
+        let prioBkfF;
+        if (isFitOrAth && isEnduranceWorkout) {
+          prioBkfC = [
+            'avena_fiocchi', 'corn_flakes', 'pane_bauletto_integrale', 'muesli_frutta', 'granola_avena',
+            'farina_avena', 'crusca_avena', 'fette_biscottate_int', 'fette_biscottate',
+            'pane_integrale', 'pane_segale', 'gallette_riso', 'gallette_mais', 'gallette_farro',
+          ];
+          prioBkfP = [
+            'yogurt_greco_intero', 'yogurt_greco_5', 'yogurt_bianco_intero', 'skyr_bianco',
+            'yogurt_bianco_magro', 'latte_ps', 'latte_zymil', 'latte_soia', 'latte_intero',
+            'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
+          ];
+          prioBkfF = ['mandorle', 'burro_arachidi', 'burro_mandorle', 'noci', 'cioccolato_85'];
+        } else if (isFitOrAth && isHighKjNonEndu) {
+          prioBkfC = [
+            'corn_flakes', 'muesli_frutta', 'granola_avena', 'rice_crispies_choco',
+            'frosties_cornflakes', 'barchette_cioccolato', 'muesli_cioccolato',
+            'avena_fiocchi', 'pane_bauletto_integrale', 'fette_biscottate_int', 'gallette_riso',
+          ];
+          prioBkfP = [
+            'yogurt_greco_5', 'skyr_bianco', 'yogurt_bianco_magro', 'yogurt_greco_intero',
+            'latte_zymil', 'latte_ps', 'latte_soia', 'latte_scremato',
+            'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
+          ];
+          prioBkfF = ['burro_arachidi', 'mandorle', 'burro_mandorle', 'cioccolato_85'];
+        } else if (isFitOrAth) {
+          prioBkfC = [
+            'pane_bauletto_integrale', 'pane_integrale', 'pane_segale', 'fette_biscottate_int',
+            'fette_biscottate', 'avena_fiocchi', 'corn_flakes', 'gallette_riso',
+            'muesli_frutta', 'granola_avena',
+          ];
+          prioBkfP = [
+            'uova_intere', 'albume', 'yogurt_greco_5', 'skyr_bianco', 'yogurt_greco_intero',
+            'latte_ps', 'latte_zymil', 'latte_soia', 'ricotta_vaccina', 'fiocchi_latte',
+          ];
+          prioBkfF = ['burro_arachidi', 'mandorle', 'noci', 'avocado', 'burro_mandorle', 'cioccolato_85'];
+        } else {
+          prioBkfC = [
+            'avena_fiocchi', 'corn_flakes', 'muesli_frutta', 'granola_avena',
+            'muesli_cioccolato', 'frosties_cornflakes', 'rice_crispies_choco', 'barchette_cioccolato',
+            'farina_avena', 'crusca_avena',
+            'fette_biscottate', 'fette_biscottate_int', 'pane_bauletto_integrale', 'pane_integrale', 'pane_segale',
+            'gallette_riso', 'gallette_mais', 'gallette_farro',
+          ];
+          prioBkfP = [
+            'yogurt_greco_5', 'yogurt_greco_intero', 'latte_ps', 'latte_soia', 'skyr_bianco',
+            'yogurt_bianco_magro', 'yogurt_bianco_intero',
+            'latte_zymil', 'latte_intero', 'latte_scremato', 'latte_avena', 'latte_mandorla',
+            'albume', 'uova_intere', 'whey_isolate', 'proteine_vegetali_polvere',
+          ];
+          prioBkfF = ['burro_arachidi', 'burro_mandorle', 'mandorle', 'cioccolato_85'];
+        }
         const prioList = cat === 'C' ? prioBkfC : cat === 'P' ? prioBkfP : prioBkfF;
         sortByPriority(sorted, prioList);
       } else if (m === 'Merenda' || m === 'Spuntino mattina') {
@@ -2508,11 +2585,53 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
           if (isBkfExtra(it)) return -1;
           return 0;
         };
-        sorted.sort((a, b) => rankMain(b) - rankMain(a));
+        const sortMainWithPriority = (priorityIds) => {
+          const idxOf = (id) => {
+            const i = priorityIds.indexOf(id);
+            return i === -1 ? 999 : i;
+          };
+          sorted.sort((a, b) => {
+            const aEx = isBkfExtra(a) ? 1 : 0;
+            const bEx = isBkfExtra(b) ? 1 : 0;
+            if (aEx !== bEx) return aEx - bEx;
+            const d = idxOf(a.id) - idxOf(b.id);
+            if (d !== 0) return d;
+            return rankMain(b) - rankMain(a);
+          });
+        };
+
+        if (m === 'Pranzo') {
+          if (isPostWoLunch) {
+            const prioList = cat === 'C'
+              ? ['riso_basmati', 'pasta_semola', 'riso_jasmine', 'patate', 'pasta_riso', 'pane_integrale']
+              : cat === 'P'
+              ? ['petto_pollo', 'petto_tacchino', 'fesa_tacchino', 'merluzzo', 'orata', 'spigola', 'tonno_naturale']
+              : topMainF;
+            sortMainWithPriority(prioList);
+          } else if (isZeroKjRest) {
+            const prioList = cat === 'C'
+              ? ['pasta_semola', 'farro_perlato', 'riso_integrale', 'pasta_integrale', 'riso_basmati', 'patate']
+              : cat === 'P'
+              ? ['ceci_scatola', 'lenticchie_scatola', 'fagioli_borlotti_scatola', 'fagioli_cannellini_scatola', 'fagioli_neri_scatola', 'lenticchie_secche', 'ceci_secchi', 'petto_pollo', 'merluzzo', 'orata', 'tonno_naturale', 'uova_intere']
+              : topMainF;
+            sortMainWithPriority(prioList);
+          } else {
+            sorted.sort((a, b) => rankMain(b) - rankMain(a));
+          }
+        } else if (m === 'Cena' && preferRedMeatDinner) {
+          const prioList = cat === 'P'
+            ? ['filetto_manzo', 'tagliata_manzo', 'macinato_magro_manzo', 'straccetti_vitello', 'merluzzo', 'orata', 'spigola', 'petto_pollo', 'uova_intere', 'ceci_scatola', 'tofu']
+            : cat === 'C'
+            ? ['riso_basmati', 'patate', 'pasta_semola', 'pane_integrale', 'patate_dolci']
+            : topMainF;
+          sortMainWithPriority(prioList);
+        } else {
+          sorted.sort((a, b) => rankMain(b) - rankMain(a));
+        }
       }
 
-      const primary = sorted.slice(0, 4);
-      const alternatives = sorted.slice(4);
+      const primary = sorted.slice(0, 1);
+      const alternatives = sorted.slice(1);
       return { primary, alternatives };
     }
 
