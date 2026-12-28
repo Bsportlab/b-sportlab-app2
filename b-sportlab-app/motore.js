@@ -2248,7 +2248,7 @@ export function getComponiFoodBounds(it) {
   return { minG: 100, maxG: 300 };
 }
 
-export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals = []) {
+export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals = [], foodPrefs = null) {
   const res = {};
   const isAthlete = daily?.metodo === 'ATLETA' || Boolean(daily?.mealTargets?.['Pre-nanna']);
   const meals = getComponiMealsOrder(daily);
@@ -2630,8 +2630,40 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
         }
       }
 
-      const primary = sorted.slice(0, 1);
-      const alternatives = sorted.slice(1);
+      // Personalizzazione per paziente (Opzione A):
+      // - Nei pasti con regola clinica specifica (endu, >=1800 kJ, pranzo 0 kJ legumi, cena carne rossa)
+      //   resta in testa la 1ª scelta clinica, mentre i preferiti del paziente (>=3 usi) salgono in cima alle Alternative.
+      // - Negli altri pasti/categorie, l'alimento più usato dal paziente (>=3 usi) diventa la 1ª scelta mostrata.
+      const prefCountsForCat = (foodPrefs && typeof foodPrefs === 'object' && foodPrefs[m]?.[cat]) || {};
+      const annotated = sorted.map((it, origIdx) => ({
+        ...it,
+        patientFreqCount: Number(prefCountsForCat[it.id] || 0),
+        _origIdx: origIdx,
+      }));
+      const hasClinicalOverride =
+        (m === 'Colazione' && (cat === 'C' || cat === 'P') && (isEnduranceWorkout || isHighKjNonEndu)) ||
+        (m === 'Pranzo' && cat === 'C' && isPostWoLunch) ||
+        (m === 'Pranzo' && cat === 'P' && (isPostWoLunch || isZeroKjRest)) ||
+        (m === 'Cena' && cat === 'P' && preferRedMeatDinner);
+
+      let finalSorted = annotated;
+      if (annotated.some((x) => x.patientFreqCount >= 3)) {
+        const cmpByFreqThenOrig = (a, b) => {
+          const aFav = a.patientFreqCount >= 3 ? a.patientFreqCount : 0;
+          const bFav = b.patientFreqCount >= 3 ? b.patientFreqCount : 0;
+          if (aFav !== bFav) return bFav - aFav;
+          return a._origIdx - b._origIdx;
+        };
+        if (hasClinicalOverride && annotated.length > 1) {
+          finalSorted = [annotated[0], ...annotated.slice(1).sort(cmpByFreqThenOrig)];
+        } else {
+          finalSorted = [...annotated].sort(cmpByFreqThenOrig);
+        }
+      }
+      const cleanedSorted = finalSorted.map(({ _origIdx, ...rest }) => rest);
+
+      const primary = cleanedSorted.slice(0, 1);
+      const alternatives = cleanedSorted.slice(1);
       return { primary, alternatives };
     }
 
@@ -2727,7 +2759,7 @@ export function pickComplementarySecondFood({
 }
 
 // ─── SOLUTORE MULTI-MACRO COMPLETO PER COMPONI IL TUO PIATTO (C <-> P <-> F) ──
-export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed = null) {
+export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed = null, manualGramsById = null) {
   const mealName = String(mealData?.mealName || '');
   const isMainCapFirstMeal = mealName === 'Pranzo' || mealName === 'Cena';
   const carboItems = [...(mealData?.carbo?.primary || []), ...(mealData?.carbo?.alternatives || [])];
@@ -2784,14 +2816,45 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
       : d.minG;
   };
 
-  const waterFill = (items, macroKey, neededMacro, gMap, capFirst = false) => {
+  // Mappa dei pesi bloccati manualmente dal paziente (attivi solo sugli alimenti spuntati)
+  const activeManualMap = {};
+  if (manualGramsById && typeof manualGramsById === 'object') {
+    allItems.forEach((it) => {
+      if (!checkedSet.has(it.id)) return;
+      const rawVal = Number(manualGramsById[it.id]);
+      if (!Number.isFinite(rawVal) || rawVal <= 0) return;
+      const d = getDensity(it);
+      const minBound = it.id === 'uova_intere' ? 50 : Math.min(d.minG, it.cat === 'F' ? 2 : 5);
+      activeManualMap[it.id] = Math.max(minBound, Math.min(d.maxG, Math.round(rawVal)));
+    });
+  }
+
+  const waterFill = (items, macroKey, neededMacro, gMap, capFirst = false, lockedMap = null) => {
     if (items.length === 0) return;
-    if (neededMacro <= 1.5) {
-      items.forEach((it) => { gMap[it.id] = 0; });
+    const per100Key = macroKey === 'c' ? 'c100' : macroKey === 'p' ? 'p100' : 'f100';
+
+    // 1. Applica prima eventuali pesi bloccati manualmente dal paziente e sottrae il loro macro dal target residuo
+    let remAfterLocked = neededMacro;
+    const freeItems = [];
+    for (const it of items) {
+      const lockedVal = lockedMap && lockedMap[it.id] > 0 ? lockedMap[it.id] : 0;
+      if (lockedVal > 0) {
+        const d = getDensity(it);
+        const val100 = d[per100Key] > 0.2 ? d[per100Key] : 0;
+        gMap[it.id] = lockedVal;
+        remAfterLocked = Math.max(0, remAfterLocked - (lockedVal * val100) / 100);
+      } else {
+        freeItems.push(it);
+      }
+    }
+    if (freeItems.length === 0) return;
+
+    if (remAfterLocked <= 1.5) {
+      freeItems.forEach((it) => { gMap[it.id] = 0; });
       return;
     }
-    const per100Key = macroKey === 'c' ? 'c100' : macroKey === 'p' ? 'p100' : 'f100';
-    let pool = items.map((it) => {
+
+    let pool = freeItems.map((it) => {
       const d = getDensity(it);
       const val100 = d[per100Key] > 0.2 ? d[per100Key] : 0;
       const effMinG = getEffectiveMinG(it, d, items.length);
@@ -2805,18 +2868,18 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
       };
     });
 
-    // A Pranzo/Cena, se la 1ª fonte non basta da sola (tocca il tetto maxG), la fissiamo al tetto
+    // A Pranzo/Cena, se la 1ª fonte libera non basta da sola (tocca il tetto maxG), la fissiamo al tetto
     // e spostiamo il residuo sulle fonti successive
-    if (capFirst && pool.length > 1 && pool[0].val100 > 0 && pool[0].maxCapMacro < neededMacro - 1.5) {
+    if (capFirst && pool.length > 1 && pool[0].val100 > 0 && pool[0].maxCapMacro < remAfterLocked - 1.5) {
       gMap[pool[0].it.id] = pool[0].d.maxG;
-      const remAfterFirst = Math.max(0, neededMacro - pool[0].maxCapMacro);
-      waterFill(items.slice(1), macroKey, remAfterFirst, gMap, true);
+      const remAfterFirst = Math.max(0, remAfterLocked - pool[0].maxCapMacro);
+      waterFill(freeItems.slice(1), macroKey, remAfterFirst, gMap, true, null);
       return;
     }
 
-    let remaining = neededMacro;
+    let remaining = remAfterLocked;
     // Rimuove dal pool chi non apporta il macro o satura su min/max, poi divide equamente (50/50) il residuo
-    for (let pass = 0; pass < items.length; pass++) {
+    for (let pass = 0; pass < freeItems.length; pass++) {
       if (pool.length === 0) break;
       const share = remaining / pool.length;
       let lockedAny = false;
@@ -2853,9 +2916,9 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     workG[it.id] = it.gCrudo || 0;
   });
 
-  // Fissa eventuali frutti selezionati (es. Pre-nanna 60g)
+  // Fissa eventuali frutti selezionati (es. Pre-nanna 60g o peso manuale)
   checkedFR.forEach((it) => {
-    workG[it.id] = it.gCrudo || 60;
+    workG[it.id] = activeManualMap[it.id] || it.gCrudo || 60;
   });
 
   const frMacros = sumRaw(checkedFR, workG);
@@ -2865,21 +2928,22 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     for (let iter = 0; iter < 8; iter++) {
       const mP = sumRaw(checkedP, workG);
       const mF = sumRaw(checkedF, workG);
-      waterFill(checkedC, 'c', Math.max(0, tC - mP.c - mF.c - frMacros.c), workG, isMainCapFirstMeal);
+      waterFill(checkedC, 'c', Math.max(0, tC - mP.c - mF.c - frMacros.c), workG, isMainCapFirstMeal, activeManualMap);
 
       const mC = sumRaw(checkedC, workG);
       const mF2 = sumRaw(checkedF, workG);
-      waterFill(checkedP, 'p', Math.max(0, tP - mC.p - mF2.p - frMacros.p), workG, isMainCapFirstMeal);
+      waterFill(checkedP, 'p', Math.max(0, tP - mC.p - mF2.p - frMacros.p), workG, isMainCapFirstMeal, activeManualMap);
 
       const mC2 = sumRaw(checkedC, workG);
       const mP2 = sumRaw(checkedP, workG);
-      waterFill(checkedF, 'f', Math.max(0, tF - mC2.f - mP2.f - frMacros.f), workG, isMainCapFirstMeal);
+      waterFill(checkedF, 'f', Math.max(0, tF - mC2.f - mP2.f - frMacros.f), workG, isMainCapFirstMeal, activeManualMap);
     }
   }
 
-  // Arrotondamento pulito degli alimenti spuntati
+  // Arrotondamento pulito degli alimenti spuntati (mantiene esatti i pesi manuali bloccati)
   const gramsById = {};
   const quantizeChecked = (it, raw, groupLen = 1) => {
+    if (activeManualMap[it.id] > 0) return activeManualMap[it.id];
     if (raw <= 0) return 0;
     const d = getDensity(it);
     const effMinG = getEffectiveMinG(it, d, groupLen);
@@ -2892,7 +2956,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
   checkedC.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id], checkedC.length); });
   checkedP.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id], checkedP.length); });
   checkedF.forEach((it) => { gramsById[it.id] = quantizeChecked(it, workG[it.id], checkedF.length); });
-  checkedFR.forEach((it) => { gramsById[it.id] = it.gCrudo || 60; });
+  checkedFR.forEach((it) => { gramsById[it.id] = activeManualMap[it.id] || it.gCrudo || 60; });
 
   const finalC = sumRaw(checkedC, gramsById);
   const finalP = sumRaw(checkedP, gramsById);
@@ -3047,6 +3111,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     needsMoreCarboWithChecked,
     needsMoreProteinWithChecked,
     suggestedSecondByCat,
+    lockedIds: Object.keys(activeManualMap),
     remaining: {
       c: Math.round(remCForUnchecked),
       p: Math.round(remPForUnchecked),
@@ -3098,3 +3163,4 @@ export function getPatientAiUsageStats(paz) {
   const aiEnabled = Boolean(paz?.allow_ai_diario || paz?.piano_dati?.allow_ai_diario);
   return { today, last7Days, month, total, dailyLimit: 25, aiEnabled, lastIso };
 }
+
