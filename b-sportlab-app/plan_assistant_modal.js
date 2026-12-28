@@ -209,7 +209,7 @@ export default function PlanAssistantModal({
         intolleranze: norm.intolleranze || [],
         bad: norm.piano_dati?.bad || norm.bad || '',
         macro_nascosti: norm.piano_dati?.mostra_macro === false,
-        allow_ai_diario: Boolean(norm.allow_ai_diario),
+        allow_ai_diario: true,
         allow_custom_intra_diario: Boolean(norm.allow_custom_intra_diario),
         allow_self_kj_atleta: Boolean(norm.allow_self_kj_atleta),
         allow_self_fitness_workout: Boolean(norm.allow_self_fitness_workout),
@@ -238,7 +238,7 @@ export default function PlanAssistantModal({
       setMatchedPatient(null);
       setMatchedIvId('');
       setAction('unknown');
-      setDraft({});
+      setDraft({ allow_ai_diario: true });
       setMessages([
         {
           role: 'ai',
@@ -302,7 +302,18 @@ export default function PlanAssistantModal({
           activeMatched = normFound;
           setMatchedPatient(normFound);
           try {
-            const cfg = await getIntervalsConfig(normFound.codice);
+            const sibCodes = (allPatients || [])
+              .filter((p) => {
+                if (normFound.patient_id && p.patient_id === normFound.patient_id) return true;
+                const fn = String(normFound.anagrafica?.nome || '').trim().toLowerCase();
+                const ln = String(normFound.anagrafica?.cognome || '').trim().toLowerCase();
+                const pn = String(p.anagrafica?.nome || '').trim().toLowerCase();
+                const pl = String(p.anagrafica?.cognome || '').trim().toLowerCase();
+                return Boolean(fn && ln && fn === pn && ln === pl);
+              })
+              .map((p) => p.codice)
+              .filter(Boolean);
+            const cfg = await getIntervalsConfig(normFound.codice, normFound.patient_id, sibCodes);
             if (cfg?.intervals_athlete_id) {
               activeIv = cfg.intervals_athlete_id;
               setMatchedIvId(cfg.intervals_athlete_id);
@@ -721,7 +732,7 @@ export default function PlanAssistantModal({
       );
       const lafVal = String(draft.coeff_laf ?? rawPiano.coeff_laf ?? '1.2');
       const startDate = draft.data_inizio || M.formatDateDMY(new Date());
-      const numDays = Math.max(1, Math.min(30, parseInt(draft.num_giorni || draft.giorni_atleta?.length || 7, 10) || 7));
+      const numDays = Math.max(1, Math.min(50, parseInt(draft.num_giorni || draft.giorni_atleta?.length || 7, 10) || 7));
       rawPiano.bmr_base = bmrVal;
       rawPiano.coeff_laf = lafVal;
       rawPiano.data_inizio = startDate;
@@ -783,7 +794,7 @@ export default function PlanAssistantModal({
       modalita_uso: draft.modalita_uso ?? baseSrc?.modalita_uso ?? 'LIBERA',
       intolleranze: Array.isArray(draft.intolleranze) ? draft.intolleranze : (baseSrc?.intolleranze || []),
       passi_target: draft.passi_target ?? baseSrc?.passi_target ?? 8000,
-      allow_ai_diario: draft.allow_ai_diario !== undefined ? Boolean(draft.allow_ai_diario) : Boolean(baseSrc?.allow_ai_diario),
+      allow_ai_diario: draft.allow_ai_diario !== undefined ? Boolean(draft.allow_ai_diario) : (action === 'existing_update_card' ? Boolean(baseSrc?.allow_ai_diario) : true),
       allow_custom_intra_diario: draft.allow_custom_intra_diario !== undefined ? Boolean(draft.allow_custom_intra_diario) : Boolean(baseSrc?.allow_custom_intra_diario),
       allow_self_kj_atleta: draft.allow_self_kj_atleta !== undefined ? Boolean(draft.allow_self_kj_atleta) : Boolean(baseSrc?.allow_self_kj_atleta),
       allow_self_fitness_workout: draft.allow_self_fitness_workout !== undefined ? Boolean(draft.allow_self_fitness_workout) : Boolean(baseSrc?.allow_self_fitness_workout),
@@ -810,7 +821,7 @@ export default function PlanAssistantModal({
         modalita_uso: draft.modalita_uso ?? baseSrc?.modalita_uso ?? 'LIBERA',
         bad: draft.bad !== undefined ? String(draft.bad) : (baseSrc?.piano_dati?.bad || ''),
         mostra_macro: draft.macro_nascosti !== undefined ? !Boolean(draft.macro_nascosti) : (baseSrc?.piano_dati?.mostra_macro !== false),
-        allow_ai_diario: draft.allow_ai_diario !== undefined ? Boolean(draft.allow_ai_diario) : Boolean(baseSrc?.allow_ai_diario),
+        allow_ai_diario: draft.allow_ai_diario !== undefined ? Boolean(draft.allow_ai_diario) : (action === 'existing_update_card' ? Boolean(baseSrc?.allow_ai_diario) : true),
         allow_custom_intra_diario: draft.allow_custom_intra_diario !== undefined ? Boolean(draft.allow_custom_intra_diario) : Boolean(baseSrc?.allow_custom_intra_diario),
         allow_self_kj_atleta: draft.allow_self_kj_atleta !== undefined ? Boolean(draft.allow_self_kj_atleta) : Boolean(baseSrc?.allow_self_kj_atleta),
         allow_self_fitness_workout: draft.allow_self_fitness_workout !== undefined ? Boolean(draft.allow_self_fitness_workout) : Boolean(baseSrc?.allow_self_fitness_workout),
