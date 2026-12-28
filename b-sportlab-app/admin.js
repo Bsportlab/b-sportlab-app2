@@ -1039,7 +1039,30 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                 if (!groupsMap.has(key)) groupsMap.set(key, []);
                 groupsMap.get(key).push(p);
               });
-              const groups = Array.from(groupsMap.entries());
+              const getGroupSortMeta = (plans) => {
+                const activePlans = plans.filter((pl) => Boolean(pl.attivo));
+                const activeDiffs = activePlans
+                  .map((pl) => getPlanEndInfo(pl))
+                  .filter((info) => info && typeof info.diff === 'number')
+                  .map((info) => info.diff);
+                const endDiff = activeDiffs.length > 0 ? Math.max(...activeDiffs) : null;
+                const latestTs = Math.max(
+                  ...plans.map((pl) => new Date(pl.aggiornato_il || pl.created_at || 0).getTime() || 0),
+                );
+                return { endDiff, latestTs };
+              };
+              const groups = Array.from(groupsMap.entries()).sort(([, plansA], [, plansB]) => {
+                const metaA = getGroupSortMeta(plansA);
+                const metaB = getGroupSortMeta(plansB);
+                const hasEndA = metaA.endDiff !== null;
+                const hasEndB = metaB.endDiff !== null;
+                if (hasEndA && hasEndB) {
+                  if (metaA.endDiff !== metaB.endDiff) return metaA.endDiff - metaB.endDiff;
+                  return metaB.latestTs - metaA.latestTs;
+                }
+                if (hasEndA !== hasEndB) return hasEndA ? -1 : 1;
+                return metaB.latestTs - metaA.latestTs;
+              });
 
               const renderPlanCard = (p, isSubCard = false) => {
                 const athInfo = getPlanEndInfo(p);
