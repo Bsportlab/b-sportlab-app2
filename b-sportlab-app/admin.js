@@ -11,6 +11,9 @@ import {
   getIntervalsReports,
   syncIntervalsReports,
   updateIntervalsReportStatus,
+  syncIntervalsNotes,
+  getIntervalsNoteAlerts,
+  dismissIntervalsNoteAlert,
   getPushPublicKey,
   savePushSubscription,
   sendTestPushNotification,
@@ -97,6 +100,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
   const [draft, setDraft] = useState(null);
   const [collapsedPatients, setCollapsedPatients] = useState({});
   const [intervalsReports, setIntervalsReports] = useState([]);
+  const [intervalsNotes, setIntervalsNotes] = useState([]);
   const [syncingIntervals, setSyncingIntervals] = useState(false);
   const [pushModalOpen, setPushModalOpen] = useState(false);
   const [pushSubscribed, setPushSubscribed] = useState(false);
@@ -187,8 +191,12 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
 
   const loadIntervalsAlerts = async () => {
     try {
-      const rows = await getIntervalsReports({ onlyPending: false, limit: 30 });
+      const [rows, noteRows] = await Promise.all([
+        getIntervalsReports({ onlyPending: false, limit: 30 }).catch(() => []),
+        getIntervalsNoteAlerts({ onlyPending: true, limit: 25 }).catch(() => []),
+      ]);
       setIntervalsReports(rows || []);
+      setIntervalsNotes(noteRows || []);
     } catch (_) {
       // Tabelle opzionali finché la migrazione SQL non viene eseguita
     }
@@ -198,13 +206,26 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     setSyncingIntervals(true);
     setMsg('');
     try {
-      const res = await syncIntervalsReports({ daysBack: 7, sendPush: true });
+      const [res, notesRes] = await Promise.all([
+        syncIntervalsReports({ daysBack: 7, sendPush: true }),
+        syncIntervalsNotes({ seedOnly: false }).catch(() => ({ notifiedNotesCount: 0 })),
+      ]);
       await loadIntervalsAlerts();
-      setMsg(`🔄 Intervals.icu sincronizzato (${res?.checkedAthletes || 0} atleti, ${res?.syncedCount || 0} attività controllate).`);
+      const extraNotes = Number(notesRes?.notifiedNotesCount || 0);
+      setMsg(
+        `🔄 Intervals.icu sincronizzato (${res?.checkedAthletes || 0} atleti, ${res?.syncedCount || 0} attività${extraNotes > 0 ? `, ${extraNotes} nuovi appunti/messaggi` : ''}).`,
+      );
     } catch (e) {
       setMsg(`❌ Errore Intervals.icu: ${e?.message || 'Sync non riuscito'}`);
     }
     setSyncingIntervals(false);
+  };
+
+  const handleDismissNoteAlert = async (noteId) => {
+    try {
+      await dismissIntervalsNoteAlert(noteId);
+      setIntervalsNotes((prev) => prev.filter((n) => n.id !== noteId));
+    } catch (_) {}
   };
 
   const handleApplyReportKj = async (rep) => {
@@ -741,19 +762,21 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
               />
             </View>
 
-            {/* Riquadro Alert Intervals.icu (Scarto > 10% Previsto vs Svolto) */}
+            {/* Riquadro Alert Intervals.icu (Scarto > 10% Previsto vs Svolto + Appunti/Messaggi) */}
             {(() => {
               const pendingAlerts = (intervalsReports || []).filter((r) => !r.dismissed && r.exceeds_threshold);
+              const pendingNotes = (intervalsNotes || []).filter((n) => !n.dismissed);
+              const hasAnyAlert = pendingAlerts.length > 0 || pendingNotes.length > 0;
               return (
-                <View style={{ backgroundColor: pendingAlerts.length > 0 ? '#FEF2F2' : '#F8FAFC', borderWidth: 1.5, borderColor: pendingAlerts.length > 0 ? '#EF4444' : '#CBD5E1', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+                <View style={{ backgroundColor: pendingAlerts.length > 0 ? '#FEF2F2' : pendingNotes.length > 0 ? '#EFF6FF' : '#F8FAFC', borderWidth: 1.5, borderColor: pendingAlerts.length > 0 ? '#EF4444' : pendingNotes.length > 0 ? '#3B82F6' : '#CBD5E1', borderRadius: 10, padding: 12, marginBottom: 12 }}>
                   <View style={s.rowBet}>
                     <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={{ fontWeight: 'bold', color: pendingAlerts.length > 0 ? '#991B1B' : '#334155', fontSize: 13 }}>
-                        📊 Intervals.icu • Alert scarto &gt; 10% ({pendingAlerts.length})
+                      <Text style={{ fontWeight: 'bold', color: pendingAlerts.length > 0 ? '#991B1B' : pendingNotes.length > 0 ? '#1E40AF' : '#334155', fontSize: 13 }}>
+                        📊 Intervals.icu • Scarti ({pendingAlerts.length}) • Appunti/Chat ({pendingNotes.length})
                       </Text>
-                      {pendingAlerts.length === 0 ? (
+                      {!hasAnyAlert ? (
                         <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-                          Nessun nuovo scarto oltre il ±10% da controllare.
+                          Nessun nuovo scarto &gt; 10% o messaggio da controllare.
                         </Text>
                       ) : null}
                     </View>
@@ -767,6 +790,60 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                       </Text>
                     </TouchableOpacity>
                   </View>
+
+                  {pendingNotes.length > 0 ? (
+                    <View style={{ gap: 8, marginTop: 8 }}>
+                      {pendingNotes.slice(0, 8).map((nt) => {
+                        const targetPatient = list.find((x) => x.codice === nt.codice);
+                        const badgeLbl =
+                          nt.source_type === 'CALENDAR_NOTE'
+                            ? '📝 Appunto'
+                            : nt.source_type === 'ACTIVITY_DESC'
+                            ? '📝 Nota WO'
+                            : nt.source_type === 'CHAT_MSG'
+                            ? '💬 Chat'
+                            : '💬 Commento';
+                        return (
+                          <View
+                            key={`note_${nt.id}`}
+                            style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#93C5FD', borderRadius: 8, padding: 9 }}
+                          >
+                            <View style={s.rowBet}>
+                              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#0F172A', flex: 1 }}>
+                                {nt.patient_name || nt.codice}{nt.event_date ? ` • ${isoToDMYShort(nt.event_date)}` : ''}
+                              </Text>
+                              <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10 }}>
+                                <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#1E40AF' }}>
+                                  {badgeLbl}
+                                </Text>
+                              </View>
+                            </View>
+                            <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 2 }}>
+                              {nt.author_name && nt.author_name !== nt.patient_name ? <Text style={{ fontWeight: 'bold' }}>{nt.author_name}: </Text> : null}
+                              {nt.title && nt.title !== nt.message_text && nt.source_type !== 'CHAT_MSG' ? `${nt.title} — ` : ''}
+                              {nt.message_text}
+                            </Text>
+                            <View style={{ flexDirection: 'row', gap: 6, marginTop: 7, flexWrap: 'wrap' }}>
+                              {targetPatient ? (
+                                <TouchableOpacity
+                                  onPress={() => openEdit(targetPatient)}
+                                  style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6 }}
+                                >
+                                  <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: 'bold' }}>📂 Apri Scheda</Text>
+                                </TouchableOpacity>
+                              ) : null}
+                              <TouchableOpacity
+                                onPress={() => handleDismissNoteAlert(nt.id)}
+                                style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6 }}
+                              >
+                                <Text style={{ color: '#475569', fontSize: 11, fontWeight: 'bold' }}>✓ Letto</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : null}
 
                   {pendingAlerts.length > 0 ? (
                     <View style={{ gap: 8, marginTop: 8 }}>
