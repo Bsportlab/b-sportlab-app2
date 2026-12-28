@@ -480,7 +480,7 @@ export const formatItalianDayLabel = (d = new Date()) => {
 };
 
 export const generateAthleteDates = (startDateStr, numDays = 5) => {
-  const count = Math.max(1, Math.min(30, parseInt(numDays, 10) || 5));
+  const count = Math.max(1, Math.min(50, parseInt(numDays, 10) || 5));
   const baseDate = parseDMY(startDateStr || new Date());
   const result = [];
   for (let i = 0; i < count; i++) {
