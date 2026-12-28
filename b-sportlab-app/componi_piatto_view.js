@@ -76,6 +76,16 @@ export function ComponiPiattoView({
     return exact;
   };
 
+  const formatEggCountLabel = (rawG) => {
+    const g = Number(rawG) || 0;
+    if (g <= 0) return null;
+    const n = Math.max(1, Math.round(g / 55));
+    if (lang === 'de') return `~${n} ${n === 1 ? 'Ei' : 'Eier'}`;
+    if (lang === 'fr') return `~${n} ${n === 1 ? 'œuf' : 'œufs'}`;
+    if (lang === 'en') return `~${n} ${n === 1 ? 'egg' : 'eggs'}`;
+    return `~${n} ${n === 1 ? 'uovo' : 'uova'}`;
+  };
+
   const openGramEditor = (mealKey, item, currentG, isLocked, companionItem = null, solvedObj = null) => {
     if (isFixedMode || !onSetCustomPlateGrams || !item) return;
     if (altModalCat) closeAltModal();
@@ -219,7 +229,11 @@ export function ComponiPiattoView({
               {isLockedItem ? '🔒 ' : ''}{isZeroCovered ? '0g' : `${displayG}g`}{!isZeroCovered && item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}{canEditGrams && !isLockedItem ? <Text style={{ fontSize: 10, color: '#64748B' }}> ✎</Text> : null}
             </Text>
           </TouchableOpacity>
-          {!isZeroCovered && item.isCookable && effCotto !== displayG ? (
+          {!isZeroCovered && item.id === 'uova_intere' ? (
+            <Text style={{ fontSize: 11, color: '#0284C7', fontWeight: '700', marginTop: 2 }}>
+              🥚 {formatEggCountLabel(displayG)}
+            </Text>
+          ) : !isZeroCovered && item.isCookable && effCotto !== displayG ? (
             <Text style={{ fontSize: 11, color: '#0284C7', fontWeight: '600', marginTop: 2 }}>
               ~{effCotto}g {shortCooked}
             </Text>
@@ -999,7 +1013,11 @@ export function ComponiPiattoView({
                             </TouchableOpacity>
                           </View>
 
-                          {gramEditor.item.isCookable && previewG > 0 && previewCooked !== previewG ? (
+                          {gramEditor.item.id === 'uova_intere' && previewG > 0 ? (
+                            <Text style={{ fontSize: 12, color: '#0284C7', fontWeight: '700', textAlign: 'center', marginBottom: 6 }}>
+                              🥚 {formatEggCountLabel(previewG)}
+                            </Text>
+                          ) : gramEditor.item.isCookable && previewG > 0 && previewCooked !== previewG ? (
                             <Text style={{ fontSize: 12, color: '#0284C7', fontWeight: '700', textAlign: 'center', marginBottom: 6 }}>
                               ≈ {previewCooked}g {shortCookedLabel}
                             </Text>
