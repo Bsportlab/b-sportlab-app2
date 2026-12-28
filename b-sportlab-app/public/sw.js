@@ -45,7 +45,7 @@ self.addEventListener('push', (event) => {
       icon: '/logo.png',
       badge: '/apple-touch-icon.png',
       tag: payload.tag || 'bsportlab-intervals-alert',
-      renotify: true,
+      renotify: Boolean(payload.renotify),
       data: { url: payload.url || '/' },
     })
   );
