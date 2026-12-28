@@ -2232,7 +2232,7 @@ export function getComponiFoodBounds(it) {
     if (id.includes('_scatola') || id === 'piselli_lessati') return { minG: 100, maxG: 300 };
     if (['lenticchie_secche', 'ceci_secchi', 'fagioli_borlotti_secchi', 'fave_secche'].includes(id)) return { minG: 40, maxG: 120 };
     if (id === 'edamame' || id === 'lupini') return { minG: 50, maxG: 200 };
-    if (id === 'uova_intere') return { minG: 55, maxG: 220 };
+    if (id === 'uova_intere') return { minG: 50, maxG: 220 };
     if (id === 'whey_isolate' || id === 'proteine_vegetali_polvere') return { minG: 15, maxG: 50 };
     if (id === 'bresaola' || id.startsWith('prosciutto_')) return { minG: 30, maxG: 150 };
     return { minG: 20, maxG: 350 };
@@ -2636,6 +2636,7 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
     }
 
     res[m] = {
+      mealName: m,
       target: t,
       isSkipped: isSkippedMeal,
       isPeriWorkout: isAthletePeri,
@@ -2650,8 +2651,85 @@ export function buildComponiPiattoMeals(daily, flt = [], bad = [], skippedMeals 
   return res;
 }
 
+// ─── SCELTA 2ª FONTE COMPLEMENTARE QUANDO LA 1ª NON BASTA ────────────────────
+export function pickComplementarySecondFood({
+  mealName = '',
+  catKey = 'C',
+  firstItem = null,
+  poolItems = [],
+  excludeIds = [],
+  shareMacroForEggs = 0,
+} = {}) {
+  const excluded = new Set([
+    ...(Array.isArray(excludeIds) ? excludeIds : []),
+    ...(firstItem?.id ? [firstItem.id] : []),
+  ]);
+  const avail = (Array.isArray(poolItems) ? poolItems : []).filter((it) => it && it.id && !excluded.has(it.id));
+  if (avail.length === 0) return null;
+
+  const firstId = String(firstItem?.id || '').toLowerCase();
+  const findFirstByIds = (ids) => {
+    for (const id of ids) {
+      const found = avail.find((x) => x.id === id);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  if (mealName === 'Colazione') {
+    if (catKey === 'C') {
+      if (firstId.startsWith('pane_') || firstId.startsWith('fette_biscottate')) {
+        return findFirstByIds(['marmellata_classica', 'composta_frutta_100', 'miele', 'pane_bauletto_integrale', 'pane_integrale']) || avail[0];
+      }
+      if (firstId.includes('avena')) {
+        return findFirstByIds(['miele', 'marmellata_classica', 'composta_frutta_100', 'granola_avena', 'muesli_frutta']) || avail[0];
+      }
+      if (firstId.includes('corn_flakes') || firstId.includes('cornflakes')) {
+        return findFirstByIds(['granola_avena', 'muesli_frutta', 'muesli_cioccolato', 'miele', 'marmellata_classica']) || avail[0];
+      }
+      return findFirstByIds(['marmellata_classica', 'miele', 'composta_frutta_100', 'granola_avena', 'muesli_frutta', 'pane_bauletto_integrale']) || avail[0];
+    }
+    if (catKey === 'P') {
+      const uovaItem = avail.find((x) => x.id === 'uova_intere');
+      if (uovaItem) {
+        const baseG = uovaItem.gCrudo > 0 ? uovaItem.gCrudo : 100;
+        const uovaP100 = uovaItem.p100 !== undefined ? Number(uovaItem.p100) : ((Number(uovaItem.p) || 12.5) * 100) / baseG;
+        const estEggGrams = uovaP100 > 0 ? (Number(shareMacroForEggs || 0) / uovaP100) * 100 : 0;
+        if (estEggGrams >= 50) {
+          return uovaItem;
+        }
+      }
+      return findFirstByIds(['albume', 'whey_isolate', 'proteine_vegetali_polvere', 'yogurt_greco_5', 'skyr_bianco']) || avail[0];
+    }
+  } else if (mealName === 'Pranzo' || mealName === 'Cena') {
+    if (catKey === 'C') {
+      if (firstId.startsWith('pane_')) {
+        return findFirstByIds(['riso_basmati', 'patate', 'pasta_semola', 'pane_integrale']) || avail[0];
+      }
+      return findFirstByIds(['pane_integrale', 'pane_comune', 'pane_bauletto_integrale', 'pane_segale', 'patate', 'riso_basmati']) || avail[0];
+    }
+    if (catKey === 'P') {
+      return findFirstByIds(['petto_pollo', 'petto_tacchino', 'albume', 'merluzzo', 'fesa_tacchino', 'uova_intere']) || avail[0];
+    }
+  } else {
+    if (catKey === 'C') {
+      return findFirstByIds(['marmellata_classica', 'miele', 'pane_bauletto_integrale', 'gallette_riso']) || avail[0];
+    }
+    if (catKey === 'P') {
+      return findFirstByIds(['albume', 'yogurt_greco_5', 'whey_isolate', 'petto_pollo']) || avail[0];
+    }
+  }
+
+  if (catKey === 'F') {
+    return findFirstByIds(['olio_evo', 'mandorle', 'noci', 'avocado']) || avail[0];
+  }
+  return avail[0];
+}
+
 // ─── SOLUTORE MULTI-MACRO COMPLETO PER COMPONI IL TUO PIATTO (C <-> P <-> F) ──
 export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed = null) {
+  const mealName = String(mealData?.mealName || '');
+  const isMainCapFirstMeal = mealName === 'Pranzo' || mealName === 'Cena';
   const carboItems = [...(mealData?.carbo?.primary || []), ...(mealData?.carbo?.alternatives || [])];
   const protItems = [...(mealData?.protein?.primary || []), ...(mealData?.protein?.alternatives || [])];
   const fatItems = [...(mealData?.fat?.primary || []), ...(mealData?.fat?.alternatives || [])];
@@ -2699,20 +2777,24 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     return { c, p, f, kcal };
   };
 
-  const waterFill = (items, macroKey, neededMacro, gMap) => {
+  const getEffectiveMinG = (it, d, groupLen) => {
+    if (it.id === 'uova_intere') return Math.max(50, d.minG);
+    return groupLen > 1
+      ? Math.max(it.cat === 'F' ? 2 : 5, Math.round(d.minG / groupLen))
+      : d.minG;
+  };
+
+  const waterFill = (items, macroKey, neededMacro, gMap, capFirst = false) => {
     if (items.length === 0) return;
     if (neededMacro <= 1.5) {
       items.forEach((it) => { gMap[it.id] = 0; });
       return;
     }
     const per100Key = macroKey === 'c' ? 'c100' : macroKey === 'p' ? 'p100' : 'f100';
-    const isMulti = items.length > 1;
     let pool = items.map((it) => {
       const d = getDensity(it);
       const val100 = d[per100Key] > 0.2 ? d[per100Key] : 0;
-      const effMinG = isMulti
-        ? Math.max(it.cat === 'F' ? 2 : 5, Math.round(d.minG / items.length))
-        : d.minG;
+      const effMinG = getEffectiveMinG(it, d, items.length);
       return {
         it,
         d,
@@ -2723,8 +2805,17 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
       };
     });
 
+    // A Pranzo/Cena, se la 1ª fonte non basta da sola (tocca il tetto maxG), la fissiamo al tetto
+    // e spostiamo il residuo sulle fonti successive
+    if (capFirst && pool.length > 1 && pool[0].val100 > 0 && pool[0].maxCapMacro < neededMacro - 1.5) {
+      gMap[pool[0].it.id] = pool[0].d.maxG;
+      const remAfterFirst = Math.max(0, neededMacro - pool[0].maxCapMacro);
+      waterFill(items.slice(1), macroKey, remAfterFirst, gMap, true);
+      return;
+    }
+
     let remaining = neededMacro;
-    // Rimuove dal pool chi non apporta il macro o satura su min/max, poi divide equamente il residuo
+    // Rimuove dal pool chi non apporta il macro o satura su min/max, poi divide equamente (50/50) il residuo
     for (let pass = 0; pass < items.length; pass++) {
       if (pool.length === 0) break;
       const share = remaining / pool.length;
@@ -2774,15 +2865,15 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     for (let iter = 0; iter < 8; iter++) {
       const mP = sumRaw(checkedP, workG);
       const mF = sumRaw(checkedF, workG);
-      waterFill(checkedC, 'c', Math.max(0, tC - mP.c - mF.c - frMacros.c), workG);
+      waterFill(checkedC, 'c', Math.max(0, tC - mP.c - mF.c - frMacros.c), workG, isMainCapFirstMeal);
 
       const mC = sumRaw(checkedC, workG);
       const mF2 = sumRaw(checkedF, workG);
-      waterFill(checkedP, 'p', Math.max(0, tP - mC.p - mF2.p - frMacros.p), workG);
+      waterFill(checkedP, 'p', Math.max(0, tP - mC.p - mF2.p - frMacros.p), workG, isMainCapFirstMeal);
 
       const mC2 = sumRaw(checkedC, workG);
       const mP2 = sumRaw(checkedP, workG);
-      waterFill(checkedF, 'f', Math.max(0, tF - mC2.f - mP2.f - frMacros.f), workG);
+      waterFill(checkedF, 'f', Math.max(0, tF - mC2.f - mP2.f - frMacros.f), workG, isMainCapFirstMeal);
     }
   }
 
@@ -2791,9 +2882,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
   const quantizeChecked = (it, raw, groupLen = 1) => {
     if (raw <= 0) return 0;
     const d = getDensity(it);
-    const effMinG = groupLen > 1
-      ? Math.max(it.cat === 'F' ? 2 : 5, Math.round(d.minG / groupLen))
-      : d.minG;
+    const effMinG = getEffectiveMinG(it, d, groupLen);
     if (it.cat === 'F' && (d.maxG <= 45 || groupLen > 1)) {
       return raw < 2 ? 0 : Math.max(effMinG, Math.min(d.maxG, Math.round(raw)));
     }
@@ -2818,6 +2907,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
   const needsMoreProteinWithChecked = checkedP.length > 0 && finalP.p < (baseRemP - 3);
   const remPForUnchecked = needsMoreProteinWithChecked ? Math.max(0, baseRemP - finalP.p) : baseRemP;
   const remFForUnchecked = Math.max(0, tF - finalC.f - finalP.f - finalFR.f);
+  const needsMoreFatWithChecked = checkedF.length > 0 && finalF.f < (Math.max(0, tF - finalC.f - finalP.f - finalFR.f) - 3);
 
   const isCarboCovered = (checkedP.length > 0 || checkedF.length > 0 || checkedFR.length > 0 || hasExtra) && baseRemC <= 2;
   const isProtCovered = (checkedC.length > 0 || checkedF.length > 0 || checkedFR.length > 0 || hasExtra) && baseRemP <= 1.5;
@@ -2864,6 +2954,67 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     if (!checkedSet.has(it.id)) gramsById[it.id] = it.gCrudo || 60;
   });
 
+  // Calcola eventuale 2ª fonte complementare automatica (sia in vista iniziale sia dopo la 1ª spunta)
+  const suggestedSecondByCat = { C: null, P: null, F: null };
+  const resolveAutoSecondForCat = (catKey, macroKey, allCatItems, checkedCatItems, primaryItem, neededMacro, isCovered, needsMoreChecked, toleranceG) => {
+    if (isCovered || !allCatItems.length) return;
+    if (checkedCatItems.length === 0) {
+      if (!primaryItem) return;
+      const d0 = getDensity(primaryItem);
+      const per100Key = macroKey === 'c' ? 'c100' : macroKey === 'p' ? 'p100' : 'f100';
+      const maxMacro0 = (d0.maxG * (d0[per100Key] || 0)) / 100;
+      if (neededMacro - maxMacro0 <= toleranceG) return;
+
+      const shareForEggs = mealName === 'Colazione'
+        ? Math.max(neededMacro / 2, neededMacro - maxMacro0)
+        : Math.max(0, neededMacro - maxMacro0);
+      const second = pickComplementarySecondFood({
+        mealName,
+        catKey,
+        firstItem: primaryItem,
+        poolItems: allCatItems,
+        excludeIds: [primaryItem.id],
+        shareMacroForEggs: shareForEggs,
+      });
+      if (!second) return;
+      suggestedSecondByCat[catKey] = second;
+
+      // Calcola in anteprima le grammature accoppiate [primary, second] secondo la regola del pasto
+      const pairG = {};
+      waterFill([primaryItem, second], macroKey, neededMacro, pairG, isMainCapFirstMeal);
+      gramsById[primaryItem.id] = quantizeChecked(primaryItem, pairG[primaryItem.id] || 0, 2);
+      gramsById[second.id] = quantizeChecked(second, pairG[second.id] || 0, 2);
+      return;
+    }
+
+    if (needsMoreChecked) {
+      const firstChecked = checkedCatItems[0];
+      const excludeIds = checkedCatItems.map((x) => x.id);
+      const d0 = getDensity(firstChecked);
+      const per100Key = macroKey === 'c' ? 'c100' : macroKey === 'p' ? 'p100' : 'f100';
+      const maxMacro0 = (d0.maxG * (d0[per100Key] || 0)) / 100;
+      const totalCatNeeded = catKey === 'C' ? baseRemC : catKey === 'P' ? baseRemP : Math.max(0, tF - finalC.f - finalP.f - finalFR.f);
+      const shareForEggs = mealName === 'Colazione'
+        ? Math.max(totalCatNeeded / 2, totalCatNeeded - maxMacro0)
+        : neededMacro;
+      const second = pickComplementarySecondFood({
+        mealName,
+        catKey,
+        firstItem: firstChecked,
+        poolItems: allCatItems,
+        excludeIds,
+        shareMacroForEggs: shareForEggs,
+      });
+      if (second) {
+        suggestedSecondByCat[catKey] = second;
+      }
+    }
+  };
+
+  resolveAutoSecondForCat('C', 'c', carboItems, checkedC, mealData?.carbo?.primary?.[0], remCForUnchecked, isCarboCovered, needsMoreCarboWithChecked, 5);
+  resolveAutoSecondForCat('P', 'p', protItems, checkedP, mealData?.protein?.primary?.[0], remPForUnchecked, isProtCovered, needsMoreProteinWithChecked, 3);
+  resolveAutoSecondForCat('F', 'f', fatItems, checkedF, mealData?.fat?.primary?.[0], remFForUnchecked, isFatCovered, needsMoreFatWithChecked, 3);
+
   const macrosById = {};
   const gCottoById = {};
   allItems.forEach((it) => {
@@ -2895,6 +3046,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     checkedByCat: { C: checkedC, P: checkedP, F: checkedF, FR: checkedFR },
     needsMoreCarboWithChecked,
     needsMoreProteinWithChecked,
+    suggestedSecondByCat,
     remaining: {
       c: Math.round(remCForUnchecked),
       p: Math.round(remPForUnchecked),
