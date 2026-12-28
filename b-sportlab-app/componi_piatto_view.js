@@ -76,19 +76,30 @@ export function ComponiPiattoView({
     return exact;
   };
 
-  const openGramEditor = (mealKey, item, currentG, isLocked, companionItem = null) => {
+  const openGramEditor = (mealKey, item, currentG, isLocked, companionItem = null, solvedObj = null) => {
     if (isFixedMode || !onSetCustomPlateGrams || !item) return;
     if (altModalCat) closeAltModal();
     const bounds = M.getComponiFoodBounds ? M.getComponiFoodBounds(item) : { minG: 5, maxG: 300 };
     const minG = item.id === 'uova_intere' ? 50 : Math.min(bounds.minG, item.cat === 'F' ? 2 : 5);
-    const maxG = Math.max(minG, bounds.maxG || 300);
-    const step = maxG <= 45 ? 1 : 5;
+    const absMaxG = Math.max(minG, bounds.maxG || 300);
+    const dynMaxRaw = Number(solvedObj?.maxEditableGramsById?.[item.id]);
+    const maxG = Number.isFinite(dynMaxRaw) && dynMaxRaw > 0
+      ? Math.max(minG, Math.min(absMaxG, Math.round(dynMaxRaw)))
+      : absMaxG;
+    const isMealCapped = maxG < absMaxG;
+    const lockedSet = new Set(solvedObj?.lockedIds || []);
+    const sameCatChecked = solvedObj?.checkedByCat?.[item.cat] || [];
+    const hasOtherLockedSameCat = sameCatChecked.some((x) => x && x.id !== item.id && lockedSet.has(x.id));
+    const step = absMaxG <= 45 ? 1 : 5;
     const initVal = Math.max(minG, Math.min(maxG, Math.round(Number(currentG) || minG)));
     setGramEditor({
       meal: mealKey,
       item,
       minG,
       maxG,
+      absMaxG,
+      isMealCapped,
+      hasOtherLockedSameCat,
       step,
       inputVal: String(initVal),
       isLocked: Boolean(isLocked),
@@ -193,7 +204,7 @@ export function ComponiPiattoView({
             activeOpacity={0.75}
             onPress={(e) => {
               if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-              openGramEditor(m, itemWithSolved, displayG, isLockedItem, companionItem);
+              openGramEditor(m, itemWithSolved, displayG, isLockedItem, companionItem, solved);
             }}
             style={{
               backgroundColor: isLockedItem ? '#FEF3C7' : (isChecked ? '#BBF7D0' : (isZeroCovered ? '#E2E8F0' : '#F1F5F9')),
@@ -970,14 +981,16 @@ export function ComponiPiattoView({
                             </View>
 
                             <TouchableOpacity
+                              disabled={previewG >= gramEditor.maxG}
                               onPress={() => stepGramEditor(gramEditor.step)}
                               style={{
                                 width: 46,
                                 height: 46,
                                 borderRadius: 10,
-                                backgroundColor: '#F1F5F9',
+                                backgroundColor: previewG >= gramEditor.maxG ? '#F8FAFC' : '#F1F5F9',
                                 borderWidth: 1,
-                                borderColor: '#CBD5E1',
+                                borderColor: previewG >= gramEditor.maxG ? '#E2E8F0' : '#CBD5E1',
+                                opacity: previewG >= gramEditor.maxG ? 0.45 : 1,
                                 alignItems: 'center',
                                 justifyContent: 'center',
                               }}
@@ -987,9 +1000,31 @@ export function ComponiPiattoView({
                           </View>
 
                           {gramEditor.item.isCookable && previewG > 0 && previewCooked !== previewG ? (
-                            <Text style={{ fontSize: 12, color: '#0284C7', fontWeight: '700', textAlign: 'center', marginBottom: 10 }}>
+                            <Text style={{ fontSize: 12, color: '#0284C7', fontWeight: '700', textAlign: 'center', marginBottom: 6 }}>
                               ≈ {previewCooked}g {shortCookedLabel}
                             </Text>
+                          ) : null}
+
+                          {gramEditor.isMealCapped && previewG >= gramEditor.maxG ? (
+                            <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 9, marginBottom: 10 }}>
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400E', textAlign: 'center' }}>
+                                {gramEditor.hasOtherLockedSameCat
+                                  ? (lang === 'de'
+                                      ? `🔒 Mahlzeitlimit (${gramEditor.maxG}g): Entsperre das andere Lebensmittel (↺ Auto), um weiter zu erhöhen.`
+                                      : lang === 'fr'
+                                      ? `🔒 Limite du repas (${gramEditor.maxG}g) : débloquez l'autre aliment (↺ Auto) pour augmenter davantage.`
+                                      : lang === 'en'
+                                      ? `🔒 Meal cap (${gramEditor.maxG}g): unlock the other food (↺ Auto) to increase further.`
+                                      : `🔒 Limite quota pasto (${gramEditor.maxG}g): sblocca l'altro alimento (↺ Auto) se vuoi aumentare ancora.`)
+                                  : (lang === 'de'
+                                      ? `🔒 Maximum für diese Mahlzeit (${gramEditor.maxG}g), um das Ziel nicht zu überschreiten.`
+                                      : lang === 'fr'
+                                      ? `🔒 Maximum pour ce repas (${gramEditor.maxG}g) afin de ne pas dépasser la part.`
+                                      : lang === 'en'
+                                      ? `🔒 Max for this meal (${gramEditor.maxG}g) so you stay within your meal target.`
+                                      : `🔒 Massimo consentito per questo pasto (${gramEditor.maxG}g) per non superare la quota.`)}
+                              </Text>
+                            </View>
                           ) : (
                             <View style={{ height: 8 }} />
                           )}
