@@ -38,6 +38,7 @@ export default function AdminForm({
   allPatients = [],
   isNew = false,
   initialCodice = '',
+  onIntervalsStateChange = null,
   onOpenPatientView = null,
   loading,
   msg,
@@ -162,6 +163,15 @@ export default function AdminForm({
   const [ivLoading, setIvLoading] = useState(false);
   const [ivMsg, setIvMsg] = useState('');
   const [ivReports, setIvReports] = useState([]);
+  const ivSessionKeyRef = useRef('');
+  const ivConfigKeyRef = useRef('');
+
+  useEffect(() => {
+    onIntervalsStateChange?.({
+      athleteId: String(ivAthleteId || '').trim(),
+      alertEnabled: ivAlertEnabled !== false,
+    });
+  }, [ivAthleteId, ivAlertEnabled]);
 
   // Stato Strava Amatore (Riepilogo sola lettura lato Dottore)
   const [stravaDocSummary, setStravaDocSummary] = useState(null);
@@ -279,30 +289,67 @@ export default function AdminForm({
 
   useEffect(() => {
     const code = String(cur?.codice || '').trim().toUpperCase();
+    const patientId = String(cur?.patient_id || cur?.piano_dati?.patient_id || '').trim();
     const m = cur?.metodo || cur?.piano_dati?.metodo || 'BENESSERE';
-    if (!code || isNew) {
+
+    const curNome = String(cur?.anagrafica?.nome || '').trim().toLowerCase();
+    const curCognome = String(cur?.anagrafica?.cognome || '').trim().toLowerCase();
+    const siblingSet = new Set();
+    (Array.isArray(linkedPlans) ? linkedPlans : []).forEach((lp) => {
+      const c = String(lp?.codice || '').trim().toUpperCase();
+      if (c && c !== code) siblingSet.add(c);
+    });
+    (Array.isArray(allPatients) ? allPatients : []).forEach((ap) => {
+      const c = String(ap?.codice || '').trim().toUpperCase();
+      if (!c || c === code) return;
+      const samePid = Boolean(patientId && ap?.patient_id && String(ap.patient_id).trim() === patientId);
+      const apN = String(ap?.anagrafica?.nome || '').trim().toLowerCase();
+      const apC = String(ap?.anagrafica?.cognome || '').trim().toLowerCase();
+      const sameName = Boolean(curNome && curCognome && apN === curNome && apC === curCognome);
+      if (samePid || sameName) siblingSet.add(c);
+    });
+    const siblingCodes = Array.from(siblingSet);
+
+    const sessionKey = isNew
+      ? `NEW|${patientId || cur?._initialCodice || 'NEW'}`
+      : `EDIT|${code}`;
+    const isSameSession = ivSessionKeyRef.current === sessionKey;
+    if (!isSameSession) {
+      ivSessionKeyRef.current = sessionKey;
+      ivConfigKeyRef.current = '';
       setIvAthleteId('');
+      setIvAlertEnabled(true);
       setIvReports([]);
       setStravaDocSummary(null);
-      return;
+      setAthNumDays(String(cur?.piano_dati?.giorni_atleta?.length || 5));
+      setAthStartDate(cur?.piano_dati?.data_inizio ? M.formatDateDMY(cur.piano_dati.data_inizio) : M.formatDateDMY(new Date()));
     }
+
     if (m === 'ATLETA') {
-      getIntervalsConfig(code).then((cfg) => {
-        if (cfg) {
-          setIvAthleteId(cfg.intervals_athlete_id || '');
-          setIvAlertEnabled(cfg.intervals_alert_enabled !== false);
+      const configKey = `${sessionKey}|${siblingCodes.join(',')}`;
+      if (ivConfigKeyRef.current !== configKey) {
+        ivConfigKeyRef.current = configKey;
+        if ((code && !isNew) || patientId || siblingCodes.length > 0) {
+          getIntervalsConfig(isNew ? '' : code, patientId, siblingCodes).then((cfg) => {
+            if (cfg?.intervals_athlete_id) {
+              setIvAthleteId((prev) => (isSameSession && prev.trim() ? prev : (cfg.intervals_athlete_id || '')));
+              setIvAlertEnabled(cfg.intervals_alert_enabled !== false);
+            }
+          }).catch(() => {});
         }
-      }).catch(() => {});
-      getIntervalsReports({ codice: code, limit: 14 }).then((rows) => {
-        setIvReports(Array.isArray(rows) ? rows : []);
-      }).catch(() => {});
+      }
+      if (code && !isNew) {
+        getIntervalsReports({ codice: code, limit: 14 }).then((rows) => {
+          setIvReports(Array.isArray(rows) ? rows : []);
+        }).catch(() => {});
+      }
     }
-    if (m === 'FITNESS' && (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore)) {
+    if (m === 'FITNESS' && !isNew && code && (cur.allow_strava_amatore || cur.piano_dati?.allow_strava_amatore)) {
       getPatientStravaDoctorSummary(code).then((res) => {
         setStravaDocSummary(res || null);
       }).catch(() => {});
     }
-  }, [cur?.codice, cur?.metodo, cur?.piano_dati?.metodo, isNew, cur?.allow_strava_amatore, cur?.piano_dati?.allow_strava_amatore]);
+  }, [cur?.codice, cur?.patient_id, cur?.piano_dati?.patient_id, cur?.anagrafica?.nome, cur?.anagrafica?.cognome, cur?.metodo, cur?.piano_dati?.metodo, isNew, cur?.allow_strava_amatore, cur?.piano_dati?.allow_strava_amatore]);
 
   const handleScanScheduleScreenshot = async () => {
     setScreenshotErr('');
@@ -362,7 +409,23 @@ export default function AdminForm({
           return recalcDayWithState(prev, baseDay, kjStr);
         });
       } else {
-        updated = existing.map((g, idx) => {
+        let baseDays = existing;
+        if (!hasSingleDatedItem && extractedDays.length > existing.length) {
+          const genBase = M.generateAthleteDates(athStartDate, Math.min(50, extractedDays.length));
+          baseDays = [
+            ...existing,
+            ...genBase.slice(existing.length).map((g, extraIdx) => {
+              const prevDay = existing[existing.length - 1];
+              if (prevDay?.data) {
+                const baseD = M.parseDMY(prevDay.data);
+                baseD.setDate(baseD.getDate() + extraIdx + 1);
+                return { ...g, data: M.formatDateDMY(baseD), nome: M.formatItalianDayLabel(baseD) };
+              }
+              return g;
+            }),
+          ];
+        }
+        updated = baseDays.map((g, idx) => {
           const gDateDMY = M.formatDateDMY(g.data);
           const byDate = extractedDays.find((x) => {
             const rawXd = x.dateDMY || x.date || x.dateIso;
@@ -380,6 +443,10 @@ export default function AdminForm({
           };
           return recalcDayWithState(prev, mergedDay, kjStr);
         });
+      }
+
+      if (updated.length > 0) {
+        setAthNumDays(String(updated.length));
       }
 
       return {
@@ -432,7 +499,7 @@ export default function AdminForm({
           intervals_threshold_pct: 10,
         });
       }
-      const nDays = (cur.piano_dati?.giorni_atleta || []).length || Number(athNumDays) || 7;
+      const nDays = Math.max(1, Math.min(50, parseInt(athNumDays, 10) || (cur.piano_dati?.giorni_atleta || []).length || 7));
       const sDate = cur.piano_dati?.giorni_atleta?.[0]?.data || athStartDate;
       const res = await importIntervalsWeek({
         athleteId: ivAthleteId.trim(),
@@ -1631,7 +1698,9 @@ export default function AdminForm({
 
   // ─── GESTIONE ATLETA MICROCICLO & UNIFICATA FITNESS/ATLETA ────────────
   const handleRegenerateAthleteCycle = () => {
-    const generated = M.generateAthleteDates(athStartDate, athNumDays);
+    const clampedDays = Math.max(1, Math.min(50, parseInt(athNumDays, 10) || 5));
+    setAthNumDays(String(clampedDays));
+    const generated = M.generateAthleteDates(athStartDate, clampedDays);
     setCur({
       ...cur,
       piano_dati: {
@@ -3353,10 +3422,11 @@ export default function AdminForm({
                   />
                 </View>
                 <View style={{ flex: 1, marginLeft: 8 }}>
-                  <Text style={s.lbl}>N° Giorni:</Text>
+                  <Text style={s.lbl}>N° Giorni (max 50):</Text>
                   <TextInput
                     style={s.inp}
                     keyboardType="numeric"
+                    placeholder="es. 7 (1-50)"
                     value={athNumDays}
                     onChangeText={setAthNumDays}
                   />
@@ -3518,7 +3588,7 @@ export default function AdminForm({
                     style={{ flex: 1, backgroundColor: '#0284C7', paddingVertical: 9, paddingHorizontal: 8, borderRadius: 8, alignItems: 'center' }}
                   >
                     <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: 'bold', textAlign: 'center' }}>
-                      {ivLoading ? '⏳ Attendi...' : '📥 Importa kJ Settimana'}
+                      {ivLoading ? '⏳ Attendi...' : `📥 Importa kJ (${Math.max(1, Math.min(50, parseInt(athNumDays, 10) || (cur.piano_dati?.giorni_atleta || []).length || 7))} gg)`}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
