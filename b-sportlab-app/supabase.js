@@ -446,6 +446,45 @@ export async function salvaAlimentiPersonali(codice, foods) {
   }
 }
 
+export async function getPatientFoodPreferences(codice) {
+  if (!codice) return {};
+  try {
+    const res = await fetch(`${cleanUrl}/rest/v1/rpc/get_patient_food_preferences`, {
+      method: 'POST',
+      headers: makeHeaders(),
+      body: JSON.stringify({
+        p_codice: codice.trim().toUpperCase(),
+      }),
+    });
+    if (!res.ok) return {};
+    const data = await res.json().catch(() => ({}));
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+export async function recordPatientFoodChoice(codice, meal, cat, foodId, delta = 1) {
+  if (!codice || !meal || !cat || !foodId) return null;
+  try {
+    const res = await fetch(`${cleanUrl}/rest/v1/rpc/record_patient_food_choice`, {
+      method: 'POST',
+      headers: makeHeaders(),
+      body: JSON.stringify({
+        p_codice: codice.trim().toUpperCase(),
+        p_meal: String(meal).trim(),
+        p_cat: String(cat).trim().toUpperCase(),
+        p_food_id: String(foodId).trim(),
+        p_delta: Number(delta) || 1,
+      }),
+    });
+    if (!res.ok) return null;
+    return await res.json().catch(() => null);
+  } catch (_) {
+    return null;
+  }
+}
+
 export async function rinominaCodicePaziente(vecchioCodice, nuovoCodice) {
   const oldCode = String(vecchioCodice || '').trim().toUpperCase();
   const newCode = String(nuovoCodice || '').trim().toUpperCase();
