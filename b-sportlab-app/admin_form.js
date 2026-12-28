@@ -509,12 +509,18 @@ export default function AdminForm({
       if (!res?.days || res.days.length === 0) {
         throw new Error('Nessun giorno restituito da Intervals.icu.');
       }
+      if (typeof console !== 'undefined' && console.info) {
+        console.info('[Intervals import_week]', res.syncVersion || 'legacy', res.days);
+      }
       applyExtractedDaysToAthlete(res.days, 'Importato da Intervals.icu');
       const unstruct = res.days.filter((d) => d.hasUnstructured && d.kj === 0).length;
+      const staleVersionWarn = !res.syncVersion
+        ? ' ⚠️ Nota: su Supabase è ancora attiva la vecchia Edge Function intervals-sync (serve Deploy su Supabase).'
+        : '';
       setIvMsg(
         unstruct > 0
-          ? `✅ kJ importati! Nota: ${unstruct} allenamenti su Intervals non hanno target potenza strutturati (0 kJ stimati).`
-          : '✅ Settimana kJ importata da Intervals.icu! Premi Salva in fondo alla scheda.',
+          ? `✅ kJ importati! Nota: ${unstruct} allenamenti su Intervals non hanno target potenza strutturati (0 kJ stimati).${staleVersionWarn}`
+          : `✅ Settimana kJ importata da Intervals.icu! Premi Salva in fondo alla scheda.${staleVersionWarn}`,
       );
     } catch (e) {
       setIvMsg(`❌ ${e?.message || 'Errore importazione Intervals.icu'}`);
