@@ -67,7 +67,7 @@ export function ComponiPiattoView({
     'Pre-nanna': '🫐',
   };
 
-  const renderPlateItem = (m, item, isPrimary = true, solved = null) => {
+  const renderPlateItem = (m, item, isPrimary = true, solved = null, extraTag = null) => {
     const isChecked = Boolean(consumedItems[`${m}_${item.id}`]);
     const shortCooked = trCookedShort(item.cookedLabel, lang);
     const displayG = solved?.gramsById?.[item.id] !== undefined ? solved.gramsById[item.id] : item.gCrudo;
@@ -105,6 +105,11 @@ export function ComponiPiattoView({
             <Text style={{ fontSize: 13.5, fontWeight: '700', color: isZeroCovered ? '#64748B' : '#0F172A' }}>
               {trFood(item.nome, lang)}
             </Text>
+            {extraTag && !isZeroCovered && !isChecked ? (
+              <Text style={{ fontSize: 10.5, color: '#B45309', fontWeight: '700', marginTop: 1 }}>
+                {extraTag}
+              </Text>
+            ) : null}
             {isZeroCovered ? (
               <Text style={{ fontSize: 10.5, color: '#16A34A', fontWeight: '600', marginTop: 1 }}>
                 ✅ {lang === 'de' ? 'Bereits durch gewählte Lebensmittel abgedeckt' : lang === 'fr' ? 'Déjà couvert par les aliments choisis' : lang === 'en' ? 'Already covered by selected foods' : 'Già coperto dagli alimenti scelti'}
@@ -570,8 +575,19 @@ export function ComponiPiattoView({
                 if (!sec.catData?.primary?.length) return null;
                 const allSecItems = [...(sec.catData.primary || []), ...(sec.catData.alternatives || [])];
                 const checkedSecItems = allSecItems.filter((it) => checkedSet.has(it.id));
-                const visibleSecItems = checkedSecItems.length > 0 ? checkedSecItems : (sec.catData.primary || []);
+                const baseVisibleItems = checkedSecItems.length > 0 ? checkedSecItems : (sec.catData.primary || []);
+                const autoSecond = solved?.suggestedSecondByCat?.[sec.catKey] || null;
+                const showAutoSecond = Boolean(autoSecond && !baseVisibleItems.some((x) => x.id === autoSecond.id));
+                const visibleSecItems = showAutoSecond ? [...baseVisibleItems, autoSecond] : baseVisibleItems;
                 const altCount = (sec.catData.alternatives || []).length;
+                const secondSourceTag =
+                  lang === 'de'
+                    ? '➕ 2. Quelle zum Erreichen des Ziels'
+                    : lang === 'fr'
+                    ? '➕ 2ᵉ source pour compléter la part'
+                    : lang === 'en'
+                    ? '➕ 2nd source to reach meal target'
+                    : '➕ 2ª fonte per completare la quota';
 
                 return (
                   <View key={sec.catKey} style={{ marginTop: 12 }}>
@@ -586,7 +602,7 @@ export function ComponiPiattoView({
                       ) : null}
                     </View>
 
-                    {!isFixedMode && ((sec.catKey === 'C' && needsSecondCarbo) || (sec.catKey === 'P' && needsSecondProt)) ? (
+                    {!isFixedMode && !showAutoSecond && ((sec.catKey === 'C' && needsSecondCarbo) || (sec.catKey === 'P' && needsSecondProt)) ? (
                       <TouchableOpacity
                         activeOpacity={0.85}
                         onPress={() => openAltModal(sec.catKey)}
@@ -620,7 +636,11 @@ export function ComponiPiattoView({
                       </TouchableOpacity>
                     ) : null}
 
-                    {visibleSecItems.map((item) => renderPlateItem(m, item, sec.catData.primary.some((p) => p.id === item.id), solved))}
+                    {visibleSecItems.map((item) => {
+                      const isAutoSecondItem = showAutoSecond && autoSecond?.id === item.id;
+                      const isPrimItem = sec.catData.primary.some((p) => p.id === item.id);
+                      return renderPlateItem(m, item, isPrimItem, solved, isAutoSecondItem ? secondSourceTag : null);
+                    })}
 
                     {altCount > 0 ? (
                       <TouchableOpacity
@@ -937,7 +957,21 @@ export function ComponiPiattoView({
                 });
                 if (!hasAnyChecked && plateMeals?.[mk] && !plateMeals[mk].isSkipped) {
                   const md = plateMeals[mk];
-                  const prims = [md.carbo?.primary?.[0], md.protein?.primary?.[0], md.fat?.primary?.[0]].filter(Boolean);
+                  const previewSolved = M.solveComponiPiattoMeal ? M.solveComponiPiattoMeal(md, []) : null;
+                  const primsRaw = [
+                    md.carbo?.primary?.[0],
+                    previewSolved?.suggestedSecondByCat?.C,
+                    md.protein?.primary?.[0],
+                    previewSolved?.suggestedSecondByCat?.P,
+                    md.fat?.primary?.[0],
+                    previewSolved?.suggestedSecondByCat?.F,
+                  ].filter(Boolean);
+                  const seenPrimIds = new Set();
+                  const prims = primsRaw.filter((x) => {
+                    if (seenPrimIds.has(x.id)) return false;
+                    seenPrimIds.add(x.id);
+                    return true;
+                  });
                   const solvedP = M.solveComponiPiattoMeal ? M.solveComponiPiattoMeal(md, prims.map((x) => x.id)) : null;
                   prims.forEach((it, idx) => {
                     const g = solvedP?.gramsById?.[it.id] !== undefined ? solvedP.gramsById[it.id] : (it.gCrudo || 0);
