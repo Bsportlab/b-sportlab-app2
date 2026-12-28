@@ -4099,6 +4099,14 @@ export default function AdminForm({
               consF += Number(it.f || 0);
             }
           });
+          Object.values(dayLog.consumedRecipes || {}).forEach((rec) => {
+            if (rec) {
+              consKcal += Number(rec.kcal || 0);
+              consC += Number(rec.totC ?? rec.c ?? 0);
+              consP += Number(rec.totP ?? rec.p ?? 0);
+              consF += Number(rec.totF ?? rec.f ?? 0);
+            }
+          });
           if (dayLog.periConsumed?.intra && effIntraVal > 0) {
             consC += effIntraVal;
             consKcal += effIntraVal * 4;
@@ -4224,13 +4232,29 @@ export default function AdminForm({
                 ) : null}
 
                 {/* Dettaglio pasti compilati */}
-                {mealsOrder.map((mealKey) => {
+                {Array.from(
+                  new Set([
+                    ...mealsOrder,
+                    ...Object.keys(dayLog.consumedRecipes || {}),
+                    ...Object.keys(dayLog.diaryEntries || {}),
+                  ]),
+                ).map((mealKey) => {
                   const entries = dayLog.diaryEntries?.[mealKey] || [];
                   const plateItems = Object.values(dayLog.consumedPlateItems || {}).filter((x) => x && x.meal === mealKey);
-                  if (entries.length === 0 && plateItems.length === 0) return null;
+                  const recItem = dayLog.consumedRecipes?.[mealKey] || null;
+                  if (entries.length === 0 && plateItems.length === 0 && !recItem) return null;
+                  const recKcal = recItem ? Math.round(Number(recItem.kcal || 0)) : 0;
+                  const recC = recItem ? Math.round(Number(recItem.totC ?? recItem.c ?? 0) * 10) / 10 : 0;
+                  const recP = recItem ? Math.round(Number(recItem.totP ?? recItem.p ?? 0) * 10) / 10 : 0;
+                  const recF = recItem ? Math.round(Number(recItem.totF ?? recItem.f ?? 0) * 10) / 10 : 0;
                   return (
                     <View key={mealKey} style={{ marginBottom: 8, padding: 8, backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
                       <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#0F172A', marginBottom: 4 }}>🍽️ {mealKey}</Text>
+                      {recItem ? (
+                        <Text style={{ fontSize: 11, color: '#0369A1', marginBottom: 2 }}>
+                          • 📖 {recItem.title || 'Ricetta'}{recItem.ingredientsLabel ? ` (${recItem.ingredientsLabel})` : ''} — {recKcal} kcal | C {recC}g • P {recP}g • G {recF}g
+                        </Text>
+                      ) : null}
                       {plateItems.map((it, i) => (
                         <Text key={`pl_${i}`} style={{ fontSize: 11, color: '#166534', marginBottom: 2 }}>
                           • ☑️ {it.nome} ({it.gCrudo}g crudo) — {it.kcal} kcal | C {it.c}g • P {it.p}g • G {it.f}g
