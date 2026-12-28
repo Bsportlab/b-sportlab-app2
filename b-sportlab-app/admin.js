@@ -7,6 +7,7 @@ import {
   savePaziente,
   deletePaziente,
   rinominaCodicePaziente,
+  saveIntervalsConfig,
   getIntervalsReports,
   syncIntervalsReports,
   updateIntervalsReportStatus,
@@ -101,6 +102,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushMsg, setPushMsg] = useState('');
   const baselineSnapshotRef = useRef('');
+  const pendingIntervalsRef = useRef({ athleteId: '', alertEnabled: true });
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
@@ -316,6 +318,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     const norm = normalizePaziente(p);
     norm._initialCodice = norm.codice;
     norm._isNew = false;
+    pendingIntervalsRef.current = { athleteId: '', alertEnabled: true };
     baselineSnapshotRef.current = JSON.stringify(norm);
     setCur(norm);
   };
@@ -333,6 +336,7 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
       coeff_carbo: '2.0',
       note_dottore: '',
       passi_target: 8000,
+      allow_ai_diario: true,
       intolleranze: [],
       stagione: 'all',
       integratori: [],
@@ -352,10 +356,12 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
         metodo: targetMetodo,
         bmr_base: '',
         coeff_laf: '1.2',
+        allow_ai_diario: true,
       },
     });
     norm._isNew = true;
     norm._initialCodice = '';
+    pendingIntervalsRef.current = { athleteId: '', alertEnabled: true };
     baselineSnapshotRef.current = JSON.stringify(norm);
     setCur(norm);
   };
@@ -398,6 +404,22 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
         await rinominaCodicePaziente(prevCode, nextCode);
       }
       await savePaziente(payloadToSave);
+      const pendingIvId = String(pendingIntervalsRef.current?.athleteId || '').trim();
+      const targetMetodo = payloadToSave.metodo || payloadToSave.piano_dati?.metodo || 'BENESSERE';
+      if (nextCode && pendingIvId && targetMetodo === 'ATLETA') {
+        const resolvedPid = String(
+          payloadToSave.patient_id ||
+            payloadToSave.piano_dati?.patient_id ||
+            `PAT_${nextCode.replace(/[^A-Z0-9]/g, '')}`
+        ).trim();
+        await saveIntervalsConfig({
+          codice: nextCode,
+          patient_id: resolvedPid,
+          intervals_athlete_id: pendingIvId,
+          intervals_alert_enabled: pendingIntervalsRef.current?.alertEnabled !== false,
+          intervals_threshold_pct: 10,
+        }).catch(() => {});
+      }
       if (nextCode) {
         setCur((prev) => {
           if (!prev) return prev;
@@ -468,30 +490,36 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
     await executeSave(onSuccess);
   };
 
-  const handleNewPlanForExistingPatient = () => {
-    if (!cur || cur._isNew) return;
+  const handleNewPlanForExistingPatient = (basePlan = null) => {
+    const src = basePlan && basePlan.codice ? basePlan : cur;
+    if (!src || src._isNew) return;
     const existingCodes = list.map((p) => p.codice);
-    const newCode = generaNuovoCodicePiano(cur, existingCodes);
-    const cloned = JSON.parse(JSON.stringify(cur));
+    const newCode = generaNuovoCodicePiano(src, existingCodes);
+    const cloned = JSON.parse(JSON.stringify(src));
     const resolvedPatientId = String(
       cloned.patient_id ||
         cloned.piano_dati?.patient_id ||
         (cloned.codice ? `PAT_${String(cloned.codice).trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}` : '')
     ).trim();
 
-    setCur({
+    const nextDraft = normalizePaziente({
       ...cloned,
       codice: newCode,
       patient_id: resolvedPatientId,
       attivo: true,
-      _isNew: true,
-      _initialCodice: newCode,
+      allow_ai_diario: true,
       piano_dati: {
         ...(cloned.piano_dati || {}),
         patient_id: resolvedPatientId,
+        allow_ai_diario: true,
       },
     });
-    setMsg(`📋 Nuovo piano preparato con codice ${newCode}. Il vecchio codice (${cur.codice}) resta attivo e invariato fino a quando non deciderai tu.`);
+    nextDraft._isNew = true;
+    nextDraft._initialCodice = newCode;
+    pendingIntervalsRef.current = { athleteId: '', alertEnabled: true };
+    baselineSnapshotRef.current = JSON.stringify(nextDraft);
+    setCur(nextDraft);
+    setMsg(`📋 Nuovo piano preparato con codice ${newCode}. Il vecchio codice (${src.codice}) resta attivo e invariato fino a quando non deciderai tu.`);
   };
 
   const handleSyncBaselineIfClean = (prevObj, nextObj) => {
@@ -1005,6 +1033,25 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                             </Text>
                           </TouchableOpacity>
                         ) : null}
+                        {(!isSubCard || !isCardCollapsed) ? (
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e?.stopPropagation?.();
+                              handleNewPlanForExistingPatient(p);
+                            }}
+                            style={{
+                              backgroundColor: '#DCFCE7',
+                              borderWidth: 1,
+                              borderColor: '#86EFAC',
+                              paddingHorizontal: 7,
+                              paddingVertical: 2,
+                              borderRadius: 6,
+                              marginLeft: 2,
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: '#166534' }}>➕ Piano</Text>
+                          </TouchableOpacity>
+                        ) : null}
                         {!isCardCollapsed && onOpenPatientView ? (
                           <TouchableOpacity
                             onPress={(e) => {
@@ -1119,24 +1166,48 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                 const isCollapsed = collapsedPatients[groupKey] !== false;
                 return (
                   <View key={groupKey} style={[s.card, { borderWidth: 1.5, borderColor: '#0EA5E9', backgroundColor: '#FFFFFF' }]}>
-                    <TouchableOpacity
-                      style={s.rowBet}
-                      onPress={() =>
-                        setCollapsedPatients((prev) => ({ ...prev, [groupKey]: isCollapsed ? false : true }))
-                      }
-                    >
-                      <View style={{ flex: 1, marginRight: 8 }}>
+                    <View style={s.rowBet}>
+                      <TouchableOpacity
+                        style={{ flex: 1, marginRight: 8 }}
+                        onPress={() =>
+                          setCollapsedPatients((prev) => ({ ...prev, [groupKey]: isCollapsed ? false : true }))
+                        }
+                      >
                         <Text style={[s.rTitle, { fontSize: 15.5, color: '#0F172A', marginBottom: 2 }]}>
                           {fullName}
                         </Text>
                         <Text style={{ fontSize: 11.5, color: '#0369A1', fontWeight: '700' }}>
                           📂 {plans.length} schede collegate • ID {groupKey}
                         </Text>
+                      </TouchableOpacity>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <TouchableOpacity
+                          onPress={(e) => {
+                            e?.stopPropagation?.();
+                            handleNewPlanForExistingPatient(plans[0]);
+                          }}
+                          style={{
+                            backgroundColor: '#DCFCE7',
+                            borderWidth: 1,
+                            borderColor: '#86EFAC',
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#166534' }}>➕ Nuovo Piano</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() =>
+                            setCollapsedPatients((prev) => ({ ...prev, [groupKey]: isCollapsed ? false : true }))
+                          }
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0284C7' }}>
+                            {isCollapsed ? '▼ Mostra' : '▲ Nascondi'}
+                          </Text>
+                        </TouchableOpacity>
                       </View>
-                      <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0284C7' }}>
-                        {isCollapsed ? '▼ Mostra' : '▲ Nascondi'}
-                      </Text>
-                    </TouchableOpacity>
+                    </View>
                     {!isCollapsed && (
                       <View style={{ marginTop: 4 }}>
                         {plans.map((plan) => renderPlanCard(plan, true))}
@@ -1163,6 +1234,9 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
             allPatients={list}
             isNew={Boolean(cur._isNew)}
             initialCodice={cur._initialCodice || cur.codice}
+            onIntervalsStateChange={(st) => {
+              pendingIntervalsRef.current = st;
+            }}
             onOpenPatientView={onOpenPatientView ? () => onOpenPatientView(cur, cur) : null}
             loading={loading}
             msg={msg}
