@@ -163,6 +163,7 @@ export default function AdminForm({
   const [ivLoading, setIvLoading] = useState(false);
   const [ivMsg, setIvMsg] = useState('');
   const [ivReports, setIvReports] = useState([]);
+  const [ivImportDebug, setIvImportDebug] = useState([]);
   const ivSessionKeyRef = useRef('');
   const ivConfigKeyRef = useRef('');
 
@@ -320,6 +321,7 @@ export default function AdminForm({
       setIvAthleteId('');
       setIvAlertEnabled(true);
       setIvReports([]);
+      setIvImportDebug([]);
       setStravaDocSummary(null);
       setAthNumDays(String(cur?.piano_dati?.giorni_atleta?.length || 5));
       setAthStartDate(cur?.piano_dati?.data_inizio ? M.formatDateDMY(cur.piano_dati.data_inizio) : M.formatDateDMY(new Date()));
@@ -512,6 +514,18 @@ export default function AdminForm({
       if (typeof console !== 'undefined' && console.info) {
         console.info('[Intervals import_week]', res.syncVersion || 'legacy', res.days);
       }
+      const dbgList = (res.days || [])
+        .filter((d) => Array.isArray(d.debugEvents) && d.debugEvents.length > 0)
+        .map((d) => {
+          const evSummary = d.debugEvents
+            .map(
+              (ev) =>
+                `${ev.name || ev.cat}: imp=${ev.chosenKj} (cal=${ev.unresKj}, res=${ev.resKj}, doc=${ev.wDocKj}, step=${ev.stepsKj}, WxD=${ev.wattsDurKj}${ev.wDocFtp ? `, FTP=${ev.wDocFtp}` : ''}${ev.pairedActivityId ? `, svol=${ev.pairedActivityId}` : ''})`,
+            )
+            .join(' + ');
+          return `${d.dateDMY || d.dateIso}: ${evSummary}`;
+        });
+      setIvImportDebug(dbgList);
       applyExtractedDaysToAthlete(res.days, 'Importato da Intervals.icu');
       const unstruct = res.days.filter((d) => d.hasUnstructured && d.kj === 0).length;
       const staleVersionWarn = !res.syncVersion
@@ -3612,6 +3626,24 @@ export default function AdminForm({
                   <Text style={{ fontSize: 11, fontWeight: 'bold', color: ivMsg.startsWith('❌') ? '#FCA5A5' : '#4ADE80', marginTop: 8 }}>
                     {ivMsg}
                   </Text>
+                ) : null}
+
+                {ivImportDebug.length > 0 ? (
+                  <View style={{ marginTop: 8, padding: 8, borderRadius: 6, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#475569' }}>
+                    <View style={s.rowBet}>
+                      <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#38BDF8' }}>
+                        🔍 Dettaglio valori letti da Intervals.icu:
+                      </Text>
+                      <TouchableOpacity onPress={() => setIvImportDebug([])}>
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#94A3B8' }}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {ivImportDebug.map((line, dIdx) => (
+                      <Text key={`ivdbg_${dIdx}`} selectable style={{ fontSize: 10.5, color: '#E2E8F0', marginTop: 3 }}>
+                        • {line}
+                      </Text>
+                    ))}
+                  </View>
                 ) : null}
 
                 {ivReports.length > 0 ? (
