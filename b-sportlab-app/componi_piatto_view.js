@@ -575,33 +575,14 @@ export function ComponiPiattoView({
 
                 return (
                   <View key={sec.catKey} style={{ marginTop: 12 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 6 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-                        <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: sec.titleColor }}>
-                          {sec.title}
-                        </Text>
-                        {sec.isCovered ? (
-                          <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
-                            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>{sec.coveredLabel}</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      {altCount > 0 ? (
-                        <TouchableOpacity
-                          onPress={() => openAltModal(sec.catKey)}
-                          style={{
-                            backgroundColor: sec.altBg,
-                            borderWidth: 1,
-                            borderColor: sec.altBorder,
-                            paddingHorizontal: 8,
-                            paddingVertical: 3,
-                            borderRadius: 7,
-                          }}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: sec.altLinkColor }}>
-                            🔄 {lang === 'de' ? 'Ändern / Mehr' : lang === 'fr' ? 'Changer / Plus' : lang === 'en' ? 'Alternatives' : 'Alternative'} ({altCount})
-                          </Text>
-                        </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5, gap: 6 }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: sec.titleColor }}>
+                        {sec.title}
+                      </Text>
+                      {sec.isCovered ? (
+                        <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                          <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>{sec.coveredLabel}</Text>
+                        </View>
                       ) : null}
                     </View>
 
@@ -640,6 +621,26 @@ export function ComponiPiattoView({
                     ) : null}
 
                     {visibleSecItems.map((item) => renderPlateItem(m, item, sec.catData.primary.some((p) => p.id === item.id), solved))}
+
+                    {altCount > 0 ? (
+                      <TouchableOpacity
+                        onPress={() => openAltModal(sec.catKey)}
+                        style={{
+                          alignSelf: 'flex-start',
+                          marginTop: 2,
+                          backgroundColor: sec.altBg,
+                          borderWidth: 1,
+                          borderColor: sec.altBorder,
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: 7,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: sec.altLinkColor }}>
+                          🔄 {lang === 'de' ? 'Ändern / Mehr' : lang === 'fr' ? 'Changer / Plus' : lang === 'en' ? 'Change / Alternatives' : 'Cambia / Alternative'} ({altCount})
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 );
               })}
@@ -789,27 +790,34 @@ export function ComponiPiattoView({
         {mealData.fruits?.primary?.length > 0 ? (
           m === 'Pre-nanna' && mealData.fruits.primary[0].id ? (
             <View style={{ marginTop: 12 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
-                <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#9333EA' }}>
-                  {lang === 'de' ? '🫐 ABENDOBST (60g)' : lang === 'fr' ? '🫐 FRUITS DU SOIR (60g)' : lang === 'en' ? '🫐 EVENING FRUIT (60g)' : '🫐 FRUTTA SERALE (60g)'}
-                </Text>
-                {mealData.fruits.alternatives?.length > 0 ? (
-                  <TouchableOpacity
-                    onPress={() => openAltModal('FR')}
-                    style={{ backgroundColor: '#FAF5FF', borderWidth: 1, borderColor: '#E9D5FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7 }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#7E22CE' }}>
-                      🔄 {lang === 'de' ? 'Ändern / Mehr' : lang === 'fr' ? 'Changer / Plus' : lang === 'en' ? 'Alternatives' : 'Alternative'} ({mealData.fruits.alternatives.length})
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
+              <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#9333EA', marginBottom: 5 }}>
+                {lang === 'de' ? '🫐 ABENDOBST (60g)' : lang === 'fr' ? '🫐 FRUITS DU SOIR (60g)' : lang === 'en' ? '🫐 EVENING FRUIT (60g)' : '🫐 FRUTTA SERALE (60g)'}
+              </Text>
               {(() => {
                 const allFr = [...(mealData.fruits.primary || []), ...(mealData.fruits.alternatives || [])];
                 const checkedFr = allFr.filter((it) => checkedSet.has(it.id));
                 const visFr = checkedFr.length > 0 ? checkedFr : mealData.fruits.primary;
                 return visFr.map((item) => renderPlateItem(m, item, mealData.fruits.primary.some((p) => p.id === item.id)));
               })()}
+              {mealData.fruits.alternatives?.length > 0 ? (
+                <TouchableOpacity
+                  onPress={() => openAltModal('FR')}
+                  style={{
+                    alignSelf: 'flex-start',
+                    marginTop: 2,
+                    backgroundColor: '#FAF5FF',
+                    borderWidth: 1,
+                    borderColor: '#E9D5FF',
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: 7,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#7E22CE' }}>
+                    🔄 {lang === 'de' ? 'Ändern / Mehr' : lang === 'fr' ? 'Changer / Plus' : lang === 'en' ? 'Change / Alternatives' : 'Cambia / Alternative'} ({mealData.fruits.alternatives.length})
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           ) : (
             <View style={{ marginTop: 12, backgroundColor: '#FFFDF5', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#FDE68A' }}>
