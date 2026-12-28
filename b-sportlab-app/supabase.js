@@ -761,14 +761,50 @@ export async function estraiAntropometriaAI({
 }
 
 // ─── INTERVALS.ICU (SOLO DOTTORE) & WEB PUSH LIVELLO B ────────────────────────
-export async function getIntervalsConfig(codice) {
+export async function getIntervalsConfig(codice, patientId = '', fallbackCodes = []) {
   const clean = String(codice || '').trim().toUpperCase();
-  if (!clean) return null;
-  const rows = await callAuthenticatedDoctorApi(
-    `${cleanUrl}/rest/v1/doctor_athlete_integrations?codice=eq.${encodeURIComponent(clean)}&select=*`,
-    'GET',
+  if (clean) {
+    const rows = await callAuthenticatedDoctorApi(
+      `${cleanUrl}/rest/v1/doctor_athlete_integrations?codice=eq.${encodeURIComponent(clean)}&select=*`,
+      'GET',
+    );
+    if (Array.isArray(rows) && rows[0]) return rows[0];
+  }
+
+  const cleanPid = String(patientId || '').trim();
+  if (cleanPid) {
+    const pidRows = await callAuthenticatedDoctorApi(
+      `${cleanUrl}/rest/v1/doctor_athlete_integrations?patient_id=eq.${encodeURIComponent(cleanPid)}&select=*&order=updated_at.desc&limit=5`,
+      'GET',
+    ).catch(() => []);
+    if (Array.isArray(pidRows) && pidRows.length > 0) {
+      const withId = pidRows.find((r) => String(r?.intervals_athlete_id || '').trim() !== '');
+      if (withId) return withId;
+      return pidRows[0];
+    }
+  }
+
+  const siblingCodes = Array.from(
+    new Set(
+      (Array.isArray(fallbackCodes) ? fallbackCodes : [])
+        .map((c) => String(c || '').trim().toUpperCase())
+        .filter((c) => c && c !== clean),
+    ),
   );
-  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  if (siblingCodes.length > 0) {
+    const inList = siblingCodes.slice(0, 20).map((c) => `"${c.replace(/"/g, '')}"`).join(',');
+    const sibRows = await callAuthenticatedDoctorApi(
+      `${cleanUrl}/rest/v1/doctor_athlete_integrations?codice=in.(${encodeURIComponent(inList)})&select=*&order=updated_at.desc&limit=10`,
+      'GET',
+    ).catch(() => []);
+    if (Array.isArray(sibRows) && sibRows.length > 0) {
+      const withId = sibRows.find((r) => String(r?.intervals_athlete_id || '').trim() !== '');
+      if (withId) return withId;
+      return sibRows[0];
+    }
+  }
+
+  return null;
 }
 
 export async function saveIntervalsConfig({
