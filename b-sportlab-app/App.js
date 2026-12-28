@@ -21,6 +21,8 @@ import {
   eliminaPesoPaziente,
   salvaDiarioPaziente,
   salvaAlimentiPersonali,
+  getPatientFoodPreferences,
+  recordPatientFoodChoice,
   analizzaPastoAI,
   getStravaAuthUrl,
   exchangeStravaCode,
@@ -103,6 +105,9 @@ export default function App() {
   const [shopDay, setShopDay] = useState(initialDay);
   const [favs, setFavs] = useState([]);
 const [consumedPlateItems, setConsumedPlateItems] = useState({});
+const [customPlateGrams, setCustomPlateGrams] = useState({});
+const [patientFoodPrefs, setPatientFoodPrefs] = useState({});
+const recordedFoodChoicesRef = useRef(new Set());
 const [skippedPlateMeals, setSkippedPlateMeals] = useState([]);
 const [pickingFromShop, setPickingFromShop] = useState(false);
 const [consumedRecipes, setConsumedRecipes] = useState({});
@@ -280,6 +285,9 @@ const lastCloudDailyTargetRef = useRef(null);
     setShowTour(false);
     setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
     setConsumedPlateItems({});
+    setCustomPlateGrams({});
+    setPatientFoodPrefs({});
+    recordedFoodChoicesRef.current = new Set();
     setPeriConsumed({ intra: false, post: false });
     setCustomIntraC(null);
     setIntraAdjustMode(null);
@@ -632,6 +640,7 @@ const lastCloudDailyTargetRef = useRef(null);
           setSelfFitnessWorkout(null);
           setSkippedPlateMeals([]);
           setConsumedPlateItems({});
+          setCustomPlateGrams({});
           setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
           setConsumedRecipes({});
           setPeriConsumed({ intra: false, post: false });
@@ -771,6 +780,9 @@ const lastCloudDailyTargetRef = useRef(null);
         setShowTour(false);
         setDiaryEntries({ Colazione: [], 'Spuntino mattina': [], Pranzo: [], Merenda: [], Cena: [], 'Pre-nanna': [] });
         setConsumedPlateItems({});
+        setCustomPlateGrams({});
+        setPatientFoodPrefs({});
+        recordedFoodChoicesRef.current = new Set();
         setPeriConsumed({ intra: false, post: false });
         setCustomIntraC(null);
         setIntraAdjustMode(null);
@@ -1042,6 +1054,64 @@ const handleRemoveCustomFood = (foodId) => {
     return {};
   }, [normPaz?.diario_alimentare, activeLogIsoKey]);
 
+  // ─── PREFERENZE ALIMENTI PER PAZIENTE (PERSISTENTI TRA SCHEDE VIA patient_id) ───
+  const activePatientPrefsId = (savedCode && (normPaz?.patient_id || savedCode))
+    ? String(normPaz?.patient_id || savedCode).trim().toUpperCase()
+    : null;
+  const activeFoodPrefsStorageKey = (!doctorPreview && role === 'patient' && activePatientPrefsId)
+    ? `@bsportlab_food_prefs_${activePatientPrefsId}`
+    : null;
+
+  useEffect(() => {
+    let active = true;
+    if (!activePatientPrefsId || !savedCode) {
+      setPatientFoodPrefs({});
+      return () => { active = false; };
+    }
+    const mergeFoodPrefsMaps = (a, b) => {
+      const out = {};
+      [a, b].forEach((src) => {
+        if (!src || typeof src !== 'object') return;
+        Object.keys(src).forEach((mealKey) => {
+          const cats = src[mealKey];
+          if (!cats || typeof cats !== 'object') return;
+          if (!out[mealKey]) out[mealKey] = {};
+          Object.keys(cats).forEach((catKey) => {
+            const foods = cats[catKey];
+            if (!foods || typeof foods !== 'object') return;
+            if (!out[mealKey][catKey]) out[mealKey][catKey] = {};
+            Object.keys(foods).forEach((fid) => {
+              const cnt = Number(foods[fid]) || 0;
+              if (cnt > 0) {
+                out[mealKey][catKey][fid] = Math.max(Number(out[mealKey][catKey][fid]) || 0, cnt);
+              }
+            });
+          });
+        });
+      });
+      return out;
+    };
+
+    const localPromise = activeFoodPrefsStorageKey
+      ? AsyncStorage.getItem(activeFoodPrefsStorageKey).then((raw) => {
+          if (!raw) return {};
+          try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
+        }).catch(() => ({}))
+      : Promise.resolve({});
+    const cloudPromise = getPatientFoodPreferences(savedCode).catch(() => ({}));
+
+    Promise.all([localPromise, cloudPromise]).then(([localMap, cloudMap]) => {
+      if (!active) return;
+      const merged = mergeFoodPrefsMaps(localMap, cloudMap);
+      setPatientFoodPrefs(merged);
+      if (activeFoodPrefsStorageKey) {
+        AsyncStorage.setItem(activeFoodPrefsStorageKey, JSON.stringify(merged)).catch(() => {});
+      }
+    });
+
+    return () => { active = false; };
+  }, [activePatientPrefsId, savedCode, activeFoodPrefsStorageKey, doctorPreview]);
+
   // ─── MEMORIZZAZIONE GIORNALIERA DIARIO LIBERO & COMPONI PIATTO (LEGATA ALLA DATA DEL GIORNO SELEZIONATO) ───
   const activeDailyLogKey = (!doctorPreview && role === 'patient' && savedCode)
     ? `@bsportlab_daily_log_${savedCode.trim().toUpperCase()}_${activeLogIsoKey}`
@@ -1053,6 +1123,7 @@ const handleRemoveCustomFood = (foodId) => {
     dailyLogLoadedKeyRef.current = null;
     setDiaryEntries(emptyDiary);
     setConsumedPlateItems({});
+    setCustomPlateGrams({});
     setConsumedRecipes({});
     setSkippedPlateMeals([]);
     setPeriConsumed({ intra: false, post: false });
@@ -1093,6 +1164,7 @@ const handleRemoveCustomFood = (foodId) => {
             'Pre-nanna': Array.isArray(d['Pre-nanna']) ? d['Pre-nanna'] : [],
           };
           const nextPlate = chosen.consumedPlateItems && typeof chosen.consumedPlateItems === 'object' ? chosen.consumedPlateItems : {};
+          const nextCustomPlateGrams = chosen.customPlateGrams && typeof chosen.customPlateGrams === 'object' ? chosen.customPlateGrams : {};
           const nextConsumedRecipes = chosen.consumedRecipes && typeof chosen.consumedRecipes === 'object' ? chosen.consumedRecipes : {};
           const nextSkippedMeals = Array.isArray(chosen.skippedPlateMeals) ? chosen.skippedPlateMeals : [];
           const nextPeri = chosen.periConsumed && typeof chosen.periConsumed === 'object'
@@ -1107,6 +1179,7 @@ const handleRemoveCustomFood = (foodId) => {
 
           setDiaryEntries(nextDiary);
           setConsumedPlateItems(nextPlate);
+          setCustomPlateGrams(nextCustomPlateGrams);
           setConsumedRecipes(nextConsumedRecipes);
           setSkippedPlateMeals(nextSkippedMeals);
           setPeriConsumed(nextPeri);
@@ -1119,6 +1192,7 @@ const handleRemoveCustomFood = (foodId) => {
             lastCloudDailyCoreRef.current = JSON.stringify({
               diaryEntries: nextDiary,
               consumedPlateItems: nextPlate,
+              customPlateGrams: nextCustomPlateGrams,
               consumedRecipes: nextConsumedRecipes,
               periConsumed: nextPeri,
               customIntraC: canCustomIntraCloud ? nextIntra : null,
@@ -1138,6 +1212,7 @@ const handleRemoveCustomFood = (foodId) => {
         lastCloudDailyCoreRef.current = JSON.stringify({
           diaryEntries: emptyDiary,
           consumedPlateItems: {},
+          customPlateGrams: {},
           consumedRecipes: {},
           periConsumed: { intra: false, post: false },
           customIntraC: null,
@@ -1165,6 +1240,7 @@ const handleRemoveCustomFood = (foodId) => {
         updatedAt: Date.now(),
         diaryEntries,
         consumedPlateItems,
+        customPlateGrams,
         consumedRecipes,
         skippedPlateMeals,
         periConsumed,
@@ -1173,7 +1249,7 @@ const handleRemoveCustomFood = (foodId) => {
         selfFitnessWorkout,
       })
     ).catch(() => {});
-  }, [doctorPreview, activeDailyLogKey, activeLogIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, skippedPlateMeals, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
+  }, [doctorPreview, activeDailyLogKey, activeLogIsoKey, diaryEntries, consumedPlateItems, customPlateGrams, consumedRecipes, skippedPlateMeals, periConsumed, customIntraC, intraAdjustMode, selfFitnessWorkout]);
 
 const allTargetDays = useMemo(() => {
   if (normPaz?.metodo === 'ATLETA' && athleteDays.length > 0) {
@@ -1624,8 +1700,8 @@ const allTargetDays = useMemo(() => {
   const plateMealsForDaily = useMemo(() => {
     if (!daily) return {};
     const badArr = bad ? bad.split(',').map((x) => x.trim()).filter(Boolean) : [];
-    return M.buildComponiPiattoMeals(daily, flt, badArr, skippedPlateMeals);
-  }, [daily, flt, bad, skippedPlateMeals]);
+    return M.buildComponiPiattoMeals(daily, flt, badArr, skippedPlateMeals, patientFoodPrefs);
+  }, [daily, flt, bad, skippedPlateMeals, patientFoodPrefs]);
 
   const handleToggleSkipPlateMeal = useCallback((mealKey) => {
     setSkippedPlateMeals((prev) => {
@@ -1634,8 +1710,83 @@ const allTargetDays = useMemo(() => {
     });
   }, []);
 
+  const rebalanceConsumedPlateForMeal = useCallback((nextConsumed, mealKey, manualGramsState) => {
+    const mData = plateMealsForDaily?.[mealKey];
+    if (!mData || !M.solveComponiPiattoMeal) return nextConsumed;
+    const prefix = `${mealKey}_`;
+    const checkedIds = Object.keys(nextConsumed)
+      .filter((k) => k.startsWith(prefix) && nextConsumed[k])
+      .map((k) => k.slice(prefix.length));
+    const mealManualMap = {};
+    Object.keys(manualGramsState || {}).forEach((k) => {
+      if (!k.startsWith(prefix)) return;
+      const v = Number(manualGramsState[k]);
+      if (Number.isFinite(v) && v > 0) mealManualMap[k.slice(prefix.length)] = v;
+    });
+    const mDiary = diaryEntries?.[mealKey] || [];
+    const mRecipe = consumedRecipes?.[mealKey] || null;
+    const diaryExtra = mDiary.reduce(
+      (acc, e) => ({
+        c: acc.c + (Number(e.c) || 0),
+        p: acc.p + (Number(e.p) || 0),
+        f: acc.f + (Number(e.f) || 0),
+      }),
+      {
+        c: Number(mRecipe?.totC ?? mRecipe?.c ?? 0) || 0,
+        p: Number(mRecipe?.totP ?? mRecipe?.p ?? 0) || 0,
+        f: Number(mRecipe?.totF ?? mRecipe?.f ?? 0) || 0,
+      }
+    );
+    const solved = M.solveComponiPiattoMeal(mData, checkedIds, diaryExtra, mealManualMap);
+    checkedIds.forEach((cid) => {
+      const ck = `${prefix}${cid}`;
+      if (!nextConsumed[ck]) return;
+      const effG = solved.gramsById[cid] !== undefined ? solved.gramsById[cid] : nextConsumed[ck].gCrudo;
+      const effCotto = solved.gCottoById[cid] !== undefined ? solved.gCottoById[cid] : nextConsumed[ck].gCotto;
+      const effM = solved.macrosById[cid];
+      nextConsumed[ck] = {
+        ...nextConsumed[ck],
+        gCrudo: effG,
+        gCotto: effCotto,
+        kcal: effM ? effM.kcal : nextConsumed[ck].kcal,
+        p: effM ? effM.p : nextConsumed[ck].p,
+        c: effM ? effM.c : nextConsumed[ck].c,
+        f: effM ? effM.f : nextConsumed[ck].f,
+      };
+    });
+    return nextConsumed;
+  }, [plateMealsForDaily, diaryEntries, consumedRecipes]);
+
+  const trackPatientFoodChoice = useCallback((mealKey, itemData) => {
+    if (doctorPreview || role !== 'patient' || !savedCode || !itemData?.id || !itemData?.cat) return;
+    const dedupKey = `${activeLogIsoKey}|${mealKey}|${itemData.id}`;
+    if (recordedFoodChoicesRef.current.has(dedupKey)) return;
+    recordedFoodChoicesRef.current.add(dedupKey);
+
+    setPatientFoodPrefs((prev) => {
+      const next = { ...(prev || {}) };
+      const mealObj = { ...(next[mealKey] || {}) };
+      const catObj = { ...(mealObj[itemData.cat] || {}) };
+      catObj[itemData.id] = (Number(catObj[itemData.id]) || 0) + 1;
+      mealObj[itemData.cat] = catObj;
+      next[mealKey] = mealObj;
+      if (activeFoodPrefsStorageKey) {
+        AsyncStorage.setItem(activeFoodPrefsStorageKey, JSON.stringify(next)).catch(() => {});
+      }
+      return next;
+    });
+    recordPatientFoodChoice(savedCode, mealKey, itemData.cat, itemData.id, 1).catch(() => {});
+  }, [doctorPreview, role, savedCode, activeLogIsoKey, activeFoodPrefsStorageKey]);
+
   const handleToggleConsumedPlate = useCallback((mealKey, itemId, itemData) => {
     const key = `${mealKey}_${itemId}`;
+    const wasChecked = Boolean(consumedPlateItems[key]);
+    let nextCustomGrams = customPlateGrams;
+    if (wasChecked && customPlateGrams[key] !== undefined) {
+      nextCustomGrams = { ...customPlateGrams };
+      delete nextCustomGrams[key];
+      setCustomPlateGrams(nextCustomGrams);
+    }
     setConsumedPlateItems((prev) => {
       const next = { ...prev };
       if (next[key]) {
@@ -1653,36 +1804,74 @@ const allTargetDays = useMemo(() => {
           f: itemData.f,
         };
       }
-
-      // Ricalcola tutti gli alimenti spuntati di questo pasto con il solutore multi-macro completo
-      const mData = plateMealsForDaily?.[mealKey];
-      if (mData && M.solveComponiPiattoMeal) {
-        const prefix = `${mealKey}_`;
-        const checkedIds = Object.keys(next)
-          .filter((k) => k.startsWith(prefix) && next[k])
-          .map((k) => k.slice(prefix.length));
-        const solved = M.solveComponiPiattoMeal(mData, checkedIds);
-        checkedIds.forEach((cid) => {
-          const ck = `${prefix}${cid}`;
-          if (!next[ck]) return;
-          const effG = solved.gramsById[cid] !== undefined ? solved.gramsById[cid] : next[ck].gCrudo;
-          const effCotto = solved.gCottoById[cid] !== undefined ? solved.gCottoById[cid] : next[ck].gCotto;
-          const effM = solved.macrosById[cid];
-          next[ck] = {
-            ...next[ck],
-            gCrudo: effG,
-            gCotto: effCotto,
-            kcal: effM ? effM.kcal : next[ck].kcal,
-            p: effM ? effM.p : next[ck].p,
-            c: effM ? effM.c : next[ck].c,
-            f: effM ? effM.f : next[ck].f,
-          };
-        });
-      }
-
-      return next;
+      return rebalanceConsumedPlateForMeal(next, mealKey, nextCustomGrams);
     });
-  }, [plateMealsForDaily]);
+    if (!wasChecked) {
+      trackPatientFoodChoice(mealKey, itemData);
+    }
+  }, [consumedPlateItems, customPlateGrams, rebalanceConsumedPlateForMeal, trackPatientFoodChoice]);
+
+  const handleSetCustomPlateGrams = useCallback((mealKey, itemId, nextGramsOrNull, itemData, companionItem = null) => {
+    const key = `${mealKey}_${itemId}`;
+    const nextCustomGrams = { ...customPlateGrams };
+    const isSetting = Number.isFinite(Number(nextGramsOrNull)) && Number(nextGramsOrNull) > 0;
+    if (isSetting) {
+      nextCustomGrams[key] = Math.round(Number(nextGramsOrNull));
+    } else {
+      delete nextCustomGrams[key];
+    }
+    setCustomPlateGrams(nextCustomGrams);
+
+    const wasChecked = Boolean(consumedPlateItems[key]);
+    setConsumedPlateItems((prev) => {
+      const next = { ...prev };
+      if (isSetting && itemData) {
+        if (!next[key]) {
+          next[key] = {
+            meal: mealKey,
+            id: itemId,
+            nome: itemData.nome,
+            gCrudo: nextCustomGrams[key],
+            gCotto: itemData.gCotto,
+            kcal: itemData.kcal,
+            p: itemData.p,
+            c: itemData.c,
+            f: itemData.f,
+          };
+        }
+        if (companionItem && companionItem.id && companionItem.id !== itemId) {
+          const compKey = `${mealKey}_${companionItem.id}`;
+          if (!next[compKey]) {
+            next[compKey] = {
+              meal: mealKey,
+              id: companionItem.id,
+              nome: companionItem.nome,
+              gCrudo: companionItem.gCrudo,
+              gCotto: companionItem.gCotto,
+              kcal: companionItem.kcal,
+              p: companionItem.p,
+              c: companionItem.c,
+              f: companionItem.f,
+            };
+          }
+        }
+      }
+      return rebalanceConsumedPlateForMeal(next, mealKey, nextCustomGrams);
+    });
+    if (isSetting && !wasChecked && itemData) {
+      trackPatientFoodChoice(mealKey, itemData);
+    }
+  }, [consumedPlateItems, customPlateGrams, rebalanceConsumedPlateForMeal, trackPatientFoodChoice]);
+
+  const handleResetMealCustomGrams = useCallback((mealKey) => {
+    const prefix = `${mealKey}_`;
+    const nextCustomGrams = {};
+    Object.keys(customPlateGrams || {}).forEach((k) => {
+      if (!k.startsWith(prefix)) nextCustomGrams[k] = customPlateGrams[k];
+    });
+    setCustomPlateGrams(nextCustomGrams);
+    setConsumedPlateItems((prev) => rebalanceConsumedPlateForMeal({ ...prev }, mealKey, nextCustomGrams));
+  }, [customPlateGrams, rebalanceConsumedPlateForMeal]);
 
   // ─── SYNC CLOUD DEBOUNCED DEL DIARIO ALIMENTARE SU SUPABASE ────────────
   useEffect(() => {
@@ -1717,6 +1906,7 @@ const allTargetDays = useMemo(() => {
     const coreSerialized = JSON.stringify({
       diaryEntries,
       consumedPlateItems,
+      customPlateGrams,
       consumedRecipes,
       periConsumed,
       customIntraC: effCustomIntraPayload,
@@ -1729,6 +1919,7 @@ const allTargetDays = useMemo(() => {
     const hasAnyActivity =
       Object.values(diaryEntries || {}).some((arr) => Array.isArray(arr) && arr.length > 0) ||
       Object.keys(consumedPlateItems || {}).length > 0 ||
+      Object.keys(customPlateGrams || {}).length > 0 ||
       Object.keys(consumedRecipes || {}).length > 0 ||
       Boolean(periConsumed?.intra || periConsumed?.post) ||
       Boolean(effCustomIntraPayload !== null && effCustomIntraPayload !== '') ||
@@ -1746,6 +1937,7 @@ const allTargetDays = useMemo(() => {
         dietMode,
         diaryEntries,
         consumedPlateItems,
+        customPlateGrams,
         consumedRecipes,
         periConsumed,
         customIntraC: effCustomIntraPayload,
@@ -1762,7 +1954,7 @@ const allTargetDays = useMemo(() => {
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [role, savedCode, activeDailyLogKey, activeLogIsoKey, diaryEntries, consumedPlateItems, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout, activeOverrideKj, customRecovery, normPaz, activeAthleteDay]);
+  }, [role, savedCode, activeDailyLogKey, activeLogIsoKey, diaryEntries, consumedPlateItems, customPlateGrams, consumedRecipes, periConsumed, customIntraC, intraAdjustMode, dietMode, daily, selfFitnessWorkout, activeOverrideKj, customRecovery, normPaz, activeAthleteDay]);
 
   // Paziente non visualizza macro grammi, g/kg o kJ (solo dosi da pesare nel menù ed intra/recovery)
   const showMacro = false;
@@ -2656,6 +2848,10 @@ const allTargetDays = useMemo(() => {
     isFixedMode={false}
     consumedItems={consumedPlateItems}
     onToggleConsumed={handleToggleConsumedPlate}
+    customPlateGrams={customPlateGrams}
+    onSetCustomPlateGrams={handleSetCustomPlateGrams}
+    onResetMealCustomGrams={handleResetMealCustomGrams}
+    patientFoodPrefs={patientFoodPrefs}
     diaryEntries={diaryEntries}
     onRemoveDiaryEntry={handleRemoveDiaryEntry}
     consumedRecipes={consumedRecipes}
