@@ -1,0 +1,995 @@
+import React, { useState, useMemo } from 'react';
+import { Text, View, TextInput, TouchableOpacity, ScrollView, Modal } from 'react-native';
+import { s } from './stile';
+import * as M from './motore';
+import { UI, trFood, trRecipeText, trDayLabel, macroLetters } from './lingue';
+import { trCookedShort } from './paziente_helpers';
+
+// ─── 1. VISTA COMPONI PIATTO SEMPLICE ───────────────────────────────────────
+export function ComponiPiattoView({
+  daily,
+  flt = [],
+  bad = [],
+  isFixedMode = false,
+  consumedItems = {},
+  onToggleConsumed,
+  diaryEntries = {},
+  onRemoveDiaryEntry = null,
+  consumedRecipes = {},
+  onRemoveConsumedRecipe = null,
+  skippedMeals = [],
+  onToggleSkipMeal = null,
+  onSaveDayToMenu = null,
+  todayDayKey = 'Lun',
+  lang = 'it',
+}) {
+  const t = UI[lang] || UI.it;
+  const plateMeals = useMemo(() => {
+    return M.buildComponiPiattoMeals(daily, flt, bad, skippedMeals);
+  }, [daily, flt, bad, skippedMeals]);
+
+  const mealOrder = useMemo(() => {
+    const baseOrder = M.getComponiMealsOrder ? M.getComponiMealsOrder(daily) : M.MEALS;
+    const keys = Object.keys(plateMeals || {});
+    if (keys.length > 0) {
+      return baseOrder.filter((m) => Boolean(plateMeals[m]));
+    }
+    return baseOrder;
+  }, [plateMeals, daily]);
+
+  const [activeMeal, setActiveMeal] = useState(mealOrder[0] || 'Colazione');
+  const [altModalCat, setAltModalCat] = useState(null);
+  const [altModalSearchOpen, setAltModalSearchOpen] = useState(false);
+  const [altModalQuery, setAltModalQuery] = useState('');
+  const [showSaladTip, setShowSaladTip] = useState(false);
+  const [savedPlateMenuMsg, setSavedPlateMenuMsg] = useState('');
+
+  const effectiveMeal = mealOrder.includes(activeMeal) ? activeMeal : (mealOrder[0] || 'Colazione');
+
+  const openAltModal = (catKey) => {
+    setAltModalCat(catKey);
+    setAltModalSearchOpen(false);
+    setAltModalQuery('');
+  };
+
+  const closeAltModal = () => {
+    setAltModalCat(null);
+    setAltModalSearchOpen(false);
+    setAltModalQuery('');
+  };
+
+  const mealIcons = {
+    Colazione: '🌅',
+    'Spuntino mattina': '🍎',
+    Pranzo: '☀️',
+    Merenda: '🍏',
+    Cena: '🌙',
+    'Pre-nanna': '🫐',
+  };
+
+  const renderPlateItem = (m, item, isPrimary = true, solved = null) => {
+    const isChecked = Boolean(consumedItems[`${m}_${item.id}`]);
+    const shortCooked = trCookedShort(item.cookedLabel, lang);
+    const displayG = solved?.gramsById?.[item.id] !== undefined ? solved.gramsById[item.id] : item.gCrudo;
+    const effCotto = solved?.gCottoById?.[item.id] !== undefined ? solved.gCottoById[item.id] : item.gCotto;
+    const effMacros = solved?.macrosById?.[item.id] || { c: item.c || 0, p: item.p || 0, f: item.f || 0, kcal: item.kcal || 0 };
+    const isZeroCovered = displayG === 0;
+    const itemWithSolved = { ...item, gCrudo: displayG, gCotto: effCotto, c: effMacros.c, p: effMacros.p, f: effMacros.f, kcal: effMacros.kcal };
+
+    return (
+      <TouchableOpacity
+        key={item.id}
+        disabled={isFixedMode || (isZeroCovered && !isChecked)}
+        onPress={() => onToggleConsumed && onToggleConsumed(m, item.id, itemWithSolved)}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingVertical: 9,
+          paddingHorizontal: 10,
+          borderRadius: 8,
+          backgroundColor: isChecked ? '#DCFCE7' : (isZeroCovered ? '#F8FAFC' : (isPrimary ? '#FFFFFF' : '#FFFDF5')),
+          marginBottom: 5,
+          borderWidth: 1,
+          borderColor: isChecked ? '#16A34A' : (isZeroCovered ? '#E2E8F0' : (isPrimary ? '#E2E8F0' : '#FDE68A')),
+          opacity: isZeroCovered && !isChecked ? 0.72 : 1,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, marginRight: 8 }}>
+          {!isFixedMode ? (
+            <Text style={{ fontSize: 16 }}>{isChecked ? '☑️' : (isZeroCovered ? '✅' : '⚪')}</Text>
+          ) : (
+            <Text style={{ color: '#64748B', fontSize: 14 }}>•</Text>
+          )}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ fontSize: 13.5, fontWeight: '700', color: isZeroCovered ? '#64748B' : '#0F172A' }}>
+              {trFood(item.nome, lang)}
+            </Text>
+            {isZeroCovered ? (
+              <Text style={{ fontSize: 10.5, color: '#16A34A', fontWeight: '600', marginTop: 1 }}>
+                ✅ {lang === 'de' ? 'Bereits durch gewählte Lebensmittel abgedeckt' : lang === 'fr' ? 'Déjà couvert par les aliments choisis' : lang === 'en' ? 'Already covered by selected foods' : 'Già coperto dagli alimenti scelti'}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={{ alignItems: 'flex-end', flexShrink: 0, minWidth: 64 }}>
+          <View style={{ backgroundColor: isChecked ? '#BBF7D0' : (isZeroCovered ? '#E2E8F0' : '#F1F5F9'), paddingVertical: 3, paddingHorizontal: 8, borderRadius: 6 }}>
+            <Text style={{ fontSize: 12.5, fontWeight: '800', color: isZeroCovered ? '#64748B' : '#0F172A' }}>
+              {isZeroCovered ? '0g' : `${displayG}g`}{!isZeroCovered && item.isCookable ? <Text style={{ fontSize: 11, fontWeight: '500', color: '#475569' }}> {lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo'}</Text> : null}
+            </Text>
+          </View>
+          {!isZeroCovered && item.isCookable && effCotto !== displayG ? (
+            <Text style={{ fontSize: 11, color: '#0284C7', fontWeight: '600', marginTop: 2 }}>
+              ~{effCotto}g {shortCooked}
+            </Text>
+          ) : null}
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  const m = effectiveMeal;
+  const mealData = plateMeals[m];
+  if (!mealData) return null;
+
+  const isPeri = mealData.isPeriWorkout;
+  const prefix = `${m}_`;
+  const mealCheckedIds = Object.keys(consumedItems || {})
+    .filter((k) => k.startsWith(prefix) && consumedItems[k])
+    .map((k) => k.slice(prefix.length));
+  const mealDiaryEntries = diaryEntries[m] || [];
+  const mealConsumedRecipe = consumedRecipes?.[m] || null;
+  const diaryExtra = mealDiaryEntries.reduce(
+    (acc, e) => ({
+      c: acc.c + (Number(e.c) || 0),
+      p: acc.p + (Number(e.p) || 0),
+      f: acc.f + (Number(e.f) || 0),
+    }),
+    {
+      c: Number(mealConsumedRecipe?.totC ?? mealConsumedRecipe?.c ?? 0) || 0,
+      p: Number(mealConsumedRecipe?.totP ?? mealConsumedRecipe?.p ?? 0) || 0,
+      f: Number(mealConsumedRecipe?.totF ?? mealConsumedRecipe?.f ?? 0) || 0,
+    }
+  );
+  const solved = M.solveComponiPiattoMeal
+    ? M.solveComponiPiattoMeal(mealData, mealCheckedIds, diaryExtra)
+    : null;
+
+  const checkedSet = new Set(mealCheckedIds);
+  const allMealFoodItems = [
+    ...(mealData.carbo?.primary || []),
+    ...(mealData.carbo?.alternatives || []),
+    ...(mealData.protein?.primary || []),
+    ...(mealData.protein?.alternatives || []),
+    ...(mealData.fat?.primary || []),
+    ...(mealData.fat?.alternatives || []),
+    ...(mealData.fruits?.primary || []),
+    ...(mealData.fruits?.alternatives || []),
+  ].filter((x) => x && x.id);
+
+  const selectedReadyItems = [];
+  const seenReadyIds = new Set();
+  allMealFoodItems.forEach((it) => {
+    if (!checkedSet.has(it.id) || seenReadyIds.has(it.id)) return;
+    seenReadyIds.add(it.id);
+    const displayG = solved?.gramsById?.[it.id] !== undefined ? solved.gramsById[it.id] : it.gCrudo;
+    const effCotto = solved?.gCottoById?.[it.id] !== undefined ? solved.gCottoById[it.id] : it.gCotto;
+    const shortCooked = trCookedShort(it.cookedLabel, lang);
+    if (displayG > 0) {
+      selectedReadyItems.push({ ...it, displayG, effCotto, shortCooked });
+    }
+  });
+
+  // Stato sintetico guidato del pasto (senza macro tecnici)
+  const hasCarboSection = (mealData.carbo?.primary?.length || 0) > 0;
+  const hasProtSection = (mealData.protein?.primary?.length || 0) > 0;
+  const hasFatSection = (mealData.fat?.primary?.length || 0) > 0;
+
+  const hasCheckedC = [...(mealData.carbo?.primary || []), ...(mealData.carbo?.alternatives || [])].some((x) => checkedSet.has(x.id));
+  const hasCheckedP = [...(mealData.protein?.primary || []), ...(mealData.protein?.alternatives || [])].some((x) => checkedSet.has(x.id));
+  const hasCheckedF = [...(mealData.fat?.primary || []), ...(mealData.fat?.alternatives || [])].some((x) => checkedSet.has(x.id));
+
+  const carboDone = !hasCarboSection || Boolean(solved?.covered?.carbo) || (hasCheckedC && !solved?.needsMoreCarboWithChecked);
+  const protDone = !hasProtSection || Boolean(solved?.covered?.protein) || (hasCheckedP && !solved?.needsMoreProteinWithChecked);
+  const fatDone = !hasFatSection || Boolean(solved?.covered?.fat) || hasCheckedF;
+
+  const needsSecondCarbo = Boolean(hasCheckedC && solved?.needsMoreCarboWithChecked);
+  const needsSecondProt = Boolean(hasCheckedP && solved?.needsMoreProteinWithChecked);
+
+  const missingSteps = [];
+  if (!carboDone) {
+    missingSteps.push(
+      needsSecondCarbo
+        ? (lang === 'de' ? '2. Kohlenhydratquelle' : lang === 'fr' ? '2ᵉ source de glucides' : lang === 'en' ? '2nd carb source' : '2ª fonte di carboidrati')
+        : (lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carboidrati')
+    );
+  }
+  if (!protDone) {
+    missingSteps.push(
+      needsSecondProt
+        ? (lang === 'de' ? '2. Eiweißquelle' : lang === 'fr' ? '2ᵉ source de protéines' : lang === 'en' ? '2nd protein source' : '2ª fonte proteica')
+        : (lang === 'de' ? 'Eiweiß' : lang === 'fr' ? 'Protéines' : lang === 'en' ? 'Protein' : 'Proteine')
+    );
+  }
+  if (!fatDone) missingSteps.push(lang === 'de' ? 'Gesunde Fette' : lang === 'fr' ? 'Bons lipides' : lang === 'en' ? 'Healthy fats' : 'Grassi buoni');
+
+  const isSkipped = Boolean(mealData?.isSkipped || (Array.isArray(skippedMeals) && skippedMeals.includes(m)));
+  const canSkipMeal = Boolean(!isFixedMode && onToggleSkipMeal && m !== 'Pre-nanna' && mealCheckedIds.length === 0 && mealDiaryEntries.length === 0 && !mealConsumedRecipe);
+  const isMealComplete = !isSkipped && missingSteps.length === 0 && (mealCheckedIds.length > 0 || mealDiaryEntries.length > 0 || Boolean(mealConsumedRecipe) || (solved && solved.checkedCount > 0));
+
+  return (
+    <View style={{ marginBottom: 20 }}>
+      {/* Selettore Pasto Singolo (Tab orizzontali) */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6, marginBottom: 12, paddingVertical: 2 }}
+      >
+        {mealOrder.map((mealKey) => {
+          const isAct = mealKey === m;
+          const isKeySkipped = Array.isArray(skippedMeals) && skippedMeals.includes(mealKey);
+          const mealHasItems = !isKeySkipped && (Object.keys(consumedItems || {}).some((k) => k.startsWith(`${mealKey}_`) && consumedItems[k]) || (diaryEntries[mealKey] || []).length > 0);
+          return (
+            <TouchableOpacity
+              key={mealKey}
+              onPress={() => setActiveMeal(mealKey)}
+              style={{
+                paddingVertical: 8,
+                paddingHorizontal: 12,
+                borderRadius: 10,
+                borderWidth: 1.5,
+                borderColor: isAct ? '#0F172A' : (isKeySkipped ? '#F59E0B' : (mealHasItems ? '#16A34A' : '#CBD5E1')),
+                backgroundColor: isAct ? '#0F172A' : (isKeySkipped ? '#FEF3C7' : (mealHasItems ? '#F0FDF4' : '#FFFFFF')),
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+              }}
+            >
+              <Text style={{ fontSize: 13 }}>{isKeySkipped ? '⏭️' : (mealIcons[mealKey] || '🍽️')}</Text>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: isAct ? '#FFFFFF' : (isKeySkipped ? '#92400E' : (mealHasItems ? '#166534' : '#334155')) }}>
+                {t.meals[mealKey] || mealKey}{mealHasItems ? ' ✓' : ''}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      <View
+        style={[
+          s.card,
+          {
+            borderWidth: isPeri ? 2 : 1,
+            borderColor: isPeri ? '#F59E0B' : (isSkipped ? '#FCD34D' : '#E2E8F0'),
+            marginBottom: 16,
+          },
+        ]}
+      >
+        {/* Intestazione Pasto */}
+        <View style={[s.rowBet, { flexWrap: 'wrap', gap: 6 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={{ fontSize: 18 }}>{isSkipped ? '⏭️' : (mealIcons[m] || '🍽️')}</Text>
+            <Text style={[s.sec, { fontSize: 16, marginBottom: 0 }]}>{(t.meals[m] || m).toUpperCase()}</Text>
+          </View>
+          {!isFixedMode && isMealComplete ? (
+            <View style={{ backgroundColor: '#DCFCE7', paddingVertical: 3, paddingHorizontal: 8, borderRadius: 6 }}>
+              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#166534' }}>
+                ✅ {lang === 'de' ? 'Vollständig' : lang === 'fr' ? 'Complet' : lang === 'en' ? 'Complete' : 'Completo'}
+              </Text>
+            </View>
+          ) : canSkipMeal && !isSkipped ? (
+            <TouchableOpacity
+              onPress={() => onToggleSkipMeal(m)}
+              style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#F59E0B', paddingVertical: 4, paddingHorizontal: 9, borderRadius: 8 }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309' }}>
+                ⏭️ {lang === 'de' ? 'Mahlzeit auslassen' : lang === 'fr' ? 'Sauter ce repas' : lang === 'en' ? 'Skip this meal' : 'Salto questo pasto'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {/* Ricetta mangiata dal Ricettario per questo pasto */}
+        {mealConsumedRecipe ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingVertical: 6,
+              paddingHorizontal: 8,
+              backgroundColor: '#F0FDF4',
+              borderRadius: 6,
+              marginTop: 6,
+              borderWidth: 1,
+              borderColor: '#86EFAC',
+            }}
+          >
+            <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
+                🥗 {mealConsumedRecipe.title || (trRecipeText(mealConsumedRecipe, lang)?.title) || 'Ricetta'}
+              </Text>
+              {mealConsumedRecipe.ingredientsLabel ? (
+                <Text style={{ fontSize: 10.5, color: '#15803D', marginTop: 1 }}>
+                  {mealConsumedRecipe.ingredientsLabel}
+                </Text>
+              ) : null}
+              <Text style={{ fontSize: 10.5, color: '#166534', marginTop: 1 }}>
+                {Math.round(mealConsumedRecipe.kcal || 0)} kcal | {macroLetters(lang).p} {Math.round(mealConsumedRecipe.totP ?? mealConsumedRecipe.p ?? 0)}g | {macroLetters(lang).c} {Math.round(mealConsumedRecipe.totC ?? mealConsumedRecipe.c ?? 0)}g | {macroLetters(lang).f} {Math.round(mealConsumedRecipe.totF ?? mealConsumedRecipe.f ?? 0)}g
+              </Text>
+            </View>
+            {!isFixedMode && onRemoveConsumedRecipe ? (
+              <TouchableOpacity onPress={() => onRemoveConsumedRecipe(m)}>
+                <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: 'bold', padding: 4 }}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Voci già registrate nel Diario Libero per questo pasto */}
+        {mealDiaryEntries.map((entry) => (
+          <View
+            key={entry.id}
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingVertical: 5,
+              paddingHorizontal: 8,
+              backgroundColor: '#EFF6FF',
+              borderRadius: 6,
+              marginTop: 6,
+              borderWidth: 1,
+              borderColor: '#BFDBFE',
+            }}
+          >
+            <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#1E3A8A' }}>
+                📖 {trFood(entry.nome, lang)} ({entry.grams}g {entry.isCooked ? (lang === 'de' ? 'gegart' : lang === 'fr' ? 'cuit' : lang === 'en' ? 'cooked' : 'cotto') : (lang === 'de' ? 'roh' : lang === 'fr' ? 'cru' : lang === 'en' ? 'raw' : 'crudo')})
+              </Text>
+              <Text style={{ fontSize: 10.5, color: '#3B82F6' }}>
+                {entry.kcal} kcal | {macroLetters(lang).p} {entry.p}g | {macroLetters(lang).c} {entry.c}g | {macroLetters(lang).f} {entry.f}g
+              </Text>
+            </View>
+            {!isFixedMode && onRemoveDiaryEntry ? (
+              <TouchableOpacity onPress={() => onRemoveDiaryEntry(m, entry.id)}>
+                <Text style={{ color: '#EF4444', fontSize: 14, fontWeight: 'bold', padding: 4 }}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ))}
+
+        {isSkipped ? (
+          <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 10, padding: 12, marginTop: 10 }}>
+            <Text style={{ fontSize: 13, fontWeight: 'bold', color: '#92400E', marginBottom: 4 }}>
+              ⏭️ {lang === 'de' ? 'Mahlzeit ausgelassen – Energie umverteilt' : lang === 'fr' ? 'Repas sauté – apports redistribués' : lang === 'en' ? 'Meal skipped – calories redistributed' : 'Pasto saltato — calorie ridistribuite negli altri pasti'}
+            </Text>
+            <Text style={{ fontSize: 12, color: '#78350F', lineHeight: 17, marginBottom: 10 }}>
+              {lang === 'de'
+                ? 'Die Makros dieser Mahlzeit wurden automatisch auf deine übrigen aktiven Mahlzeiten des Tages verteilt, damit du nichts verlierst.'
+                : lang === 'fr'
+                ? 'Les apports de ce repas ont été automatiquement répartis sur vos autres repas actifs de la journée.'
+                : lang === 'en'
+                ? 'This meal’s calories and macros were automatically spread across your remaining active meals today so you don’t fall short.'
+                : 'Le calorie e i macro di questo pasto sono stati ridistribuiti automaticamente sugli altri pasti attivi di oggi, così non perdi energia.'}
+            </Text>
+            {onToggleSkipMeal ? (
+              <TouchableOpacity
+                onPress={() => onToggleSkipMeal(m)}
+                style={{ backgroundColor: '#0F172A', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, alignSelf: 'flex-start' }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}>
+                  ↺ {lang === 'de' ? 'Mahlzeit wiederherstellen' : lang === 'fr' ? 'Rétablir ce repas' : lang === 'en' ? 'Restore this meal' : 'Ripristina questo pasto'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : (
+          <>
+        {/* Stato Sintetico Guidato (compatto) */}
+        {!isFixedMode && m !== 'Pre-nanna' ? (
+          <View
+            style={{
+              backgroundColor: isMealComplete ? '#DCFCE7' : (mealCheckedIds.length > 0 ? '#EFF6FF' : '#F8FAFC'),
+              borderWidth: 1,
+              borderColor: isMealComplete ? '#86EFAC' : (mealCheckedIds.length > 0 ? '#BFDBFE' : '#E2E8F0'),
+              borderRadius: 8,
+              paddingVertical: 6,
+              paddingHorizontal: 10,
+              marginTop: 8,
+            }}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: isMealComplete ? '#166534' : (mealCheckedIds.length > 0 ? '#1E40AF' : '#475569') }}>
+              {mealCheckedIds.length === 0
+                ? (lang === 'de'
+                    ? '👆 Tippe auf deine Auswahl oder öffne „Alternativen“'
+                    : lang === 'fr'
+                    ? '👆 Touchez vos aliments ou ouvrez « Alternatives »'
+                    : lang === 'en'
+                    ? '👆 Tap your foods or open “Alternatives”'
+                    : '👆 Tocca gli alimenti o apri «Alternative»')
+                : isMealComplete
+                ? (lang === 'de'
+                    ? '✅ Mahlzeit komplett!'
+                    : lang === 'fr'
+                    ? '✅ Repas complet !'
+                    : lang === 'en'
+                    ? '✅ Meal complete!'
+                    : '✅ Pasto completo!')
+                : (lang === 'de'
+                    ? `➕ Fehlt noch: ${missingSteps.join(' • ')}`
+                    : lang === 'fr'
+                    ? `➕ À choisir : ${missingSteps.join(' • ')}`
+                    : lang === 'en'
+                    ? `➕ Remaining: ${missingSteps.join(' • ')}`
+                    : `➕ Manca: ${missingSteps.join(' • ')}`)}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Banner Peri-Workout per Atleta se applicabile */}
+        {isPeri ? (
+          <View
+            style={{
+              backgroundColor: '#FEF3C7',
+              borderWidth: 1,
+              borderColor: '#F59E0B',
+              borderRadius: 6,
+              padding: 6,
+              marginTop: 8,
+              marginBottom: 4,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309', textAlign: 'center' }}>
+              {lang === 'de' ? '⚡ Peri-Workout-Mahlzeit' : lang === 'fr' ? '⚡ Repas Péri-Workout' : lang === 'en' ? '⚡ Peri-Workout Meal' : '⚡ Pasto Peri-Workout'}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Idea Insalatona Completa (compatta 1 riga espandibile, solo giorni di riposo, Pranzo/Cena) */}
+        {!daily?.hasWorkout && (m === 'Pranzo' || m === 'Cena') ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setShowSaladTip((v) => !v)}
+            style={{
+              backgroundColor: '#ECFDF5',
+              borderWidth: 1,
+              borderColor: '#6EE7B7',
+              borderRadius: 8,
+              paddingVertical: 6,
+              paddingHorizontal: 10,
+              marginTop: 8,
+              marginBottom: 2,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#065F46' }}>
+                🥗 {lang === 'de'
+                  ? 'Tipp: Alles als großer Salatteller'
+                  : lang === 'fr'
+                  ? 'Astuce : En grande salade complète'
+                  : lang === 'en'
+                  ? 'Tip: Make it a complete bowl salad'
+                  : 'Idea giorno di riposo: Insalatona Completa'}
+              </Text>
+              <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#047857' }}>{showSaladTip ? '▲' : '▾'}</Text>
+            </View>
+            {showSaladTip ? (
+              <Text style={{ fontSize: 11, color: '#047857', marginTop: 4, lineHeight: 15 }}>
+                {lang === 'de'
+                  ? 'Kombiniere deine Protein-, Kohlenhydrat- und Fettquelle in einer großen Schüssel mit viel Blattsalat/Gemüse.'
+                  : lang === 'fr'
+                  ? 'Rassemblez protéines, glucides et lipides dans un grand bol avec crudités et salade verte.'
+                  : lang === 'en'
+                  ? 'Combine your protein, carb and fat choices in one cold bowl over generous greens & veggies.'
+                  : 'Puoi unire Proteina + Carboidrato + Grassi in un’unica ciotola fredda su base di verdure/lattuga con limone o aceto.'}
+              </Text>
+            ) : null}
+          </TouchableOpacity>
+        ) : null}
+
+        {/* 1, 2, 3: SEZIONI MACRO PULITE (1 PRINCIPALE + EVENTUALI SCELTE + MODAL ALTERNATIVE) */}
+        {(() => {
+          const macroSections = [
+            {
+              catKey: 'C',
+              title: lang === 'de' ? '🌾 KOHLENHYDRATE' : lang === 'fr' ? '🌾 GLUCIDES' : lang === 'en' ? '🌾 CARBS' : '🌾 CARBOIDRATI',
+              titleColor: '#B45309',
+              altBg: '#FFFBEB',
+              altBorder: '#FDE68A',
+              altLinkColor: '#D97706',
+              isCovered: Boolean(solved?.covered?.carbo),
+              coveredLabel: lang === 'de' ? '✅ OK' : lang === 'fr' ? '✅ OK' : lang === 'en' ? '✅ Done' : '✅ Coperti',
+              catData: mealData.carbo,
+              placeholder: lang === 'de' ? '🔍 Kohlenhydrate suchen...' : lang === 'fr' ? '🔍 Chercher glucide...' : lang === 'en' ? '🔍 Search carbs...' : '🔍 Cerca carboidrato...',
+            },
+            {
+              catKey: 'P',
+              title: lang === 'de' ? '🥩 EIWEISS' : lang === 'fr' ? '🥩 PROTÉINES' : lang === 'en' ? '🥩 PROTEIN' : '🥩 PROTEINE',
+              titleColor: '#1E40AF',
+              altBg: '#EFF6FF',
+              altBorder: '#BFDBFE',
+              altLinkColor: '#2563EB',
+              isCovered: Boolean(solved?.covered?.protein),
+              coveredLabel: lang === 'de' ? '✅ OK' : lang === 'fr' ? '✅ OK' : lang === 'en' ? '✅ Done' : '✅ Coperte',
+              catData: mealData.protein,
+              placeholder: lang === 'de' ? '🔍 Eiweiß suchen...' : lang === 'fr' ? '🔍 Chercher protéine...' : lang === 'en' ? '🔍 Search protein...' : '🔍 Cerca proteina...',
+            },
+            {
+              catKey: 'F',
+              title: lang === 'de' ? '🫒 FETTE' : lang === 'fr' ? '🫒 LIPIDES' : lang === 'en' ? '🫒 FATS' : '🫒 GRASSI BUONI',
+              titleColor: '#15803D',
+              altBg: '#F0FDF4',
+              altBorder: '#BBF7D0',
+              altLinkColor: '#16A34A',
+              isCovered: Boolean(solved?.covered?.fat),
+              coveredLabel: lang === 'de' ? '✅ OK' : lang === 'fr' ? '✅ OK' : lang === 'en' ? '✅ Done' : '✅ Coperti',
+              catData: mealData.fat,
+              placeholder: lang === 'de' ? '🔍 Fette suchen...' : lang === 'fr' ? '🔍 Chercher lipide...' : lang === 'en' ? '🔍 Search fat...' : '🔍 Cerca grasso...',
+            },
+          ];
+
+          const activeModalSec = altModalCat === 'FR'
+            ? {
+                catKey: 'FR',
+                title: lang === 'de' ? '🫐 ABENDOBST' : lang === 'fr' ? '🫐 FRUITS DU SOIR' : lang === 'en' ? '🫐 EVENING FRUIT' : '🫐 FRUTTA SERALE',
+                titleColor: '#7E22CE',
+                altBg: '#FAF5FF',
+                altBorder: '#E9D5FF',
+                altLinkColor: '#7E22CE',
+                isCovered: false,
+                coveredLabel: '',
+                catData: mealData.fruits,
+                placeholder: lang === 'de' ? '🔍 Obst suchen...' : lang === 'fr' ? '🔍 Chercher fruit...' : lang === 'en' ? '🔍 Search fruit...' : '🔍 Cerca frutto...',
+              }
+            : macroSections.find((x) => x.catKey === altModalCat) || null;
+
+          const modalAllItems = activeModalSec
+            ? [...(activeModalSec.catData?.primary || []), ...(activeModalSec.catData?.alternatives || [])]
+            : [];
+          const normModalQ = altModalQuery.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          const modalFilteredItems = normModalQ
+            ? modalAllItems.filter((it) => {
+                const rawName = String(it.nome || '');
+                const locName = trFood(rawName, lang);
+                const hay = `${rawName} ${locName}`
+                  .toLowerCase()
+                  .normalize('NFD')
+                  .replace(/[\u0300-\u036f]/g, '');
+                return hay.includes(normModalQ);
+              })
+            : [
+                ...modalAllItems.filter((it) => checkedSet.has(it.id)),
+                ...modalAllItems.filter((it) => !checkedSet.has(it.id)),
+              ];
+          const modalCheckedCount = modalAllItems.filter((it) => checkedSet.has(it.id)).length;
+
+          return (
+            <>
+              {macroSections.map((sec) => {
+                if (!sec.catData?.primary?.length) return null;
+                const allSecItems = [...(sec.catData.primary || []), ...(sec.catData.alternatives || [])];
+                const checkedSecItems = allSecItems.filter((it) => checkedSet.has(it.id));
+                const visibleSecItems = checkedSecItems.length > 0 ? checkedSecItems : (sec.catData.primary || []);
+                const altCount = (sec.catData.alternatives || []).length;
+
+                return (
+                  <View key={sec.catKey} style={{ marginTop: 12 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: sec.titleColor }}>
+                          {sec.title}
+                        </Text>
+                        {sec.isCovered ? (
+                          <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                            <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#166534' }}>{sec.coveredLabel}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      {altCount > 0 ? (
+                        <TouchableOpacity
+                          onPress={() => openAltModal(sec.catKey)}
+                          style={{
+                            backgroundColor: sec.altBg,
+                            borderWidth: 1,
+                            borderColor: sec.altBorder,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 7,
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: 'bold', color: sec.altLinkColor }}>
+                            🔄 {lang === 'de' ? 'Ändern / Mehr' : lang === 'fr' ? 'Changer / Plus' : lang === 'en' ? 'Alternatives' : 'Alternative'} ({altCount})
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+
+                    {!isFixedMode && ((sec.catKey === 'C' && needsSecondCarbo) || (sec.catKey === 'P' && needsSecondProt)) ? (
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => openAltModal(sec.catKey)}
+                        style={{
+                          backgroundColor: '#FEF3C7',
+                          borderWidth: 1,
+                          borderColor: '#F59E0B',
+                          borderRadius: 6,
+                          paddingVertical: 5,
+                          paddingHorizontal: 8,
+                          marginBottom: 6,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#B45309' }}>
+                          {sec.catKey === 'C'
+                            ? (lang === 'de'
+                                ? '⚠️ Höchstportion erreicht: tippe hier für eine 2. Kohlenhydratquelle.'
+                                : lang === 'fr'
+                                ? '⚠️ Portion max : touchez ici pour une 2ᵉ source de glucides.'
+                                : lang === 'en'
+                                ? '⚠️ Max portion reached: tap here to add a 2nd carb source.'
+                                : '⚠️ Porzione massima raggiunta: tocca qui per aggiungere una 2ª fonte di carboidrati.')
+                            : (lang === 'de'
+                                ? '⚠️ Höchstportion erreicht: tippe hier für eine 2. Eiweißquelle.'
+                                : lang === 'fr'
+                                ? '⚠️ Portion max : touchez ici pour une 2ᵉ source de protéines.'
+                                : lang === 'en'
+                                ? '⚠️ Max portion reached: tap here to add a 2nd protein source.'
+                                : '⚠️ Porzione massima raggiunta: tocca qui per aggiungere una 2ª fonte proteica.')}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    {visibleSecItems.map((item) => renderPlateItem(m, item, sec.catData.primary.some((p) => p.id === item.id), solved))}
+                  </View>
+                );
+              })}
+
+              {/* Finestra Modale Alternative + Ricerca compatta con icona 🔍 */}
+              <Modal visible={Boolean(activeModalSec)} transparent animationType="slide" onRequestClose={closeAltModal}>
+                <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'flex-end' }}>
+                  <View style={{ backgroundColor: '#FFFFFF', borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '86%', padding: 14 }}>
+                    {activeModalSec ? (
+                      <>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 8 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                            <Text style={{ fontSize: 15, fontWeight: '800', color: activeModalSec.titleColor }}>
+                              {activeModalSec.title}
+                            </Text>
+                            {activeModalSec.isCovered ? (
+                              <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 }}>
+                                <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#166534' }}>{activeModalSec.coveredLabel}</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => {
+                              const nextOpen = !altModalSearchOpen;
+                              setAltModalSearchOpen(nextOpen);
+                              if (!nextOpen) setAltModalQuery('');
+                            }}
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 9,
+                              backgroundColor: altModalSearchOpen ? '#0F172A' : '#F1F5F9',
+                              borderWidth: 1,
+                              borderColor: altModalSearchOpen ? '#0F172A' : '#CBD5E1',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 15, color: altModalSearchOpen ? '#A3E635' : '#0F172A' }}>🔍</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={closeAltModal}
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 9,
+                              backgroundColor: '#F1F5F9',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#475569' }}>✕</Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {altModalSearchOpen ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 6 }}>
+                            <TextInput
+                              autoFocus
+                              value={altModalQuery}
+                              onChangeText={setAltModalQuery}
+                              placeholder={activeModalSec.placeholder}
+                              placeholderTextColor="#94A3B8"
+                              style={{
+                                flex: 1,
+                                backgroundColor: '#F8FAFC',
+                                borderWidth: 1,
+                                borderColor: '#CBD5E1',
+                                borderRadius: 9,
+                                paddingVertical: 8,
+                                paddingHorizontal: 12,
+                                fontSize: 13,
+                                color: '#0F172A',
+                                outlineStyle: 'none',
+                              }}
+                            />
+                            {altModalQuery ? (
+                              <TouchableOpacity
+                                onPress={() => setAltModalQuery('')}
+                                style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 9, backgroundColor: '#E2E8F0' }}
+                              >
+                                <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#475569' }}>✕</Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                        ) : null}
+
+                        {!isFixedMode && ((activeModalSec.catKey === 'C' && needsSecondCarbo) || (activeModalSec.catKey === 'P' && needsSecondProt)) ? (
+                          <View style={{ backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 8, padding: 8, marginBottom: 8 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#B45309' }}>
+                              {activeModalSec.catKey === 'C'
+                                ? (lang === 'de' ? '⚠️ Wähle eine 2. Kohlenhydratquelle.' : lang === 'fr' ? '⚠️ Ajoutez une 2ᵉ source de glucides.' : lang === 'en' ? '⚠️ Select a 2nd carb source.' : '⚠️ Seleziona anche una 2ª fonte di carboidrati.')
+                                : (lang === 'de' ? '⚠️ Wähle eine 2. Eiweißquelle.' : lang === 'fr' ? '⚠️ Ajoutez une 2ᵉ source de protéines.' : lang === 'en' ? '⚠️ Select a 2nd protein source.' : '⚠️ Seleziona anche una 2ª fonte proteica.')}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator>
+                          {modalFilteredItems.length > 0 ? (
+                            modalFilteredItems.map((item) =>
+                              renderPlateItem(m, item, (activeModalSec.catData?.primary || []).some((p) => p.id === item.id), solved)
+                            )
+                          ) : (
+                            <Text style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic', textAlign: 'center', paddingVertical: 16 }}>
+                              {lang === 'de' ? 'Kein Lebensmittel gefunden.' : lang === 'fr' ? 'Aucun aliment trouvé.' : lang === 'en' ? 'No food found.' : 'Nessun alimento trovato.'}
+                            </Text>
+                          )}
+                        </ScrollView>
+
+                        <TouchableOpacity
+                          onPress={closeAltModal}
+                          style={{
+                            marginTop: 10,
+                            backgroundColor: '#0F172A',
+                            paddingVertical: 11,
+                            borderRadius: 10,
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#A3E635' }}>
+                            ✓ {lang === 'de' ? 'Bestätigen' : lang === 'fr' ? 'Valider' : lang === 'en' ? 'Done' : 'Conferma'}
+                            {modalCheckedCount > 0 ? ` (${modalCheckedCount})` : ''}
+                          </Text>
+                        </TouchableOpacity>
+                      </>
+                    ) : null}
+                  </View>
+                </View>
+              </Modal>
+            </>
+          );
+        })()}
+
+        {/* 4. VERDURE (Pranzo e Cena) */}
+        {mealData.veggies?.primary?.length > 0 ? (
+          <View style={{ marginTop: 12, backgroundColor: '#F8FAFC', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A', marginBottom: 2 }}>
+              {lang === 'de' ? '🥗 GEMÜSE NACH BELIEBEN:' : lang === 'fr' ? '🥗 LÉGUMES À VOLONTÉ :' : lang === 'en' ? '🥗 VEGETABLES AS DESIRED:' : '🥗 VERDURE A PIACERE:'}
+            </Text>
+            <Text style={{ fontSize: 11.5, color: '#334155' }}>
+              {lang === 'de' ? '~200g oder freie Menge roh bzw. gedämpft (Zucchini, gemischter Salat, Fenchel, Tomaten, Spinat).' : lang === 'fr' ? '~200g ou consommation libre crus ou à la vapeur (courgettes, salade mixte, fenouil, tomates, épinards).' : lang === 'en' ? '~200g or free intake raw or steamed (zucchini, mixed salad, fennel, tomatoes, spinach).' : '~200g o libera assunzione a crudo o al vapore (zucchine, insalata mista, finocchi, pomodori, spinaci).'}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* 5. FRUTTA PRE-NANNA / FRUTTA FRESCA */}
+        {mealData.fruits?.primary?.length > 0 ? (
+          m === 'Pre-nanna' && mealData.fruits.primary[0].id ? (
+            <View style={{ marginTop: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: 'bold', color: '#9333EA' }}>
+                  {lang === 'de' ? '🫐 ABENDOBST (60g)' : lang === 'fr' ? '🫐 FRUITS DU SOIR (60g)' : lang === 'en' ? '🫐 EVENING FRUIT (60g)' : '🫐 FRUTTA SERALE (60g)'}
+                </Text>
+                {mealData.fruits.alternatives?.length > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => openAltModal('FR')}
+                    style={{ backgroundColor: '#FAF5FF', borderWidth: 1, borderColor: '#E9D5FF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 7 }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#7E22CE' }}>
+                      🔄 {lang === 'de' ? 'Ändern / Mehr' : lang === 'fr' ? 'Changer / Plus' : lang === 'en' ? 'Alternatives' : 'Alternative'} ({mealData.fruits.alternatives.length})
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              {(() => {
+                const allFr = [...(mealData.fruits.primary || []), ...(mealData.fruits.alternatives || [])];
+                const checkedFr = allFr.filter((it) => checkedSet.has(it.id));
+                const visFr = checkedFr.length > 0 ? checkedFr : mealData.fruits.primary;
+                return visFr.map((item) => renderPlateItem(m, item, mealData.fruits.primary.some((p) => p.id === item.id)));
+              })()}
+            </View>
+          ) : (
+            <View style={{ marginTop: 12, backgroundColor: '#FFFDF5', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#FDE68A' }}>
+              <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309', marginBottom: 2 }}>
+                {lang === 'de' ? '🍎 FRISCHES SAISONOBST:' : lang === 'fr' ? '🍎 FRUITS FRAIS DE SAISON :' : lang === 'en' ? '🍎 FRESH SEASONAL FRUIT:' : '🍎 FRUTTA FRESCA DI STAGIONE:'}
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#78350F' }}>
+                {lang === 'de' ? '~150g (1 mittelgroßer Apfel, Banane oder Orange bzw. Beeren).' : lang === 'fr' ? '~150g (1 pomme, banane ou orange moyenne, ou baies/fruits rouges).' : lang === 'en' ? '~150g (1 medium apple, banana or orange, or berries).' : '~150g (1 mela, banana o arancia media, oppure frutti di bosco).'}
+              </Text>
+            </View>
+          )
+        ) : null}
+
+        {/* Box finale "Il tuo piatto pronto" */}
+        {!isFixedMode && selectedReadyItems.length > 0 ? (
+          <View
+            style={{
+              marginTop: 14,
+              backgroundColor: '#F0FDF4',
+              borderWidth: 1.5,
+              borderColor: '#16A34A',
+              borderRadius: 10,
+              padding: 12,
+            }}
+          >
+            <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#166534', marginBottom: 6 }}>
+              🍽️ {lang === 'de' ? 'Dein fertiger Teller:' : lang === 'fr' ? 'Votre assiette prête :' : lang === 'en' ? 'Your ready plate:' : 'Il tuo piatto pronto:'}
+            </Text>
+            {selectedReadyItems.map((it) => (
+              <View
+                key={`ready_${it.id}`}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  paddingVertical: 3,
+                }}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#14532D', flex: 1, marginRight: 8 }}>
+                  • {trFood(it.nome, lang)}
+                </Text>
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#166534' }}>
+                  {it.displayG}g{it.isCookable ? (lang === 'de' ? ' roh' : lang === 'fr' ? ' cru' : lang === 'en' ? ' raw' : ' crudo') : ''}
+                  {it.isCookable && it.effCotto !== it.displayG ? ` (~${it.effCotto}g ${it.shortCooked})` : ''}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+          </>
+        )}
+      </View>
+
+      {onSaveDayToMenu ? (
+        <View style={{ marginBottom: 8 }}>
+          <TouchableOpacity
+            onPress={() => {
+              const payload = {};
+              const hasAnyChecked = Object.values(consumedItems || {}).some(Boolean) ||
+                M.MEALS.some((mk) => (diaryEntries[mk] || []).length > 0 || Boolean(consumedRecipes?.[mk]));
+              M.MEALS.forEach((mk) => {
+                const mPlate = Object.values(consumedItems || {}).filter((x) => x && x.meal === mk);
+                const mEntries = diaryEntries[mk] || [];
+                const mRec = consumedRecipes?.[mk];
+                if (mRec && mPlate.length === 0 && mEntries.length === 0) {
+                  payload[mk] = mRec;
+                  return;
+                }
+                const items = [];
+                if (mRec) {
+                  items.push({
+                    id: `rec_${Date.now()}_${mk}`,
+                    foodId: mRec.id,
+                    nome: mRec.title || trRecipeText(mRec, lang).title || 'Ricetta',
+                    isCustom: true,
+                    grams: 1,
+                    gramsRaw: 1,
+                    isCooked: false,
+                    cookedRatio: 1.0,
+                    kcal: Math.round(mRec.kcal || 0),
+                    p: Math.round(mRec.totP ?? mRec.p ?? mRec.gP ?? 0),
+                    c: Math.round(mRec.totC ?? mRec.c ?? mRec.gC ?? 0),
+                    f: Math.round(mRec.totF ?? mRec.f ?? mRec.gF ?? 0),
+                  });
+                }
+                mPlate.forEach((pl, i) => {
+                  items.push({
+                    id: `pl_${Date.now()}_${i}`,
+                    foodId: pl.id,
+                    nome: pl.nome,
+                    isCustom: false,
+                    grams: Math.round(pl.gCrudo || 0),
+                    gramsRaw: Math.round(pl.gCrudo || 0),
+                    isCooked: false,
+                    cookedRatio: 1.0,
+                    kcal: Math.round(pl.kcal || 0),
+                    p: Math.round(pl.p || 0),
+                    c: Math.round(pl.c || 0),
+                    f: Math.round(pl.f || 0),
+                  });
+                });
+                mEntries.forEach((en, i) => {
+                  items.push({
+                    id: `en_${Date.now()}_${i}`,
+                    foodId: en.foodId,
+                    nome: en.nome,
+                    isCustom: Boolean(String(en.foodId || '').startsWith('custom') || String(en.foodId || '').startsWith('ai_')),
+                    grams: Math.round(en.grams || 0),
+                    gramsRaw: Math.round(en.grams || 0),
+                    isCooked: Boolean(en.isCooked),
+                    cookedRatio: 1.0,
+                    kcal: Math.round(en.kcal || 0),
+                    p: Math.round(en.p || 0),
+                    c: Math.round(en.c || 0),
+                    f: Math.round(en.f || 0),
+                  });
+                });
+                if (!hasAnyChecked && plateMeals?.[mk] && !plateMeals[mk].isSkipped) {
+                  const md = plateMeals[mk];
+                  const prims = [md.carbo?.primary?.[0], md.protein?.primary?.[0], md.fat?.primary?.[0]].filter(Boolean);
+                  const solvedP = M.solveComponiPiattoMeal ? M.solveComponiPiattoMeal(md, prims.map((x) => x.id)) : null;
+                  prims.forEach((it, idx) => {
+                    const g = solvedP?.gramsById?.[it.id] !== undefined ? solvedP.gramsById[it.id] : (it.gCrudo || 0);
+                    const mac = solvedP?.macrosById?.[it.id] || it;
+                    if (g > 0) {
+                      items.push({
+                        id: `fp_${Date.now()}_${idx}`,
+                        foodId: it.id,
+                        nome: it.nome,
+                        isCustom: false,
+                        grams: Math.round(g),
+                        gramsRaw: Math.round(g),
+                        isCooked: false,
+                        cookedRatio: 1.0,
+                        kcal: Math.round(mac.kcal || 0),
+                        p: Math.round(mac.p || 0),
+                        c: Math.round(mac.c || 0),
+                        f: Math.round(mac.f || 0),
+                      });
+                    }
+                  });
+                }
+                payload[mk] = items.length > 0 ? {
+                  id: `custom_${todayDayKey}_${mk}`,
+                  m: mk,
+                  isCustomFree: true,
+                  n: items.map((x) => `${x.nome} ${x.grams}g`).join(' + '),
+                  items,
+                  kcal: items.reduce((a, b) => a + (b.kcal || 0), 0),
+                  totC: items.reduce((a, b) => a + (b.c || 0), 0),
+                  totP: items.reduce((a, b) => a + (b.p || 0), 0),
+                  totF: items.reduce((a, b) => a + (b.f || 0), 0),
+                } : null;
+              });
+              onSaveDayToMenu(payload);
+              const dayLbl = trDayLabel(t.days?.[todayDayKey] || todayDayKey, lang);
+              setSavedPlateMenuMsg(
+                lang === 'de'
+                  ? `✅ Tag im heutigen Wochenplan (${dayLbl}) gespeichert!`
+                  : lang === 'fr'
+                  ? `✅ Journée enregistrée dans le menu d'aujourd'hui (${dayLbl}) !`
+                  : lang === 'en'
+                  ? `✅ Day saved to today's Weekly Menu (${dayLbl})!`
+                  : `✅ Giornata salvata nel Menù di oggi (${dayLbl})!`
+              );
+              setTimeout(() => setSavedPlateMenuMsg(''), 3500);
+            }}
+            style={[s.btn, { backgroundColor: '#0F172A', marginTop: 0 }]}
+          >
+            <Text style={[s.btnTxt, { color: '#A3E635', fontSize: 13 }]}>
+              💾 {lang === 'de' ? 'Heutigen Tag im Wochenplan speichern' : lang === 'fr' ? 'Enregistrer la journée dans le menu du jour' : lang === 'en' ? 'Save full day to today’s Weekly Menu' : 'Salva la giornata nel Menù di oggi'}
+            </Text>
+          </TouchableOpacity>
+          {savedPlateMenuMsg ? (
+            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534', textAlign: 'center', marginTop: 6 }}>
+              {savedPlateMenuMsg}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
