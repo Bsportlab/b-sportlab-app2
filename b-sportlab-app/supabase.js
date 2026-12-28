@@ -871,6 +871,33 @@ export async function updateIntervalsReportStatus(id, patch) {
   );
 }
 
+export async function syncIntervalsNotes({ codice = '', seedOnly = false } = {}) {
+  return await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/intervals-sync`, 'POST', {
+    action: 'sync_notes',
+    codice,
+    seedOnly,
+  });
+}
+
+export async function getIntervalsNoteAlerts({ onlyPending = true, limit = 25 } = {}) {
+  const params = [`select=*`, `order=created_at.desc`, `limit=${Math.max(1, Math.min(100, limit))}`];
+  if (onlyPending) {
+    params.push('dismissed=eq.false');
+  }
+  const rows = await callAuthenticatedDoctorApi(`${cleanUrl}/rest/v1/intervals_note_alerts?${params.join('&')}`, 'GET');
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function dismissIntervalsNoteAlert(id) {
+  if (!id) return null;
+  return await callAuthenticatedDoctorApi(
+    `${cleanUrl}/rest/v1/intervals_note_alerts?id=eq.${encodeURIComponent(String(id))}`,
+    'PATCH',
+    { dismissed: true },
+    { Prefer: 'return=representation' },
+  );
+}
+
 export async function getPushPublicKey() {
   const res = await callAuthenticatedDoctorApi(`${cleanUrl}/functions/v1/intervals-sync`, 'POST', {
     action: 'get_vapid_public_key',
