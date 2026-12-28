@@ -1245,7 +1245,7 @@ export const ALIMENTI_DB = [
   },
   {
     id: "uova_intere",
-    nome: "Uovo intero fresco (medio)",
+    nome: "Uova intere fresche (medio)",
     cat: "P",
     isPrimary: true,
     kcal: 143,
