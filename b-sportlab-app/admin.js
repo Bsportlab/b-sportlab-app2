@@ -1197,32 +1197,37 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                 if (plans.length === 1) {
                   return renderPlanCard(plans[0], false);
                 }
-                const first = plans[0];
-                const fullName = first.anagrafica?.nome || first.anagrafica?.cognome
-                  ? `${first.anagrafica.nome || ''} ${first.anagrafica.cognome || ''}`.trim().toUpperCase()
-                  : first.codice;
+                const activePlans = plans.filter((pl) => Boolean(pl.attivo));
+                const inactivePlans = plans.filter((pl) => !pl.attivo);
+                const basePlan = activePlans[0] || plans[0];
+                const fullName = basePlan.anagrafica?.nome || basePlan.anagrafica?.cognome
+                  ? `${basePlan.anagrafica.nome || ''} ${basePlan.anagrafica.cognome || ''}`.trim().toUpperCase()
+                  : basePlan.codice;
                 const isCollapsed = collapsedPatients[groupKey] !== false;
+                const visiblePlans = isCollapsed ? activePlans : [...activePlans, ...inactivePlans];
                 return (
                   <View key={groupKey} style={[s.card, { borderWidth: 1.5, borderColor: '#0EA5E9', backgroundColor: '#FFFFFF' }]}>
                     <View style={s.rowBet}>
                       <TouchableOpacity
                         style={{ flex: 1, marginRight: 8 }}
-                        onPress={() =>
-                          setCollapsedPatients((prev) => ({ ...prev, [groupKey]: isCollapsed ? false : true }))
-                        }
+                        disabled={inactivePlans.length === 0}
+                        onPress={() => {
+                          if (inactivePlans.length === 0) return;
+                          setCollapsedPatients((prev) => ({ ...prev, [groupKey]: isCollapsed ? false : true }));
+                        }}
                       >
                         <Text style={[s.rTitle, { fontSize: 15.5, color: '#0F172A', marginBottom: 2 }]}>
                           {fullName}
                         </Text>
                         <Text style={{ fontSize: 11.5, color: '#0369A1', fontWeight: '700' }}>
-                          📂 {plans.length} schede collegate • ID {groupKey}
+                          📂 {plans.length} schede ({activePlans.length} {activePlans.length === 1 ? 'attiva' : 'attive'}) • ID {groupKey}
                         </Text>
                       </TouchableOpacity>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <TouchableOpacity
                           onPress={(e) => {
                             e?.stopPropagation?.();
-                            handleNewPlanForExistingPatient(plans[0]);
+                            handleNewPlanForExistingPatient(basePlan);
                           }}
                           style={{
                             backgroundColor: '#DCFCE7',
@@ -1235,22 +1240,24 @@ export default function AdminPanel({ onLogout, onOpenPatientView, restoreCur, on
                         >
                           <Text style={{ fontSize: 11, fontWeight: '800', color: '#166534' }}>➕ Nuovo Piano</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() =>
-                            setCollapsedPatients((prev) => ({ ...prev, [groupKey]: isCollapsed ? false : true }))
-                          }
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0284C7' }}>
-                            {isCollapsed ? '▼ Mostra' : '▲ Nascondi'}
-                          </Text>
-                        </TouchableOpacity>
+                        {inactivePlans.length > 0 ? (
+                          <TouchableOpacity
+                            onPress={() =>
+                              setCollapsedPatients((prev) => ({ ...prev, [groupKey]: isCollapsed ? false : true }))
+                            }
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0284C7' }}>
+                              {isCollapsed ? `▼ Mostra (${inactivePlans.length})` : '▲ Nascondi'}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
                       </View>
                     </View>
-                    {!isCollapsed && (
+                    {visiblePlans.length > 0 ? (
                       <View style={{ marginTop: 4 }}>
-                        {plans.map((plan) => renderPlanCard(plan, true))}
+                        {visiblePlans.map((plan) => renderPlanCard(plan, true))}
                       </View>
-                    )}
+                    ) : null}
                   </View>
                 );
               });
