@@ -2816,16 +2816,34 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
       : d.minG;
   };
 
-  // Mappa dei pesi bloccati manualmente dal paziente (attivi solo sugli alimenti spuntati)
+  // Mappa dei pesi bloccati manualmente dal paziente (attivi solo sugli alimenti spuntati,
+  // sempre entro il tetto dinamico della quota macro del pasto per impedire sforamenti)
   const activeManualMap = {};
   if (manualGramsById && typeof manualGramsById === 'object') {
+    const usedLockedMacro = { C: 0, P: 0, F: 0 };
     allItems.forEach((it) => {
       if (!checkedSet.has(it.id)) return;
       const rawVal = Number(manualGramsById[it.id]);
       if (!Number.isFinite(rawVal) || rawVal <= 0) return;
       const d = getDensity(it);
       const minBound = it.id === 'uova_intere' ? 50 : Math.min(d.minG, it.cat === 'F' ? 2 : 5);
-      activeManualMap[it.id] = Math.max(minBound, Math.min(d.maxG, Math.round(rawVal)));
+      let capG = d.maxG;
+      if (it.cat === 'C' || it.cat === 'P' || it.cat === 'F') {
+        const targetMacro = it.cat === 'C' ? tC : it.cat === 'P' ? tP : tF;
+        const per100 = it.cat === 'C' ? d.c100 : it.cat === 'P' ? d.p100 : d.f100;
+        const remBudget = Math.max(0, targetMacro - usedLockedMacro[it.cat]);
+        if (per100 > 0.2) {
+          const budgetG = remBudget / (per100 / 100);
+          const roundedBudgetG = (it.cat === 'F' && d.maxG <= 45) ? Math.round(budgetG) : round5(budgetG);
+          capG = Math.min(d.maxG, roundedBudgetG);
+        }
+      }
+      if (capG < minBound) return;
+      const clampedG = Math.max(minBound, Math.min(capG, Math.round(rawVal)));
+      activeManualMap[it.id] = clampedG;
+      if (it.cat === 'C') usedLockedMacro.C += (clampedG * d.c100) / 100;
+      else if (it.cat === 'P') usedLockedMacro.P += (clampedG * d.p100) / 100;
+      else if (it.cat === 'F') usedLockedMacro.F += (clampedG * d.f100) / 100;
     });
   }
 
@@ -3081,6 +3099,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
 
   const macrosById = {};
   const gCottoById = {};
+  const maxEditableGramsById = {};
   allItems.forEach((it) => {
     const g = gramsById[it.id] !== undefined ? gramsById[it.id] : (it.gCrudo || 0);
     const d = getDensity(it);
@@ -3091,6 +3110,47 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
       kcal: Math.round((d.kcal100 * g) / 100),
     };
     gCottoById[it.id] = calcCookedGrams(g, it);
+
+    // Tetto dinamico modificabile per il singolo alimento: non permette di superare la quota macro del pasto
+    const minBound = it.id === 'uova_intere' ? 50 : Math.min(d.minG, it.cat === 'F' ? 2 : 5);
+    let dynMaxG = d.maxG;
+    if (it.cat === 'C') {
+      const otherLockedC = checkedC.reduce((acc, x) => {
+        if (x.id === it.id || !(activeManualMap[x.id] > 0)) return acc;
+        const dx = getDensity(x);
+        return acc + (activeManualMap[x.id] * dx.c100) / 100;
+      }, 0);
+      const availC = Math.max(0, tC - finalP.c - finalF.c - finalFR.c - otherLockedC);
+      if (d.c100 > 0.2) {
+        dynMaxG = Math.min(d.maxG, Math.max(minBound, round5(availC / (d.c100 / 100))));
+      }
+    } else if (it.cat === 'P') {
+      const otherLockedP = checkedP.reduce((acc, x) => {
+        if (x.id === it.id || !(activeManualMap[x.id] > 0)) return acc;
+        const dx = getDensity(x);
+        return acc + (activeManualMap[x.id] * dx.p100) / 100;
+      }, 0);
+      const availP = Math.max(0, tP - finalC.p - finalF.p - finalFR.p - otherLockedP);
+      if (d.p100 > 0.2) {
+        dynMaxG = Math.min(d.maxG, Math.max(minBound, round5(availP / (d.p100 / 100))));
+      }
+    } else if (it.cat === 'F') {
+      const otherLockedF = checkedF.reduce((acc, x) => {
+        if (x.id === it.id || !(activeManualMap[x.id] > 0)) return acc;
+        const dx = getDensity(x);
+        return acc + (activeManualMap[x.id] * dx.f100) / 100;
+      }, 0);
+      const availF = Math.max(0, tF - finalC.f - finalP.f - finalFR.f - otherLockedF);
+      if (d.f100 > 0.2) {
+        const rawMaxF = availF / (d.f100 / 100);
+        const roundedMaxF = d.maxG <= 45 ? Math.round(rawMaxF) : round5(rawMaxF);
+        dynMaxG = Math.min(d.maxG, Math.max(minBound, roundedMaxF));
+      }
+    } else if (it.cat === 'FR') {
+      const baseFruitG = it.gCrudo || 60;
+      dynMaxG = Math.min(d.maxG, Math.max(minBound, baseFruitG));
+    }
+    maxEditableGramsById[it.id] = Math.max(minBound, dynMaxG);
   });
 
   const mealTotals = {
@@ -3104,6 +3164,7 @@ export function solveComponiPiattoMeal(mealData, checkedIds = [], extraConsumed 
     gramsById,
     gCottoById,
     macrosById,
+    maxEditableGramsById,
     mealTotals,
     target: { c: tC, p: tP, f: tF },
     checkedCount: checkedC.length + checkedP.length + checkedF.length + checkedFR.length,
@@ -3163,4 +3224,3 @@ export function getPatientAiUsageStats(paz) {
   const aiEnabled = Boolean(paz?.allow_ai_diario || paz?.piano_dati?.allow_ai_diario);
   return { today, last7Days, month, total, dailyLimit: 25, aiEnabled, lastIso };
 }
-
