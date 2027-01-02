@@ -618,8 +618,11 @@ export function PeriWorkoutCard({
   const slot2Lbl = slotLabels[1] || '';
 
   const carbsLabel = lang === 'de' ? 'Kohlenhydrate' : lang === 'fr' ? 'Glucides' : lang === 'en' ? 'Carbs' : 'Carbo';
-  const wo1Title = lang === 'de' ? '1. Training' : lang === 'fr' ? '1re séance' : lang === 'en' ? '1st Workout' : '1° Allenamento';
-  const wo2Title = lang === 'de' ? '2. Training' : lang === 'fr' ? '2e séance' : lang === 'en' ? '2nd Workout' : '2° Allenamento';
+  const wo1Fallback = lang === 'de' ? '1. Training' : lang === 'fr' ? '1re séance' : lang === 'en' ? '1st Workout' : '1° Allenamento';
+  const wo2Fallback = lang === 'de' ? '2. Training' : lang === 'fr' ? '2e séance' : lang === 'en' ? '2nd Workout' : '2° Allenamento';
+  const wo1Title = (daily.wo1Nome && String(daily.wo1Nome).trim()) ? String(daily.wo1Nome).trim() : wo1Fallback;
+  const wo2Title = (daily.wo2Nome && String(daily.wo2Nome).trim()) ? String(daily.wo2Nome).trim() : wo2Fallback;
+  const hasCustomWo1 = Boolean(daily.wo1Nome && String(daily.wo1Nome).trim());
 
   return (
     <View
@@ -667,7 +670,9 @@ export function PeriWorkoutCard({
         >
           <View style={s.rowBet}>
             <Text style={[s.bold, { color: '#15803D', flex: 1, marginRight: 8 }]}>
-              {t.intraTitle || '🍶 Intra-Workout (in borraccia)'}
+              {!hasIntra2 && hasCustomWo1
+                ? `🍶 Intra — ${wo1Title}`
+                : (t.intraTitle || '🍶 Intra-Workout (in borraccia)')}
             </Text>
             <Text style={{ fontWeight: 'bold', color: '#166534', fontSize: 13 }}>
               {hasIntra2 ? `Tot ${effIntraC}g ${carbsLabel}` : `${effIntraC}g ${carbsLabel}`}
@@ -764,7 +769,9 @@ export function PeriWorkoutCard({
         >
           <View style={s.rowBet}>
             <Text style={[s.bold, { color: '#15803D', flex: 1, marginRight: 8 }]}>
-              {t.recoveryTitle || '🥤 Post-Workout Immediato (Recovery Shake)'}
+              {!hasPost2 && hasCustomWo1
+                ? `🥤 Recovery — ${wo1Title}`
+                : (t.recoveryTitle || '🥤 Post-Workout Immediato (Recovery Shake)')}
             </Text>
             <Text style={{ fontWeight: 'bold', color: '#166534', fontSize: 13 }}>
               {hasPost2 ? 'Tot ' : ''}{ml.p}: {daily.postP}g | {ml.c}: {daily.postC}g{daily.postF > 0 ? ` | ${ml.f}: ${daily.postF}g` : ''}
@@ -777,7 +784,7 @@ export function PeriWorkoutCard({
                   🥤 {wo1Title}{slot1Lbl ? ` (${slot1Lbl})` : ''}: {ml.p} {post1P}g | {ml.c} {post1C}g{post1F > 0 ? ` | ${ml.f} ${post1F}g` : ''}
                 </Text>
                 <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 1 }}>
-                  {daily.post1?.nome || 'Recovery Shake'}: {lang === 'de' ? 'innerhalb von 30 Min. nach dem 1. Training.' : lang === 'fr' ? 'dans les 30 min après la 1re séance.' : lang === 'en' ? 'within 30 min after 1st workout.' : 'entro 30 min dal termine del 1° allenamento.'}
+                  {daily.post1?.nome || 'Recovery Shake'}: {lang === 'de' ? `innerhalb von 30 Min. nach ${wo1Title}.` : lang === 'fr' ? `dans les 30 min après ${wo1Title}.` : lang === 'en' ? `within 30 min after ${wo1Title}.` : `entro 30 min dal termine di ${wo1Title}.`}
                 </Text>
               </View>
               <View style={{ backgroundColor: '#F8FAFC', borderRadius: 6, padding: 7, borderWidth: 1, borderColor: '#E2E8F0' }}>
@@ -785,7 +792,7 @@ export function PeriWorkoutCard({
                   🥤 {wo2Title}{slot2Lbl ? ` (${slot2Lbl})` : ''}: {ml.p} {post2P}g | {ml.c} {post2C}g{post2F > 0 ? ` | ${ml.f} ${post2F}g` : ''}
                 </Text>
                 <Text style={{ fontSize: 11.5, color: '#334155', marginTop: 1 }}>
-                  {daily.post2?.nome || 'Recovery Shake 2'}: {lang === 'de' ? 'innerhalb von 30 Min. nach dem 2. Training.' : lang === 'fr' ? 'dans les 30 min après la 2e séance.' : lang === 'en' ? 'within 30 min after 2nd workout.' : 'entro 30 min dal termine del 2° allenamento.'}
+                  {daily.post2?.nome || 'Recovery Shake 2'}: {lang === 'de' ? `innerhalb von 30 Min. nach ${wo2Title}.` : lang === 'fr' ? `dans les 30 min après ${wo2Title}.` : lang === 'en' ? `within 30 min after ${wo2Title}.` : `entro 30 min dal termine di ${wo2Title}.`}
                 </Text>
               </View>
             </View>
@@ -2020,26 +2027,26 @@ export function ProfileTab({
               <View style={{ gap: 4 }}>
                 {(daily.intra1?.c || 0) > 0 ? (
                   <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
-                    🚴 <Text style={s.bTxt}>Intra 1° Allenamento: </Text>
+                    🚴 <Text style={s.bTxt}>Intra {daily.wo1Nome || '1° Allenamento'}: </Text>
                     {daily.intra1.c}g carboidrati ({daily.intra1.nome || "Maltodestrine / Gel"}, {daily.intra1.ore || 0}h @ {daily.intra1.gh || 0}g/h).
                   </Text>
                 ) : null}
                 {(daily.intra2?.c || 0) > 0 ? (
                   <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
-                    🏃‍♂️ <Text style={s.bTxt}>Intra 2° Allenamento: </Text>
+                    🏃‍♂️ <Text style={s.bTxt}>Intra {daily.wo2Nome || '2° Allenamento'}: </Text>
                     {daily.intra2.c}g carboidrati ({daily.intra2.nome || "Gel / Maltodestrine"}, {daily.intra2.ore || 0}h @ {daily.intra2.gh || 0}g/h).
                   </Text>
                 ) : null}
                 {((daily.post1?.p || 0) + (daily.post1?.c || 0) + (daily.post1?.f || 0)) > 0 ? (
                   <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
-                    🥤 <Text style={s.bTxt}>Recovery 1° Allenamento: </Text>
-                    {daily.post1.nome || "Recovery Shake"} ({daily.post1.p}g P / {daily.post1.c}g C{daily.post1.f > 0 ? ` / ${daily.post1.f}g L` : ""}) entro 30 minuti dalla 1ª seduta.
+                    🥤 <Text style={s.bTxt}>Recovery {daily.wo1Nome || '1° Allenamento'}: </Text>
+                    {daily.post1.nome || "Recovery Shake"} ({daily.post1.p}g P / {daily.post1.c}g C{daily.post1.f > 0 ? ` / ${daily.post1.f}g L` : ""}) entro 30 minuti da {daily.wo1Nome || '1ª seduta'}.
                   </Text>
                 ) : null}
                 {((daily.post2?.p || 0) + (daily.post2?.c || 0) + (daily.post2?.f || 0)) > 0 ? (
                   <Text style={[s.txt, { color: "#15803D", fontSize: 13 }]}>
-                    🥤 <Text style={s.bTxt}>Recovery 2° Allenamento: </Text>
-                    {daily.post2.nome || "Recovery Shake 2"} ({daily.post2.p}g P / {daily.post2.c}g C{daily.post2.f > 0 ? ` / ${daily.post2.f}g L` : ""}) entro 30 minuti dalla 2ª seduta.
+                    🥤 <Text style={s.bTxt}>Recovery {daily.wo2Nome || '2° Allenamento'}: </Text>
+                    {daily.post2.nome || "Recovery Shake 2"} ({daily.post2.p}g P / {daily.post2.c}g C{daily.post2.f > 0 ? ` / ${daily.post2.f}g L` : ""}) entro 30 minuti da {daily.wo2Nome || '2ª seduta'}.
                   </Text>
                 ) : null}
               </View>
