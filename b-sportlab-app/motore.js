@@ -1032,6 +1032,33 @@ export const estimateFitnessWorkoutDelta = ({
   };
 };
 
+const BARE_DAY_LABEL_RE = /^(luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|lun|mar|mer|gio|ven|sab|dom|giorno\s*\d+|riposo)$/i;
+
+export function getDayWorkoutLabels(day, isFitWorkout = false) {
+  const clean = (v) => String(v || '').trim();
+  const extractParenName = (txt) => {
+    const m = clean(txt).match(/\(([^()]{2,45})\)\s*$/);
+    if (!m) return '';
+    const inner = m[1].trim();
+    if (/^(1°|2°|in borraccia|borraccia|gel)/i.test(inner)) return '';
+    return inner;
+  };
+  let wo1 = clean(day?.wo1_nome);
+  if (!wo1) {
+    const dayNome = clean(day?.nome);
+    if (isFitWorkout && dayNome) {
+      wo1 = dayNome;
+    } else if (!isFitWorkout && dayNome && !BARE_DAY_LABEL_RE.test(dayNome)) {
+      wo1 = dayNome;
+    }
+  }
+  let wo2 = clean(day?.wo2_nome);
+  if (!wo2 && day?.has_wo2) {
+    wo2 = extractParenName(day?.intra2?.nome) || extractParenName(day?.recovery2?.nome);
+  }
+  return { wo1, wo2 };
+}
+
 export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], athleteDayIndex = null, fitnessWorkoutId = null, overrideKj = null, overrideRecovery = null, selfFitnessWorkout = null } = {}) => {
   const normPaz = normalizePaziente(paziente);
   const peso = toNum(normPaz.peso_visita) || 70;
@@ -1172,6 +1199,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       fitKjOggi = fitKj1 + fitKj2;
 
       // Intra-workout (1° + eventuale 2° allenamento) e Post-workout (Recovery) configurati sull'allenamento Fitness
+      const fitWoLabels = getDayWorkoutLabels(matched, true);
+      const fitWo1Nome = fitWoLabels.wo1;
+      const fitWo2Nome = wo2Flag ? fitWoLabels.wo2 : '';
       fitIntraOre = toNum(matched?.intra?.ore) || 0;
       fitIntraGh = toNum(matched?.intra?.gh_carbo) || 0;
       fitIntra1 = {
@@ -1180,7 +1210,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         f: toNum(matched?.intra?.f) || 0,
         ore: fitIntraOre,
         gh: fitIntraGh,
-        nome: Math.round(fitIntraOre * fitIntraGh) > 0 ? (matched?.intra?.nome || 'Maltodestrine / Gel') : '',
+        nome: Math.round(fitIntraOre * fitIntraGh) > 0
+          ? (matched?.intra?.nome || (fitWo1Nome ? `Maltodestrine / Gel (${fitWo1Nome})` : 'Maltodestrine / Gel'))
+          : '',
       };
       if (wo2Flag) {
         const ore2 = toNum(matched?.intra2?.ore) || 0;
@@ -1192,7 +1224,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
           f: toNum(matched?.intra2?.f) || 0,
           ore: ore2,
           gh: gh2,
-          nome: c2 > 0 ? (matched?.intra2?.nome || 'Gel / Maltodestrine (2° WO)') : '',
+          nome: c2 > 0
+            ? (matched?.intra2?.nome || (fitWo2Nome ? `Gel / Maltodestrine (${fitWo2Nome})` : 'Gel / Maltodestrine (2° WO)'))
+            : '',
         };
       }
       fitIntraC = fitIntra1.c + fitIntra2.c;
@@ -1207,7 +1241,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         c: toNum(matched?.recovery?.c) || 0,
         f: toNum(matched?.recovery?.f) || 0,
         nome: (toNum(matched?.recovery?.p) + toNum(matched?.recovery?.c) + toNum(matched?.recovery?.f) > 0)
-          ? (matched?.recovery?.nome || 'Recovery Shake')
+          ? (matched?.recovery?.nome || (wo2Flag && fitWo1Nome ? `Recovery Shake (${fitWo1Nome})` : 'Recovery Shake'))
           : '',
       };
       if (wo2Flag) {
@@ -1218,7 +1252,9 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
           p: p2,
           c: c2,
           f: f2,
-          nome: (p2 + c2 + f2 > 0) ? (matched?.recovery2?.nome || 'Recovery Shake (2° WO)') : '',
+          nome: (p2 + c2 + f2 > 0)
+            ? (matched?.recovery2?.nome || (fitWo2Nome ? `Recovery Shake (${fitWo2Nome})` : 'Recovery Shake (2° WO)'))
+            : '',
         };
       }
       fitPostP = fitPost1.p + fitPost2.p;
@@ -1330,6 +1366,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       kj2: fitKj2,
       deltaKcalEst: fitDeltaKcalEst,
       workoutText: fitWorkoutText,
+      wo1Nome: activeFitDayObj ? getDayWorkoutLabels(activeFitDayObj, true).wo1 : '',
+      wo2Nome: (activeFitDayObj && hasFitWo2) ? getDayWorkoutLabels(activeFitDayObj, true).wo2 : '',
       totP,
       totF,
       totC,
@@ -1411,6 +1449,10 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     let post1 = { p: 0, c: 0, f: 0, nome: '' };
     let post2 = { p: 0, c: 0, f: 0, nome: '' };
 
+    const athWoLabels = getDayWorkoutLabels(curAthleteDay, false);
+    const athWo1Nome = athWoLabels.wo1;
+    const athWo2Nome = hasWorkout2 ? athWoLabels.wo2 : '';
+
     if (hasWorkout) {
       const ore1 = toNum(curAthleteDay?.intra?.ore) || 0;
       const ghCarbo1 = toNum(curAthleteDay?.intra?.gh_carbo) || 0;
@@ -1420,7 +1462,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         f: toNum(curAthleteDay?.intra?.f) || 0,
         ore: ore1,
         gh: ghCarbo1,
-        nome: curAthleteDay?.intra?.nome || 'Maltodestrine / Gel (1° Allenamento)',
+        nome: curAthleteDay?.intra?.nome || (athWo1Nome ? `Maltodestrine / Gel (${athWo1Nome})` : 'Maltodestrine / Gel (1° Allenamento)'),
       };
 
       if (hasWorkout2) {
@@ -1432,7 +1474,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
           f: toNum(curAthleteDay?.intra2?.f) || 0,
           ore: ore2,
           gh: ghCarbo2,
-          nome: curAthleteDay?.intra2?.nome || 'Maltodestrine / Gel (2° Allenamento)',
+          nome: curAthleteDay?.intra2?.nome || (athWo2Nome ? `Maltodestrine / Gel (${athWo2Nome})` : 'Maltodestrine / Gel (2° Allenamento)'),
         };
       }
 
@@ -1441,7 +1483,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       intraF = intra1.f + intra2.f;
       intraNome = hasWorkout2 && intra2.c > 0
         ? `${intra1.nome} + ${intra2.nome}`
-        : (curAthleteDay?.intra?.nome || 'Maltodestrine / Gel (in borraccia)');
+        : (curAthleteDay?.intra?.nome || (athWo1Nome ? `Maltodestrine / Gel (${athWo1Nome})` : 'Maltodestrine / Gel (in borraccia)'));
 
       basePostP = toNum(curAthleteDay?.recovery?.p) || 0;
       basePostC = toNum(curAthleteDay?.recovery?.c) || 0;
@@ -1455,14 +1497,14 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
         post1.c = basePostC;
         post1.f = basePostF;
       }
-      post1.nome = curAthleteDay?.recovery?.nome || 'Recovery Shake';
+      post1.nome = curAthleteDay?.recovery?.nome || (hasWorkout2 && athWo1Nome ? `Recovery Shake (${athWo1Nome})` : 'Recovery Shake');
 
       if (hasWorkout2) {
         post2 = {
           p: toNum(curAthleteDay?.recovery2?.p) || 0,
           c: toNum(curAthleteDay?.recovery2?.c) || 0,
           f: toNum(curAthleteDay?.recovery2?.f) || 0,
-          nome: curAthleteDay?.recovery2?.nome || 'Recovery Shake (2° Allenamento)',
+          nome: curAthleteDay?.recovery2?.nome || (athWo2Nome ? `Recovery Shake (${athWo2Nome})` : 'Recovery Shake (2° Allenamento)'),
         };
       }
 
@@ -1554,7 +1596,7 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
     const nextDayKj = nextDayObj
       ? ((toNum(nextDayObj.kj) || 0) + (nextDayObj.has_wo2 ? (toNum(nextDayObj.kj2) || 0) : 0))
       : null;
-    const athWorkoutText = [curAthleteDay?.nome, curAthleteDay?.nota_giorno].filter(Boolean).join(' ');
+    const athWorkoutText = [curAthleteDay?.nome, curAthleteDay?.wo1_nome, curAthleteDay?.wo2_nome, curAthleteDay?.nota_giorno].filter(Boolean).join(' ');
 
     return {
       mealTargets,
@@ -1569,6 +1611,8 @@ export const computeDailyTargets = (paziente, { dayType, dayName, slots = [], at
       kj2: hasOverrideKj ? 0 : baseKj2,
       nextDayKj,
       workoutText: athWorkoutText,
+      wo1Nome: athWo1Nome,
+      wo2Nome: athWo2Nome,
       totP,
       totF,
       totC,
