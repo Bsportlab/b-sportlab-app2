@@ -66,6 +66,9 @@ export default function AdminDayCard({
     const hasWo2 = !isFitRest && Boolean(g.has_wo2);
     const kj2 = hasWo2 ? (safeNum(g.kj2) || 0) : 0;
     const kj = kj1 + kj2;
+    const woLabels = M.getDayWorkoutLabels ? M.getDayWorkoutLabels(g, isFitWorkout) : { wo1: '', wo2: '' };
+    const wo1Label = woLabels.wo1 || (hasWo2 ? '1° Allenamento' : '');
+    const wo2Label = woLabels.wo2 || '2° Allenamento';
     const totKcalEst = Math.round((b * c) + kj);
     const hasWorkoutDay = isFitWorkout ? true : kj > 0;
     const hasWorkout2Day = hasWorkoutDay && hasWo2 && (kj2 > 0 || (safeNum(g.intra2?.ore) > 0 && safeNum(g.intra2?.gh_carbo) > 0));
@@ -368,7 +371,7 @@ export default function AdminDayCard({
                 ) : (
                   <>
                     <View style={s.col}>
-                      <Text style={s.lbl}>{hasWo2 ? '1° Allenamento (kJ):' : 'Spesa Energetica (kJ):'}</Text>
+                      <Text style={s.lbl}>{wo1Label ? `${wo1Label} (kJ):` : (hasWo2 ? '1° Allenamento (kJ):' : 'Spesa Energetica (kJ):')}</Text>
                       <TextInput
                         style={s.inp}
                         keyboardType="numeric"
@@ -378,7 +381,7 @@ export default function AdminDayCard({
                     </View>
                     {hasWo2 ? (
                       <View style={s.col}>
-                        <Text style={s.lbl}>2° Allenamento (kJ):</Text>
+                        <Text style={s.lbl}>{wo2Label} (kJ):</Text>
                         <TextInput
                           style={s.inp}
                           keyboardType="numeric"
@@ -399,6 +402,30 @@ export default function AdminDayCard({
                   </Text>
                 </View>
               </View>
+              {!isFitRest && (isAthleteMode || hasWo2) ? (
+                <View style={[s.row, { marginTop: 6 }]}>
+                  <View style={s.col}>
+                    <Text style={[s.lbl, { fontSize: 10.5 }]}>{hasWo2 ? 'Nome 1° allenamento:' : 'Nome allenamento:'}</Text>
+                    <TextInput
+                      style={[s.tInp, { backgroundColor: '#FFFFFF', paddingVertical: 5, fontSize: 12 }]}
+                      placeholder={isFitWorkout && g.nome ? g.nome : 'es. Bici Endurance / Corsa'}
+                      value={g.wo1_nome || ''}
+                      onChangeText={(v) => handleUpdTargetDay(targetSpec, 'wo1_nome', v)}
+                    />
+                  </View>
+                  {hasWo2 ? (
+                    <View style={[s.col, { marginLeft: 8 }]}>
+                      <Text style={[s.lbl, { fontSize: 10.5 }]}>Nome 2° allenamento:</Text>
+                      <TextInput
+                        style={[s.tInp, { backgroundColor: '#FFFFFF', paddingVertical: 5, fontSize: 12 }]}
+                        placeholder="es. Palestra / Corsa"
+                        value={g.wo2_nome || ''}
+                        onChangeText={(v) => handleUpdTargetDay(targetSpec, 'wo2_nome', v)}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
 
             {/* Intestazione Strategia Bici & Recovery */}
@@ -428,7 +455,7 @@ export default function AdminDayCard({
             <View style={{ backgroundColor: hasWorkoutDay ? '#FFFBEB' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkoutDay ? '#FCD34D' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 4, opacity: hasWorkoutDay ? 1 : 0.72 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
                 <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309' }}>
-                  {hasWo2 ? '🚴 Intra 1° Allenamento (borraccia / gel):' : '🚴 Intra-Workout (in bici / borraccia):'}
+                  {wo1Label ? `🚴 Intra — ${wo1Label}:` : '🚴 Intra-Workout (in bici / borraccia):'}
                 </Text>
                 <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#FDE68A' }}>
                   <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>
@@ -439,14 +466,14 @@ export default function AdminDayCard({
               {hasWo2 ? (
                 <TextInput
                   style={[s.tInp, { marginBottom: 6, backgroundColor: '#FFFFFF' }]}
-                  placeholder="Nome Intra 1° WO (es. Borraccia Bici / Maltodestrine)"
+                  placeholder={`Nome Intra ${wo1Label || '1° WO'} (es. Borraccia Bici / Maltodestrine)`}
                   value={g.intra?.nome || ''}
                   onChangeText={(v) => handleUpdTargetNested(targetSpec, 'intra', 'nome', v)}
                 />
               ) : null}
               <View style={s.row}>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.lbl}>Ore allenamento:</Text>
+                  <Text style={s.lbl}>Ore {wo1Label || 'allenamento'}:</Text>
                   <TextInput
                     style={s.inp}
                     keyboardType="numeric"
@@ -466,7 +493,7 @@ export default function AdminDayCard({
               </View>
               {rawIntra1C > 0 ? (
                 <Text style={{ fontSize: 11, color: hasWorkoutDay ? '#92400E' : '#64748B', fontWeight: 'bold', marginTop: 4 }}>
-                  🍶 Borraccia 1: {rawIntra1C}g Carbo ({rawIntra1C * 4} kcal) — {g.intra?.nome || 'Maltodestrine/Gel'}{!hasWorkoutDay ? ' (⚠️ attivo solo con allenamento)' : ''}
+                  🍶 {wo1Label || 'Borraccia 1'}: {rawIntra1C}g Carbo ({rawIntra1C * 4} kcal) — {g.intra?.nome || 'Maltodestrine/Gel'}{!hasWorkoutDay ? ' (⚠️ attivo solo con allenamento)' : ''}
                 </Text>
               ) : null}
             </View>
@@ -476,7 +503,7 @@ export default function AdminDayCard({
               <View style={{ backgroundColor: hasWorkout2Day ? '#FFFBEB' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkout2Day ? '#F59E0B' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 6, opacity: hasWorkout2Day ? 1 : 0.72 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
                   <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#B45309' }}>
-                    🏃‍♂️ Intra 2° Allenamento:
+                    🏃‍♂️ Intra — {wo2Label}:
                   </Text>
                   <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#FDE68A' }}>
                     <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#92400E' }}>
@@ -486,13 +513,13 @@ export default function AdminDayCard({
                 </View>
                 <TextInput
                   style={[s.tInp, { marginBottom: 6, backgroundColor: '#FFFFFF' }]}
-                  placeholder="Nome Intra 2° WO (es. Gel Corsa / Palestra)"
+                  placeholder={`Nome Intra ${wo2Label} (es. Gel Corsa / Palestra)`}
                   value={g.intra2?.nome || ''}
                   onChangeText={(v) => handleUpdTargetNested(targetSpec, 'intra2', 'nome', v)}
                 />
                 <View style={s.row}>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.lbl}>Ore 2° WO:</Text>
+                    <Text style={s.lbl}>Ore {wo2Label}:</Text>
                     <TextInput
                       style={s.inp}
                       keyboardType="numeric"
@@ -512,7 +539,7 @@ export default function AdminDayCard({
                 </View>
                 {rawIntra2C > 0 ? (
                   <Text style={{ fontSize: 11, color: hasWorkout2Day ? '#92400E' : '#64748B', fontWeight: 'bold', marginTop: 4 }}>
-                    🍶 Borraccia/Gel 2: {rawIntra2C}g Carbo ({rawIntra2C * 4} kcal) — {g.intra2?.nome || 'Gel / Maltodestrine'}
+                    🍶 {wo2Label}: {rawIntra2C}g Carbo ({rawIntra2C * 4} kcal) — {g.intra2?.nome || 'Gel / Maltodestrine'}
                   </Text>
                 ) : null}
               </View>
@@ -522,7 +549,7 @@ export default function AdminDayCard({
             <View style={{ backgroundColor: hasWorkoutDay ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkoutDay ? '#86EFAC' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 8, opacity: hasWorkoutDay ? 1 : 0.72 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
                 <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#166534' }}>
-                  {hasWo2 ? '🥤 Recovery 1° Allenamento:' : '🥤 Post-Workout Recovery:'}
+                  {wo1Label ? `🥤 Recovery — ${wo1Label}:` : '🥤 Post-Workout Recovery:'}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
@@ -595,7 +622,7 @@ export default function AdminDayCard({
               <View style={{ backgroundColor: hasWorkout2Day ? '#F0FDF4' : '#F8FAFC', borderWidth: 1, borderColor: hasWorkout2Day ? '#4ADE80' : '#CBD5E1', borderRadius: 8, padding: 10, marginTop: 6, opacity: hasWorkout2Day ? 1 : 0.72 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexWrap: 'wrap', gap: 4 }}>
                   <Text style={{ fontSize: 11.5, fontWeight: 'bold', color: '#166534' }}>
-                    🥤 Recovery 2° Allenamento:
+                    🥤 Recovery — {wo2Label}:
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: '#BBF7D0' }}>
@@ -608,7 +635,7 @@ export default function AdminDayCard({
                       style={{ backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 5, paddingHorizontal: 7, paddingVertical: 2 }}
                     >
                       <Text style={{ fontSize: 10.5, fontWeight: 'bold', color: '#DC2626' }}>
-                        🔄 Azzera Recovery 2
+                        🔄 Azzera Recovery
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -626,7 +653,7 @@ export default function AdminDayCard({
                 </ScrollView>
                 <TextInput
                   style={[s.tInp, { marginTop: 2, backgroundColor: '#FFFFFF' }]}
-                  placeholder="Shake post 2° allenamento (es. Recovery Shake 2)"
+                  placeholder={`Shake post ${wo2Label} (es. Recovery Shake)`}
                   value={g.recovery2?.nome || ''}
                   onChangeText={(v) => handleUpdTargetNested(targetSpec, 'recovery2', 'nome', v)}
                 />
@@ -1191,6 +1218,17 @@ export default function AdminDayCard({
                   💡 Questa nota è specifica per {g.nome}. La Nota Generale di Federico Baldassarre resterà comunque visibile su tutte le giornate.
                 </Text>
               </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 }}>
+              <TouchableOpacity
+                onPress={() => setCollapsedAthleteDays((prev) => ({ ...prev, [collapseKey]: true }))}
+                style={{ flexShrink: 0, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#F1F5F9', borderRadius: 6, borderWidth: 1, borderColor: '#CBD5E1' }}
+              >
+                <Text style={{ color: '#334155', fontSize: 12, fontWeight: 'bold' }}>
+                  ▾ Chiudi
+                </Text>
+              </TouchableOpacity>
             </View>
           </>
         )}
