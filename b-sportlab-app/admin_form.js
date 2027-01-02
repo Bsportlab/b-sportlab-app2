@@ -388,8 +388,14 @@ export default function AdminForm({
         ? (rawKj1 > 0 ? String(rawKj1) : (safeNum(baseDay.kj) > 0 ? String(baseDay.kj) : '400'))
         : String(rawKj1);
       const wTitle = match.workoutTitle || (Array.isArray(match.titles) ? match.titles.join(', ') : '');
+      const titlesList = Array.isArray(match.titles) ? match.titles.map((x) => String(x || '').trim()).filter(Boolean) : [];
+      const wo2TitleClean = String(match.wo2Title || '').trim();
+      const wo1TitleClean = match.wo1IsGym && !match.hasWo2
+        ? String(match.wo1GymTitle || titlesList[0] || wTitle || '').trim()
+        : (titlesList.find((t) => !wo2TitleClean || t !== wo2TitleClean) || String(match.workoutTitle || '').trim());
       let mergedDay = {
         ...baseDay,
+        ...(wo1TitleClean ? { wo1_nome: baseDay.wo1_nome ? baseDay.wo1_nome : wo1TitleClean } : {}),
         ...(wTitle ? { nota_giorno: baseDay.nota_giorno ? baseDay.nota_giorno : wTitle } : {}),
       };
       let nextKj2 = mergedDay.kj2 ?? '0';
@@ -398,16 +404,18 @@ export default function AdminForm({
         nextKj2 = rawKj2 > 0
           ? String(rawKj2)
           : (mergedDay.has_wo2 && safeNum(mergedDay.kj2) > 0 ? String(mergedDay.kj2) : '400');
-        const gymLabel = match.wo2Title ? `Gel / Maltodestrine (${match.wo2Title})` : 'Gel / Maltodestrine (2° WO)';
+        const gymLabel = wo2TitleClean ? `Gel / Maltodestrine (${wo2TitleClean})` : 'Gel / Maltodestrine (2° WO)';
+        const rec2Label = wo2TitleClean ? `Recovery Shake (${wo2TitleClean})` : 'Recovery Shake (2° WO)';
         mergedDay = {
           ...mergedDay,
           has_wo2: true,
+          ...(wo2TitleClean ? { wo2_nome: baseDay.wo2_nome ? baseDay.wo2_nome : wo2TitleClean } : {}),
           kj2: nextKj2,
           intra2: { ore: '1', gh_carbo: '45', nome: gymLabel },
           recovery2:
             mergedDay.recovery2 && (safeNum(mergedDay.recovery2.p) > 0 || safeNum(mergedDay.recovery2.c) > 0 || safeNum(mergedDay.recovery2.f) > 0)
               ? mergedDay.recovery2
-              : { nome: 'Recovery Shake (2° WO)', p: '25', c: '30', f: '2' },
+              : { nome: rec2Label, p: '25', c: '30', f: '2' },
         };
       }
       const recalculated = recalcDayWithState(prevState, mergedDay, kjStr, nextKj2);
@@ -419,6 +427,7 @@ export default function AdminForm({
         return {
           ...recalculated,
           has_wo2: false,
+          wo1_nome: baseDay.wo1_nome || match.wo1GymTitle || 'Palestra',
           intra: { ore: '1', gh_carbo: '45', nome: gym1Label },
           recovery: hasExistingRec1
             ? baseDay.recovery
@@ -2000,6 +2009,8 @@ export default function AdminForm({
       kj: src.kj,
       has_wo2: Boolean(src.has_wo2),
       kj2: src.kj2 || '0',
+      wo1_nome: src.wo1_nome || '',
+      wo2_nome: src.wo2_nome || '',
       intra: JSON.parse(JSON.stringify(src.intra || {})),
       intra2: JSON.parse(JSON.stringify(src.intra2 || {})),
       recovery: JSON.parse(JSON.stringify(src.recovery || {})),
