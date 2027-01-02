@@ -861,11 +861,11 @@ export function DiarioLiberoView({
                 >
                   <View style={{ flex: 1, marginRight: 8 }}>
                     <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
-                      {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.hasWorkout2 ? (daily?.intra1?.nome || (lang === 'de' ? 'Intra 1. Training' : lang === 'fr' ? 'Intra 1er Entraînement' : lang === 'en' ? 'Intra 1st Workout' : 'Intra 1° Allenamento')) : (daily?.intraNome || (lang === 'de' ? 'Auf dem Rad (Flasche / Gel)' : lang === 'fr' ? 'À vélo (Gourde / Gel)' : lang === 'en' ? 'On Bike (Bottle / Gel)' : 'In Bici (Borraccia / Gel)'))}
+                      {intraConsumed ? '☑️' : '⚪'} 🚴 {daily?.hasWorkout2 ? (daily?.intra1?.nome || (daily?.wo1Nome ? `Intra — ${daily.wo1Nome}` : (lang === 'de' ? 'Intra 1. Training' : lang === 'fr' ? 'Intra 1er Entraînement' : lang === 'en' ? 'Intra 1st Workout' : 'Intra 1° Allenamento'))) : (daily?.intraNome || (daily?.wo1Nome ? `Intra — ${daily.wo1Nome}` : (lang === 'de' ? 'Auf dem Rad (Flasche / Gel)' : lang === 'fr' ? 'À vélo (Gourde / Gel)' : lang === 'en' ? 'On Bike (Bottle / Gel)' : 'In Bici (Borraccia / Gel)')))}
                     </Text>
                     {daily?.hasWorkout2 && (daily?.intra2?.c > 0) ? (
                       <Text style={{ fontSize: 11, fontWeight: '600', color: '#92400E', marginTop: 2 }}>
-                        + 🏃‍♂️ {daily?.intra2?.nome || (lang === 'de' ? 'Intra 2. Training' : lang === 'fr' ? 'Intra 2e Entraînement' : lang === 'en' ? 'Intra 2nd Workout' : 'Intra 2° Allenamento')}: {daily.intra2.c}g {macroLetters(lang).c} ({daily.intra2.c * 4} kcal)
+                        + 🏃‍♂️ {daily?.intra2?.nome || (daily?.wo2Nome ? `Intra — ${daily.wo2Nome}` : (lang === 'de' ? 'Intra 2. Training' : lang === 'fr' ? 'Intra 2e Entraînement' : lang === 'en' ? 'Intra 2nd Workout' : 'Intra 2° Allenamento'))}: {daily.intra2.c}g {macroLetters(lang).c} ({daily.intra2.c * 4} kcal)
                       </Text>
                     ) : null}
                   </View>
@@ -1034,11 +1034,11 @@ export function DiarioLiberoView({
                 >
                   <View style={{ flex: 1, marginRight: 8 }}>
                     <Text style={{ fontSize: 12, fontWeight: 'bold', color: '#0F172A' }}>
-                      {postConsumed ? '☑️' : '⚪'} 🥤 {daily?.hasWorkout2 ? (daily?.post1?.nome || (lang === 'de' ? 'Recovery 1. Training' : lang === 'fr' ? 'Récupération 1re séance' : lang === 'en' ? 'Recovery 1st Workout' : 'Recovery 1° Allenamento')) : (daily?.postNome || (lang === 'de' ? 'Post-Workout-Recovery' : 'Recovery Post-Workout'))}
+                      {postConsumed ? '☑️' : '⚪'} 🥤 {daily?.hasWorkout2 ? (daily?.post1?.nome || (daily?.wo1Nome ? `Recovery — ${daily.wo1Nome}` : (lang === 'de' ? 'Recovery 1. Training' : lang === 'fr' ? 'Récupération 1re séance' : lang === 'en' ? 'Recovery 1st Workout' : 'Recovery 1° Allenamento'))) : (daily?.postNome || (daily?.wo1Nome ? `Recovery — ${daily.wo1Nome}` : (lang === 'de' ? 'Post-Workout-Recovery' : 'Recovery Post-Workout')))}
                     </Text>
                     {daily?.hasWorkout2 && ((daily?.post2?.c || 0) + (daily?.post2?.p || 0) + (daily?.post2?.f || 0) > 0) ? (
                       <Text style={{ fontSize: 11, fontWeight: '600', color: '#166534', marginTop: 2 }}>
-                        + 🥤 {daily?.post2?.nome || (lang === 'de' ? 'Recovery 2. Training' : lang === 'fr' ? 'Récupération 2e séance' : lang === 'en' ? 'Recovery 2nd Workout' : 'Recovery 2° Allenamento')}: {daily.post2.c}{macroLetters(lang).c} • {daily.post2.p}{macroLetters(lang).p} • {daily.post2.f}{macroLetters(lang).f}
+                        + 🥤 {daily?.post2?.nome || (daily?.wo2Nome ? `Recovery — ${daily.wo2Nome}` : (lang === 'de' ? 'Recovery 2. Training' : lang === 'fr' ? 'Récupération 2e séance' : lang === 'en' ? 'Recovery 2nd Workout' : 'Recovery 2° Allenamento'))}: {daily.post2.c}{macroLetters(lang).c} • {daily.post2.p}{macroLetters(lang).p} • {daily.post2.f}{macroLetters(lang).f}
                       </Text>
                     ) : null}
                   </View>
